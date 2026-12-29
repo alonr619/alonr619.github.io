@@ -6,9 +6,9 @@
 @font-face { font-family: "Silkscreen"; src: url("fonts/silkscreen-latin-ext-400-normal.woff2") format("woff2"); font-display: swap; unicode-range: U+0100-02AF, U+1E00-1EFF; }
 
 :root {
-  --night: #04050d;
+  --night: #060a18;
   --ink: #e8ecff;
-  --dim: #7d86b2;
+  --dim: #98a2cf;
   --gold: #ffd86b;
   --panel: #0b1024;
   --edge: #35417d;
@@ -56,6 +56,56 @@ canvas, .icon { image-rendering: pixelated; image-rendering: crisp-edges; image-
 #heading .constellation { font: 16px/1.3 "Silkscreen", monospace; color: var(--dim); margin-top: 8px; }
 #heading h2 { font-size: 30px; font-weight: 400; line-height: 1.1; color: var(--gold); }
 #heading .description { margin-top: 6px; }
+
+/* ---- star labels ---- */
+/* 22px Pixelify Sans and 16px Silkscreen are both built from 2px blocks, so keep
+   to multiples of 11px and 8px here or the letters go blurry. */
+#labels { position: fixed; inset: 0; pointer-events: none; outline: none; }
+.spot { position: absolute; left: 0; top: 0; }
+.spot.open { z-index: 1; }
+.hotspot { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; pointer-events: auto; cursor: default; outline: none; touch-action: manipulation; }
+a.hotspot { cursor: pointer; }
+.over, .under {
+  position: absolute; width: max-content; max-width: min(26ch, calc(100vw - 24px)); pointer-events: auto; cursor: default;
+  font-size: 22px; line-height: 26px; text-align: center; text-wrap: balance; overflow-wrap: break-word;
+  text-shadow: 2px 2px 0 var(--night), -2px 2px 0 var(--night), 2px -2px 0 var(--night), -2px -2px 0 var(--night),
+    4px 0 0 var(--night), -4px 0 0 var(--night), 0 4px 0 var(--night), 0 -4px 0 var(--night);
+}
+.label .tag, .label .note, .label .star-name { font: 16px/20px "Silkscreen", monospace; color: var(--dim); }
+.label .tag { color: var(--gold); }
+.label .note { color: #c3cbee; }
+.label .star-name { padding-top: 2px; }
+.label .picture { padding: 4px 0; line-height: 0; }
+.label .together { white-space: nowrap; }
+.label span .icon, .label a .icon { vertical-align: -2px; }
+.label .together .icon:last-child { margin-left: 6px; vertical-align: 0; }
+/* pointing at a star, or at any words that share its link, lights them all up */
+.hotspot:hover + .label .same, .hotspot:focus-visible + .label .same, .label:has(.same:hover) .same, .label .note a:hover, .label .note a:focus-visible { color: var(--gold); }
+.hotspot:hover + .label .same.go, .hotspot:focus-visible + .label .same.go, .label:has(.same:hover) .same.go, .label .note a:hover, .label .note a:focus-visible {
+  background: linear-gradient(var(--gold) 0 0) no-repeat 0 100% / 100% 2px;
+}
+.label .go { padding-bottom: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.label a:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+/* four blinking corners around the star chosen with the keyboard */
+.hotspot:focus-visible + .label::before {
+  content: ""; position: absolute; left: -24px; top: -24px; width: 48px; height: 48px;
+  --c: linear-gradient(var(--gold) 0 0) no-repeat;
+  background: var(--c) 0 0 / 12px 3px, var(--c) 0 0 / 3px 12px, var(--c) 100% 0 / 12px 3px, var(--c) 100% 0 / 3px 12px,
+    var(--c) 0 100% / 12px 3px, var(--c) 0 100% / 3px 12px, var(--c) 100% 100% / 12px 3px, var(--c) 100% 100% / 3px 12px;
+  animation: corners 1s step-end infinite;
+}
+@keyframes corners { 50% { transform: scale(0.875); } }
+/* words jump into place in three steps */
+.over { animation: label-in 0.15s step-end; --from: 6px; }
+.under { animation: label-in 0.15s step-end; --from: -6px; }
+@keyframes label-in {
+  0% { transform: translateY(var(--from)); opacity: 0.5; }
+  33% { transform: translateY(var(--from)); }
+  66% { transform: translateY(calc(var(--from) / 2)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .over, .under, .hotspot:focus-visible + .label::before { animation: none; }
+}
 
 @media (max-width: 699px) {
   body { font-size: 16px; }
