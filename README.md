@@ -71,6 +71,7 @@ Make a new file in `content/` and add a `<script>` line for it in `index.html`, 
 | `js/background.js` | sky colour and the Milky Way |
 | `js/shooting-stars.js` | shooting stars |
 | `js/planets.js` | the Moon and planets, where they really are |
+| `js/meadow.js` | the grass and flowers around the edge of the home view |
 | `js/figures.js` | stars and constellation lines |
 | `js/labels.js` | text around a star, and its links |
 | `js/hud.js` | name, section list, headings |
@@ -81,4 +82,4 @@ The home view looks at the south celestial pole, because most of the constellati
 
 ## Credits
 
-Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (Open Font License, see `fonts/`). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io).
+Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (Open Font License, see `fonts/`). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).

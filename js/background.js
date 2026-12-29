@@ -10,9 +10,9 @@
   // the centre of the Milky Way uses the last one.
   const night = Sky.palette.night;
   const COLORS = [
-    [night[0], night[1], night[2], night[3], night[4], night[5], "#2e3b70", "#3b4a82"], // blue
-    [night[0], night[1], night[2], "#15163a", "#201f4a", "#2e295f", "#3e3572", "#514484"], // violet
-    [night[0], night[1], "#0e0f24", "#1a1735", "#2a2145", "#3e2d55", "#553d62", "#6f526c"], // warm dust
+    [night[0], night[1], night[2], night[3], night[4], night[5], "#365088", "#45619b"], // blue
+    [night[0], night[1], night[2], "#1e2350", "#2b2b64", "#3b3678", "#4d438c", "#61539f"], // violet
+    [night[0], night[1], "#171c3c", "#26224e", "#392d60", "#503b70", "#6b4d7c", "#886587"], // warm dust
   ];
   const HAZE = 2; // how bright the empty sky gets, in steps of the rows above
   const MILKY_WAY = 5.6; // how many steps the brightest part of the Milky Way adds
@@ -21,7 +21,7 @@
   const ZOOMED = 0.6; // how much of all that light is left when zoomed in
   const FAINT_STARS = 1100; // tiny extra stars over the whole sky, mostly in the Milky Way
   const FAINT_STARS_ZOOMED = 6000; // the same when zoomed in, where only a few fit on screen
-  const FAINT_STAR_COLORS = ["#28325f", "#343f72", "#4a4a78"];
+  const FAINT_STAR_COLORS = ["#36467a", "#44548c", "#5b5c90"];
 
   const SIDE = 132; // detail of the painted sky, per side of the box
   const CELL = 4; // look up the sky every this many pixels, and blend between

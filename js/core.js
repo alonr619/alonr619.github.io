@@ -39,9 +39,9 @@ window.Sky = (function () {
   const Sky = { RAD, layers: [], px: 3 };
 
   Sky.palette = {
-    night: ["#04050d", "#070a18", "#0b1024", "#111833", "#192246", "#232e5c"],
+    night: ["#0a1024", "#0e162f", "#131e3e", "#19274d", "#21335f", "#2b4073"], // the sky, dark to bright
     ink: "#e8ecff", // main text and brightest stars
-    dim: "#7d86b2", // small grey text
+    dim: "#98a2cf", // small grey text
     gold: "#ffd86b", // anything you can visit
     line: "#5d6cae", // constellation lines
     // star colours from hot to cool, picked by the catalogue's B-V colour index
