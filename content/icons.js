@@ -56,7 +56,38 @@ window.ICONS = {
     ],
   },
 
-  // linkedin games: the Zip tile, one path folded between two dots
+  // linkedin games: the Tango tile
+  tango: {
+    colors: { k: "#2b2233", b: "#8aabe8", l: "#a9c3f5", w: "#f5f5f5", g: "#d5d8e4", y: "#f5bd52", d: "#d99a34" },
+    rows: [
+      "..kkkkkkkkkkkkkkkkkkkk..",
+      ".kllllllllllwwwwwwwwwwk.",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "klbbbbbbbbbbwwwwwwwwwwgk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      "kwwwwwwwwwwwyyyyyyyyyydk",
+      ".kggggggggggddddddddddk.",
+      "..kkkkkkkkkkkkkkkkkkkk..",
+    ],
+  },
+
+  // not used right now: the Zip tile, one path folded between two dots
   zip: {
     colors: { k: "#2b2233", p: "#ffd3bd", o: "#f07a3c", l: "#ff985c", d: "#c2562a", w: "#ffffff", g: "#dfe3e6", s: "#ffc4a3" },
     rows: [

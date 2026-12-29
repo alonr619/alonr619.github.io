@@ -6,7 +6,7 @@ SECTIONS.push({
   stars: [
     { star: "Cursa", above: "gym", icon: "weight" },
     { star: "Zaurak", above: "poker", icon: "holdem" },
-    { star: "Rana", above: "linkedin games", icon: "zip" },
+    { star: "Rana", above: "linkedin games", icon: "tango" },
     { star: "Ran", above: "running", icon: "shoes", note: "(semiactive)" },
     { star: "Azha", above: "piano and percussion", icon: "notes", note: "(inactive :frown:)" },
     { star: "Tau 4 Eridani", above: "reading", icon: "book" },
