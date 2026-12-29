@@ -122,6 +122,7 @@
     return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
   }
   function constellationAt(x, y) {
+    if (Sky.hoveredPlanet) return null; // a planet in front takes the hover
     const p = view.unproject(x / Sky.px, y / Sky.px);
     let best = null;
     let bestD = 0.2; // about 11 degrees

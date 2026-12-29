@@ -84,7 +84,7 @@
       const pts = con.figure ? con.figure.map(Sky.starAt).filter(Boolean) : [Sky.planetAt(con)];
       const left = Math.min(...pts.map((p) => p.x));
       const right = Math.max(...pts.map((p) => p.x));
-      const top = Math.min(...pts.map((p) => p.y));
+      const top = Math.min(...pts.map((p) => p.top ?? p.y)); // planets also say where their top edge is
       const bottom = Math.max(...pts.map((p) => p.y));
       const box = tag.getBoundingClientRect();
       const x = Sky.clamp((left + right) / 2 - box.width / 2, 12, innerWidth - box.width - 12);
