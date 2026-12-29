@@ -19,7 +19,7 @@
 //   view.focus             0 = whole sky, 1 = zoomed into a section
 //   view.section           the section being zoomed into, or null
 //   view.project(v, out)   direction -> out.x, out.y (floats). false = behind us
-//   view.unproject(x, y)   art pixel -> direction
+//   view.unproject(x, y)   art pixel -> direction, or null outside the chart
 //
 //   Directions are unit vectors [x, y, z] in equatorial coordinates; make them
 //   with Sky.vec(raDegrees, decDegrees).
@@ -131,16 +131,23 @@ window.Sky = (function () {
   };
 
   // ---- camera ------------------------------------------------------------
-  // Stereographic projection: shapes keep their proportions right to the edge
-  // of the screen, which is what makes constellations recognisable.
+  // How far things spread out as they get further from where the camera points,
+  // where z is 1 straight ahead and -1 right behind.
+  // The field view is stereographic: shapes stay true, but only about half the
+  // sky fits. The chart view is equal-area: the whole sky fits in a circle of
+  // radius 2, and things get squashed towards its edge.
+  const whole = Sky.whole = window.VIEW === "chart";
+  Sky.stretch = whole ? (z) => Math.sqrt(2 / (1 + z)) : (z) => 2 / (1 + z);
+  const behind = whole ? -0.9999999 : -0.86;
+
   const view = (Sky.view = {
     w: 0, h: 0, cx: 0, cy: 0, scale: 100, homeScale: 100, focus: 0, section: null,
     R: [1, 0, 0, 0, 1, 0, 0, 0, 1],
     project(v, out) {
       const R = view.R;
       const z = R[6] * v[0] + R[7] * v[1] + R[8] * v[2];
-      if (z < -0.86) return false;
-      const k = (2 * view.scale) / (1 + z);
+      if (z < behind) return false;
+      const k = view.scale * Sky.stretch(z);
       out.x = view.cx + (R[0] * v[0] + R[1] * v[1] + R[2] * v[2]) * k;
       out.y = view.cy - (R[3] * v[0] + R[4] * v[1] + R[5] * v[2]) * k;
       return true;
@@ -149,10 +156,12 @@ window.Sky = (function () {
       const R = view.R;
       const a = (x - view.cx) / (2 * view.scale);
       const b = (view.cy - y) / (2 * view.scale);
-      const d = 1 + a * a + b * b;
-      const X = (2 * a) / d;
-      const Y = (2 * b) / d;
-      const Z = (2 - d) / d;
+      const d = a * a + b * b;
+      if (whole && d >= 1) return null; // outside the circle
+      const k = whole ? 2 * Math.sqrt(1 - d) : 2 / (1 + d);
+      const X = a * k;
+      const Y = b * k;
+      const Z = whole ? 1 - 2 * d : k - 1;
       return [R[0] * X + R[3] * Y + R[6] * Z, R[1] * X + R[4] * Y + R[7] * Z, R[2] * X + R[5] * Y + R[8] * Z];
     },
   });

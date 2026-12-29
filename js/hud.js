@@ -23,6 +23,26 @@
   });
   intro.append(links);
 
+  // A link to the other version of the sky, and the photo credit if there is one.
+  const pages = SITE.pages || {};
+  const foot = el("div", "");
+  foot.id = "foot";
+  for (const [view, page] of Object.entries(pages)) {
+    if (view === window.VIEW) continue;
+    const a = el("a", "", page.text);
+    a.href = page.link;
+    foot.append(a);
+  }
+  const here = pages[window.VIEW];
+  if (here && here.credit) {
+    const a = el("a", "credit", here.credit);
+    a.href = here.creditLink;
+    a.target = "_blank";
+    a.rel = "noopener";
+    foot.append(a);
+  }
+  document.body.append(foot);
+
   const buttons = new Map();
   Sky.sections.forEach((section) => {
     const b = el("button", "", section.title);
@@ -43,7 +63,7 @@
   recentre.type = "button";
   recentre.hidden = true;
   recentre.addEventListener("click", () => Sky.recentre());
-  document.body.append(recentre);
+  foot.prepend(recentre);
 
   Sky.on("enter", (section) => {
     Sky.navHovered = null;
@@ -57,9 +77,11 @@
     heading.hidden = false;
     buttons.forEach((b, s) => b.toggleAttribute("aria-current", s === section));
   });
-  Sky.on("leave", () => {
+  Sky.on("leave", (section) => {
+    const byKeyboard = document.activeElement !== document.body;
     document.body.classList.remove("zoomed");
     heading.hidden = true;
+    if (byKeyboard) buttons.get(section).focus({ focusVisible: false });
     buttons.forEach((b) => b.removeAttribute("aria-current"));
   });
 
@@ -87,8 +109,15 @@
       const top = Math.min(...pts.map((p) => p.top ?? p.y)); // planets also say where their top edge is
       const bottom = Math.max(...pts.map((p) => p.y));
       const box = tag.getBoundingClientRect();
-      const x = Sky.clamp((left + right) / 2 - box.width / 2, 12, innerWidth - box.width - 12);
+      let x = (left + right) / 2 - box.width / 2;
       let y = bottom + 16;
+      // A constellation at the very edge of the chart wraps right around it, so
+      // its name follows the pointer instead.
+      if (Sky.whole && Sky.mouse && Math.max(right - left, bottom - top) > view.scale * 2 * Sky.px) {
+        x = Sky.mouse.x - box.width / 2;
+        y = Sky.mouse.y + 24;
+      }
+      x = Sky.clamp(x, 12, innerWidth - box.width - 12);
       if (y + box.height > innerHeight - 12) y = Math.max(12, top - box.height - 16);
       tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     },

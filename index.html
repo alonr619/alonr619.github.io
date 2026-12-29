@@ -9,7 +9,7 @@
   <title>alon ragoler</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-view="field">
   <canvas id="sky" aria-hidden="true"></canvas>
   <div id="labels"></div>
   <header id="intro"></header>
@@ -18,32 +18,7 @@
   <div id="name-tag" hidden></div>
   <noscript>This page is a night sky drawn with JavaScript. You can reach me at alon.ragoler@berkeley.edu.</noscript>
 
-  <!-- what you edit -->
-  <script src="content/site.js"></script>
-  <script src="content/icons.js"></script>
-  <script>window.SECTIONS = [];</script>
-  <script src="content/cetus.js"></script>
-  <script src="content/eridanus.js"></script>
-  <script src="content/orion.js"></script>
-  <script src="content/pavo.js"></script>
-  <script src="content/lupus.js"></script>
-  <script src="content/centaurus.js"></script>
-
-  <!-- star catalogue -->
-  <script src="data/stars.js"></script>
-  <script src="data/constellations.js"></script>
-  <script src="data/star-names.js"></script>
-
-  <!-- engine -->
-  <script src="js/core.js"></script>
-  <script src="js/catalog.js"></script>
-  <script src="js/background.js"></script>
-  <script src="js/shooting-stars.js"></script>
-  <script src="js/planets.js"></script>
-  <script src="js/figures.js"></script>
-  <script src="js/meadow.js"></script>
-  <script src="js/labels.js"></script>
-  <script src="js/hud.js"></script>
-  <script src="js/main.js"></script>
+  <!-- What the site says is in content/. js/load.js pulls it all in. -->
+  <script src="js/load.js"></script>
 </body>
 </html>

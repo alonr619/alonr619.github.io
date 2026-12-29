@@ -8,12 +8,16 @@
   };
   // Each star colour in five brightness steps, so twinkling moves in pixel-art
   // jumps rather than smooth fades.
-  const steps = [0.22, 0.42, 0.64, 0.84, 1];
+  // On the chart they start brighter, to stand out against the photo.
+  const steps = Sky.whole ? [0.45, 0.6, 0.76, 0.9, 1] : [0.22, 0.42, 0.64, 0.84, 1];
   const ramp = (hex) => steps.map((t) => mix(P.night[1], hex, t));
   const ramps = P.stars.map(ramp);
   const goldRamp = ramp(P.gold);
   const custom = {};
-  const lineColors = [0.35, 0.7, 1].map((t) => mix(P.night[1], P.line, t));
+  const chosenColor = mix(P.night[1], P.line, 0.8); // lines once you are zoomed in
+  const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.night[1], P.gold, 0.9)]; // plain and yours
+  const restColors = [mix(P.night[1], P.line, 0.62), mix(P.night[1], P.gold, 0.5)]; // always-on lines, plain and yours
+  const page = (SITE.pages || {})[window.VIEW] || {};
 
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
@@ -52,8 +56,12 @@
     if (!con || con.pop < 0.01) return;
     const c = con.screen;
     const k = 0.07 * con.pop * (1 - view.focus);
-    out.x += (out.x - c.x) * k;
-    out.y += (out.y - c.y) * k;
+    out.x += Sky.clamp((out.x - c.x) * k, -6, 6);
+    out.y += Sky.clamp((out.y - c.y) * k, -6, 6);
+    if (!Sky.whole) return;
+    // On the chart, never past the rim.
+    const far = Math.hypot(out.x - view.cx, out.y - view.cy) / (view.scale * 2 - 2);
+    if (far > 1) (out.x = view.cx + (out.x - view.cx) / far), (out.y = view.cy + (out.y - view.cy) / far);
   };
   const owner = new Map();
 
@@ -64,12 +72,23 @@
     return { x: (Math.round(out.x) + 0.5) * Sky.px, y: (Math.round(out.y) + 0.5) * Sky.px };
   };
 
-  function dotted(g, x0, y0, x1, y1, amount, offset) {
-    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-    if (n > 2000) return;
-    for (let i = 3; i < n * amount - 2; i++) {
-      if ((i + offset) % 4 > 1) continue;
-      g.fillRect(Math.round(Sky.lerp(x0, x1, i / n)), Math.round(Sky.lerp(y0, y1, i / n)), 1, 1);
+  // Dots along a path of screen points, drawn as far as `amount` (0 to 1).
+  function dotted(g, path, amount, offset, gap) {
+    let total = 0;
+    for (let i = 1; i < path.length; i++) total += Math.max(Math.abs(path[i].x - path[i - 1].x), Math.abs(path[i].y - path[i - 1].y));
+    if (total > 4000) return;
+    let walked = 0;
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]];
+      const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      // Near the edge of the chart a line can jump from one side to the other.
+      const jump = path.length > 2 && n > 60;
+      for (let j = 0; j < n && !jump; j++) {
+        const at = walked + j;
+        if (at < 3 || at > total * amount - 2 || Math.floor(at + offset) % gap >= gap / 2) continue;
+        g.fillRect(Math.round(Sky.lerp(a.x, b.x, j / n)), Math.round(Sky.lerp(a.y, b.y, j / n)), 1, 1);
+      }
+      walked += n;
     }
   }
 
@@ -94,10 +113,18 @@
         con.screen.visible = view.project(con.center, out);
         con.screen.x = out.x;
         con.screen.y = out.y;
-        if (con.pop > 0) drawLines(g, con, view, time, con === active);
+        if (page.lines && con !== active && con.pop < 1) {
+          g.fillStyle = restColors[con.section ? 1 : 0];
+          trace(g, con, view, 1, 0, 3);
+        }
+        if (con.pop > 0) {
+          g.fillStyle = con === active ? chosenColor : hoverColors[con.section ? 1 : 0];
+          trace(g, con, view, Sky.ease(con.pop), time.reduced ? 0 : 3 - (Math.floor(time.now / 260) % 4), 4);
+        }
       }
 
-      const faintest = Sky.lerp(5.3, 6.6, focus);
+      // Zooming in brings out fainter stars, as a telescope would.
+      const faintest = Sky.clamp(5.3 + 0.9 * Math.log2(view.scale / 72), 4.3, 6.6);
       const beat = time.now / 1000;
       for (const star of Sky.stars) {
         if (star.hidden || (star.mag > faintest && !star.major)) continue;
@@ -130,17 +157,22 @@
     },
   });
 
-  function drawLines(g, con, view, time, chosen) {
-    const amount = Sky.ease(con.pop);
-    const offset = time.reduced ? 0 : 3 - (Math.floor(time.now / 260) % 4);
-    g.fillStyle = lineColors[chosen ? 1 : 2];
+  // All the lines of one constellation.
+  function trace(g, con, view, amount, offset, gap) {
     for (const [a, b] of con.segments) {
       if (!view.project(a.v, out)) continue;
       popOut(a, con, view);
-      const x0 = out.x, y0 = out.y;
+      const path = [{ ...out }];
+      // Straight lines on the sky are curved on the chart, so take a few steps.
+      for (let i = 1; Sky.whole && i < 8; i++) {
+        if (!view.project(Sky.unit(a.v.map((n, k) => Sky.lerp(n, b.v[k], i / 8))), out)) continue;
+        popOut(a, con, view);
+        path.push({ ...out });
+      }
       if (!view.project(b.v, out)) continue;
       popOut(b, con, view);
-      dotted(g, x0, y0, out.x, out.y, amount, offset);
+      path.push({ ...out });
+      dotted(g, path, amount, offset, gap);
     }
   }
 })();

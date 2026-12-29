@@ -9,24 +9,29 @@ const path = require("path");
 const vm = require("vm");
 
 const root = path.join(__dirname, "..");
-const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 const box = { console: { warn() {}, log() {} } };
 box.window = box;
 vm.createContext(box);
 vm.runInContext("window.SECTIONS = [];", box);
 
 const problems = [];
-for (const file of scripts.filter((f) => /^(content|data)\//.test(f) || /js\/(core|catalog)\.js$/.test(f))) {
+const run = (file) => {
+  if (!fs.existsSync(path.join(root, file))) {
+    console.error(`${file} does not exist, but content/site.js lists it`);
+    process.exit(1);
+  }
   try {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), box, { filename: file });
   } catch (e) {
     console.error(`${file} does not run: ${e.message}`);
     process.exit(1);
   }
-}
+};
+run("content/site.js");
+const sections = box.SITE.sections;
+["content/icons.js", ...sections.map((s) => `content/${s}.js`), "data/stars.js", "data/constellations.js", "data/star-names.js", "js/core.js", "js/catalog.js"].forEach(run);
 for (const f of fs.readdirSync(path.join(root, "content"))) {
-  if (!scripts.includes("content/" + f)) problems.push(`content/${f} is not listed in index.html, so it will not show up`);
+  if (!["site", "icons", ...sections].includes(f.replace(/\.js$/, ""))) problems.push(`content/${f} is not in the sections list in content/site.js, so it will not show up`);
 }
 
 const FIELDS = ["star", "tag", "above", "icon", "below", "note", "link", "noteLink", "color"];

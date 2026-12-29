@@ -23,7 +23,8 @@
   let look = homeLook; // where the visitor has dragged the home view to
   let zoom = 1;
   let angle = 0;
-  const home = () => ({ q: Sky.toQuat(Sky.mul(look, turn(angle))), scale: view.homeScale * zoom, cx: view.w / 2, cy: view.h / 2 });
+  let middle = 0; // height of the centre of the home view
+  const home = () => ({ q: Sky.toQuat(Sky.mul(look, turn(angle))), scale: view.homeScale * zoom, cx: view.w / 2, cy: middle });
 
   let from = null;
   let target = home;
@@ -64,9 +65,9 @@
         R = Sky.lookAt(f, [0, 0, 1], tilt);
         box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
         for (const v of pts) {
-          const z = 1 + Sky.dot(R.slice(6), v);
-          const x = (2 * Sky.dot(R.slice(0, 3), v)) / z;
-          const y = (2 * Sky.dot(R.slice(3, 6), v)) / z;
+          const k = Sky.stretch(Sky.dot(R.slice(6), v));
+          const x = Sky.dot(R.slice(0, 3), v) * k;
+          const y = Sky.dot(R.slice(3, 6), v) * k;
           box = { x0: Math.min(box.x0, x), x1: Math.max(box.x1, x), y0: Math.min(box.y0, y), y1: Math.max(box.y1, y) };
         }
         const mx = (box.x0 + box.x1) / 2;
@@ -124,6 +125,7 @@
   function constellationAt(x, y) {
     if (Sky.hoveredPlanet) return null; // a planet in front takes the hover
     const p = view.unproject(x / Sky.px, y / Sky.px);
+    if (!p) return null;
     let best = null;
     let bestD = 0.2; // about 11 degrees
     for (const con of Object.values(Sky.constellations)) {
@@ -141,6 +143,7 @@
   let mouse = null;
   let dragged = 0;
   let pinch = 0;
+  let pressed = null;
   Sky.moved = () => look !== homeLook || zoom !== 1;
   Sky.recentre = () => {
     const now = camera();
@@ -191,12 +194,20 @@
       if (e.pointerType !== "mouse") mouse = null;
       return;
     }
-    if (view.section) return void (progress >= 1 && Sky.leave());
-    const con = constellationAt(e.clientX, e.clientY);
-    // On touch there is no hover, so the first tap shows the name.
-    if (e.pointerType !== "mouse" && con !== Sky.hovered) return void (mouse = { x: e.clientX, y: e.clientY });
-    if (con && con.section) Sky.enter(con.section);
+    pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse" };
   };
+  // Act on the click that follows, not on the release. Otherwise buttons that
+  // appear under the finger in between would receive that click.
+  canvas.addEventListener("click", () => {
+    const at = pressed;
+    pressed = null;
+    if (!at) return;
+    if (view.section) return void (progress >= 1 && Sky.leave());
+    const con = constellationAt(at.x, at.y);
+    // On touch there is no hover, so the first tap shows the name.
+    if (at.touch && con !== Sky.hovered) return void (mouse = at);
+    if (con && con.section) Sky.enter(con.section);
+  });
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && !pointers.size && (mouse = null));
@@ -216,8 +227,21 @@
     view.h = canvas.height = Math.ceil(innerHeight / Sky.px);
     canvas.style.width = view.w * Sky.px + "px";
     canvas.style.height = view.h * Sky.px + "px";
-    // Fits the sky from the pole out to just past the celestial equator.
+    // Chart: the whole circle just fits. Field: from the pole out to just past
+    // the celestial equator.
+    middle = view.h / 2;
     view.homeScale = Math.max(view.h, view.w * 0.55) / 2 / 2.2;
+    if (Sky.whole) {
+      let room = Math.min(view.h, view.w);
+      if (innerWidth < 700) {
+        // On phones it goes between your name and the list of sections.
+        const top = document.querySelector("#intro .links").getBoundingClientRect().bottom / Sky.px;
+        const bottom = document.getElementById("index").getBoundingClientRect().top / Sky.px;
+        middle = (top + bottom) / 2;
+        room = Math.min(room, bottom - top);
+      }
+      view.homeScale = (room / 2 - 6) / 2;
+    }
     if (view.section) view.section.reframe();
     Sky.emit("resize");
   }

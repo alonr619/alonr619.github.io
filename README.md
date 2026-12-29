@@ -2,7 +2,12 @@
 
 A pixel art night sky. Every constellation is real, and some of them are parts of me.
 
-Plain HTML, CSS and JavaScript: no build step and nothing to install. Open `index.html` in a browser to see it, push to publish.
+There are two versions of the sky, showing the same sections:
+
+- `index.html`: lying in the grass, looking up
+- `chart.html`: the whole sky in one circle, made from real photographs
+
+Plain HTML, CSS and JavaScript: no build step and nothing to install. Open either file in a browser to see it, push to publish.
 
 ## Changing what it says
 
@@ -10,7 +15,7 @@ Everything you would normally edit is in `content/`.
 
 | File | What it holds |
 | --- | --- |
-| `content/site.js` | name, hint, links, pixel size, how fast the sky turns, how often shooting stars appear |
+| `content/site.js` | name, hint, links, the list of sections, pixel size, how fast the sky turns, how often shooting stars appear |
 | `content/<constellation>.js` | one section each |
 | `content/icons.js` | pixel icons, drawn as text |
 | `data/star-names.js` | proper names of stars |
@@ -60,7 +65,11 @@ Change `constellation` to any of the 88. Items whose `star` is not in the new co
 
 ### Adding a section
 
-Make a new file in `content/` and add a `<script>` line for it in `index.html`, next to the others.
+Make a new file in `content/` and add its name to `sections` in `content/site.js`. That list also sets the order they are shown in.
+
+### Choosing the front page
+
+Visitors land on `index.html`. To make the chart the front page, swap the two names: rename `chart.html` to `index.html` and `index.html` to something like `field.html`, then update the two links under `pages` in `content/site.js`.
 
 ## How it works
 
@@ -68,18 +77,23 @@ Make a new file in `content/` and add a `<script>` line for it in `index.html`, 
 | --- | --- |
 | `js/core.js` | camera, layers and helpers. Start here, the top of the file explains the rest |
 | `js/catalog.js` | matches your items to real stars |
-| `js/background.js` | sky colour and the Milky Way |
+| `js/load.js` | loads everything, for both pages |
+| `js/background.js` | sky colour and the Milky Way on `index.html` |
+| `js/photo-sky.js` | the photo sky and its ring on `chart.html` |
 | `js/shooting-stars.js` | shooting stars |
 | `js/planets.js` | the Moon and planets, where they really are |
-| `js/meadow.js` | the grass and flowers around the edge of the home view |
+| `js/meadow.js` | the grass and flowers around the edge of `index.html` |
 | `js/figures.js` | stars and constellation lines |
 | `js/labels.js` | text around a star, and its links |
 | `js/hud.js` | name, section list, headings |
 | `js/main.js` | time, zooming, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
+| `tools/build-sky-photo.py` | rebuilds `data/sky-photo.js` from the original photo |
 
-The home view looks at the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.
+Both views are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.
 
 ## Credits
+
+The photo on `chart.html` is by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) (CC BY 4.0, stars removed and colours changed). The licence needs that credit to stay visible on the page.
 
 Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (Open Font License, see `fonts/`). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
