@@ -19,12 +19,12 @@ A section looks like this:
 
 ```js
 SECTIONS.push({
-  constellation: "Eridanus",
+  constellation: "Cetus",
   title: "hobbies and things i like",
   description: "optional, shown under the title",
   tilt: 0, // optional, in degrees. leave it out and the best fit is picked
   stars: [
-    { star: "Cursa", above: "gym", icon: "weight" },
+    { star: "Diphda", above: "gym", icon: "weight" },
     { above: "something new" }, // no star given: one is picked for you
   ],
 });
