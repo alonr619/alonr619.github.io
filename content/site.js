@@ -12,7 +12,7 @@ window.SITE = {
 
   // The sections, in the order they are listed on the page. Each one is a file in
   // this folder.
-  sections: ["cetus", "eridanus", "orion", "pavo", "lupus", "centaurus"],
+  sections: ["eridanus", "cetus", "orion", "pavo", "lupus", "centaurus"],
 
   // The two versions of the sky, and the words that link to each from the other.
   // lines: true keeps every constellation faintly drawn, not only on hover.
