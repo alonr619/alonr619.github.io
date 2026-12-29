@@ -20,7 +20,7 @@
 //   view.cx, view.cy       where the camera is pointing, in art pixels
 //   view.scale             art pixels per radian at the centre
 //   view.homeScale         the same, when fully zoomed out
-//   view.focus             0 = whole sky, 1 = zoomed into a section
+//   view.focus             0 = home view, 1 = zoomed into a section
 //   view.section           the section being zoomed into, or null
 //   view.project(v, out)   direction -> out.x, out.y (floats). false = behind us
 //   view.unproject(x, y)   art pixel -> direction, or null outside the chart
@@ -28,13 +28,18 @@
 //   Directions are unit vectors [x, y, z] in equatorial coordinates; make them
 //   with Sky.vec(raDegrees, decDegrees).
 //
-//   time.now     milliseconds since load      time.dt    seconds since last frame
-//   time.date    simulated Date, sped up by SITE.timeLapse
-//   time.reduced true if the visitor asked their system for less motion
+//   time.now               milliseconds since load
+//   time.dt                seconds since the last frame
+//   time.date              simulated Date, sped up by SITE.timeLapse
+//   time.reduced           true if the visitor asked their system for less motion
 //
-// EVENTS   Sky.on(name, fn): "enter" (section) when a zoom in starts,
-//          "leave" (section) when a zoom out starts, "resize" (),
-//          "scene" (name) when switching between the field and the chart.
+// EVENTS
+//   Sky.on(name, fn) calls fn with what is in brackets when:
+//
+//     "enter" (section)    a zoom in starts
+//     "leave" (section)    a zoom out starts
+//     "scene" (name)       the sky switches between the field and the chart
+//     "resize" ()          the canvas changes size
 window.SITE = window.SITE || {};
 window.SECTIONS = window.SECTIONS || [];
 window.ICONS = window.ICONS || {};
@@ -44,7 +49,8 @@ window.Sky = (function () {
   const Sky = { RAD, layers: [], px: 3 };
 
   Sky.palette = {
-    night: ["#0a1024", "#0e162f", "#131e3e", "#19274d", "#21335f", "#2b4073"], // the sky, dark to bright
+    // the sky, dark to bright
+    night: ["#0a1024", "#0e162f", "#131e3e", "#19274d", "#21335f", "#2b4073"],
     ink: "#e8ecff", // main text and brightest stars
     dim: "#98a2cf", // small grey text
     gold: "#ffd86b", // anything you can visit
@@ -63,11 +69,16 @@ window.Sky = (function () {
     Math.sin(dec * RAD),
   ];
   Sky.dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  Sky.cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  Sky.cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
   Sky.unit = (a) => {
     const n = Math.hypot(a[0], a[1], a[2]) || 1;
     return [a[0] / n, a[1] / n, a[2] / n];
   };
+
   // Small repeatable random generator, so scattered details do not jump around.
   Sky.random = (seed) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -79,10 +90,14 @@ window.Sky = (function () {
   // Rotations are 9 numbers: the camera's right, up and forward directions.
   Sky.mul = (a, b) => {
     const o = new Array(9);
-    for (let r = 0; r < 3; r++)
-      for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+      }
+    }
     return o;
   };
+
   // Look along `forward`, with `towards` pointing up the screen, tilted by degrees.
   Sky.lookAt = (forward, towards, tilt) => {
     const f = Sky.unit(forward);
@@ -90,9 +105,13 @@ window.Sky = (function () {
     let u = Sky.cross(r, f);
     const c = Math.cos((tilt || 0) * RAD);
     const s = Math.sin((tilt || 0) * RAD);
-    [r, u] = [r.map((x, i) => x * c + u[i] * s), u.map((x, i) => x * c - r[i] * s)];
+    [r, u] = [
+      r.map((x, i) => x * c + u[i] * s),
+      u.map((x, i) => x * c - r[i] * s),
+    ];
     return [...r, ...u, ...f];
   };
+
   // Seen from inside the sky, right/up/forward is a mirrored set of axes, which a
   // quaternion cannot hold, so the forward row is flipped on the way in and out.
   const flip = (m) => [m[0], m[1], m[2], m[3], m[4], m[5], -m[6], -m[7], -m[8]];
@@ -115,11 +134,14 @@ window.Sky = (function () {
     }
     return q;
   };
+
   Sky.fromQuat = ([w, x, y, z]) => flip([
     1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
     2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
     2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y),
   ]);
+
+  // Part of the way (t, 0 to 1) from one rotation to another.
   Sky.slerp = (a, b, t) => {
     let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
     if (d < 0) [b, d] = [b.map((x) => -x), -d];
@@ -138,10 +160,11 @@ window.Sky = (function () {
   // ---- camera ------------------------------------------------------------
   // How far things spread out as they get further from where the camera points,
   // where z is 1 straight ahead and -1 right behind.
-  // The field is stereographic: shapes stay true, but only about half the sky
-  // fits. The chart is equal-area: the whole sky fits in a circle of radius 2,
-  // and things get squashed towards its edge.
+  //   field   stereographic: shapes stay true, but only about half the sky fits
+  //   chart   equal-area: the whole sky fits in a circle of radius 2, and things
+  //           get squashed towards its edge
   Sky.stretch = (z) => (Sky.whole ? Math.sqrt(2 / (1 + z)) : 2 / (1 + z));
+
   Sky.setScene = (name) => {
     Sky.scene = name;
     Sky.whole = name === "chart";
@@ -150,8 +173,16 @@ window.Sky = (function () {
   Sky.setScene(Object.keys(window.SITE.scenes || { field: {} })[0]);
 
   const view = (Sky.view = {
-    w: 0, h: 0, cx: 0, cy: 0, scale: 100, homeScale: 100, focus: 0, section: null,
-    R: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    w: 0,
+    h: 0,
+    cx: 0,
+    cy: 0,
+    scale: 100,
+    homeScale: 100,
+    focus: 0,
+    section: null,
+    R: [1, 0, 0, 0, 1, 0, 0, 0, 1], // which way the camera is turned
+
     project(v, out) {
       const R = view.R;
       const z = R[6] * v[0] + R[7] * v[1] + R[8] * v[2];
@@ -161,6 +192,7 @@ window.Sky = (function () {
       out.y = view.cy - (R[3] * v[0] + R[4] * v[1] + R[5] * v[2]) * k;
       return true;
     },
+
     unproject(x, y) {
       const R = view.R;
       const a = (x - view.cx) / (2 * view.scale);
@@ -171,7 +203,11 @@ window.Sky = (function () {
       const X = a * k;
       const Y = b * k;
       const Z = Sky.whole ? 1 - 2 * d : k - 1;
-      return [R[0] * X + R[3] * Y + R[6] * Z, R[1] * X + R[4] * Y + R[7] * Z, R[2] * X + R[5] * Y + R[8] * Z];
+      return [
+        R[0] * X + R[3] * Y + R[6] * Z,
+        R[1] * X + R[4] * Y + R[7] * Z,
+        R[2] * X + R[5] * Y + R[8] * Z,
+      ];
     },
   });
 
@@ -180,6 +216,7 @@ window.Sky = (function () {
     Sky.layers.push(layer);
     Sky.layers.sort((a, b) => a.z - b.z);
   };
+
   const handlers = {};
   Sky.on = (name, fn) => (handlers[name] = handlers[name] || []).push(fn);
   Sky.emit = (name, arg) => (handlers[name] || []).forEach((fn) => fn(arg));
@@ -192,6 +229,7 @@ window.Sky = (function () {
     if (cache[name]) return cache[name];
     const icon = window.ICONS[name];
     if (!icon) return null;
+
     const c = document.createElement("canvas");
     c.width = Math.max(...icon.rows.map((r) => r.length));
     c.height = icon.rows.length;
@@ -205,6 +243,7 @@ window.Sky = (function () {
     );
     return (cache[name] = c);
   };
+
   // The same icon as an <img>, each art pixel drawn `size` CSS pixels wide.
   Sky.iconImage = (name, size) => {
     const c = Sky.icon(name);

@@ -4,8 +4,14 @@
   const out = { x: 0, y: 0 };
   const mix = (a, b, t) => {
     const n = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
-    return "#" + [0, 1, 2].map((i) => Math.round(Sky.lerp(n(a, i), n(b, i), t)).toString(16).padStart(2, "0")).join("");
+    return (
+      "#" +
+      [0, 1, 2]
+        .map((i) => Math.round(Sky.lerp(n(a, i), n(b, i), t)).toString(16).padStart(2, "0"))
+        .join("")
+    );
   };
+
   // Each star colour in five brightness steps, so twinkling moves in pixel-art
   // jumps rather than smooth fades.
   const inks = (steps) => {
@@ -14,14 +20,18 @@
   };
   const fieldInks = inks([0.22, 0.42, 0.64, 0.84, 1]);
   const chartInks = inks([0.45, 0.6, 0.76, 0.9, 1]); // brighter, to stand out against the photo
-  const chosenColor = mix(P.night[1], P.line, 0.8); // lines once you are zoomed in
-  const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.night[1], P.gold, 0.9)]; // plain and yours
-  const restColors = [mix(P.night[1], P.line, 0.62), mix(P.night[1], P.gold, 0.5)]; // always-on lines, plain and yours
+
+  // Line colours. Where there are two, the first is for ordinary constellations
+  // and the second for the ones with a section.
+  const chosenColor = mix(P.night[1], P.line, 0.8); // zoomed in
+  const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.night[1], P.gold, 0.9)];
+  const restColors = [mix(P.night[1], P.line, 0.62), mix(P.night[1], P.gold, 0.5)]; // always on
 
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
     g.fillRect(x, y - r, 1, 2 * r + 1);
   };
+
   // size 0 is one faint pixel, 6 is a big sparkle. `b` is brightness 0-4.
   Sky.drawStar = (g, x, y, size, colors, b) => {
     if (size <= 0) {
@@ -53,16 +63,22 @@
   // How far a star is drawn from its true spot while its constellation pops out.
   const popOut = (star, con, view) => {
     if (!con || con.pop < 0.01) return;
+
     const c = con.screen;
     const k = 0.07 * con.pop * (1 - view.focus);
     out.x += Sky.clamp((out.x - c.x) * k, -6, 6);
     out.y += Sky.clamp((out.y - c.y) * k, -6, 6);
     if (!Sky.whole) return;
+
     // On the chart, never past the rim.
     const far = Math.hypot(out.x - view.cx, out.y - view.cy) / (view.scale * 2 - 2);
-    if (far > 1) (out.x = view.cx + (out.x - view.cx) / far), (out.y = view.cy + (out.y - view.cy) / far);
+    if (far > 1) {
+      out.x = view.cx + (out.x - view.cx) / far;
+      out.y = view.cy + (out.y - view.cy) / far;
+    }
   };
-  const owner = new Map();
+
+  const owner = new Map(); // star id -> the constellation it is drawn with
 
   // Screen position of a star in CSS pixels, as it is actually drawn.
   Sky.starAt = (star) => {
@@ -74,8 +90,14 @@
   // Dots along a path of screen points, drawn as far as `amount` (0 to 1).
   function dotted(g, path, amount, offset, gap) {
     let total = 0;
-    for (let i = 1; i < path.length; i++) total += Math.max(Math.abs(path[i].x - path[i - 1].x), Math.abs(path[i].y - path[i - 1].y));
+    for (let i = 1; i < path.length; i++) {
+      total += Math.max(
+        Math.abs(path[i].x - path[i - 1].x),
+        Math.abs(path[i].y - path[i - 1].y)
+      );
+    }
     if (total > 4000) return;
+
     let walked = 0;
     for (let i = 1; i < path.length; i++) {
       const [a, b] = [path[i - 1], path[i]];
@@ -84,8 +106,14 @@
       const jump = path.length > 2 && n > 60;
       for (let j = 0; j < n && !jump; j++) {
         const at = walked + j;
-        if (at < 3 || at > total * amount - 2 || Math.floor(at + offset) % gap >= gap / 2) continue;
-        g.fillRect(Math.round(Sky.lerp(a.x, b.x, j / n)), Math.round(Sky.lerp(a.y, b.y, j / n)), 1, 1);
+        if (at < 3 || at > total * amount - 2) continue;
+        if (Math.floor(at + offset) % gap >= gap / 2) continue;
+        g.fillRect(
+          Math.round(Sky.lerp(a.x, b.x, j / n)),
+          Math.round(Sky.lerp(a.y, b.y, j / n)),
+          1,
+          1
+        );
       }
       walked += n;
     }
@@ -102,6 +130,7 @@
       }
       Sky.stars.forEach((s) => (s.pop = 0));
     },
+
     draw(g, view, time) {
       const { w, h, focus } = view;
       const active = view.section && view.section.con;
@@ -113,13 +142,21 @@
         con.screen.visible = view.project(con.center, out);
         con.screen.x = out.x;
         con.screen.y = out.y;
+
         if (Sky.sceneOptions.lines && con !== active && con.pop < 1) {
           g.fillStyle = restColors[con.section ? 1 : 0];
           trace(g, con, view, 1, 0, 3);
         }
         if (con.pop > 0) {
           g.fillStyle = con === active ? chosenColor : hoverColors[con.section ? 1 : 0];
-          trace(g, con, view, Sky.ease(con.pop), time.reduced ? 0 : 3 - (Math.floor(time.now / 260) % 4), 4);
+          trace(
+            g,
+            con,
+            view,
+            Sky.ease(con.pop),
+            time.reduced ? 0 : 3 - (Math.floor(time.now / 260) % 4),
+            4
+          );
         }
       }
 
@@ -140,13 +177,24 @@
         let size = sizeAtHome(star.mag);
         if (chosen) size = Math.round(Sky.lerp(size, sizeUpClose(star.mag), focus));
         if (gold) size = Math.max(size, 2);
-        if (con && con === Sky.hovered && !chosen) size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0);
+        if (con && con === Sky.hovered && !chosen) {
+          size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0);
+        }
 
-        star.pop = Sky.clamp(star.pop + (Sky.hoveredStar === star ? time.dt * 6 : -time.dt * 5), 0, 1);
+        star.pop = Sky.clamp(
+          star.pop + (Sky.hoveredStar === star ? time.dt * 6 : -time.dt * 5),
+          0,
+          1
+        );
         if (star.pop > 0.3) size += star.pop > 0.7 ? 2 : 1;
 
-        const wave = time.reduced ? 0.5 : Math.sin(beat * (1 + star.phase * 1.8) + star.phase * 40);
-        let b = (star.mag < 3.5 ? 4 : star.mag < 5 ? 3 : 2) - (wave < -0.55 ? 1 : 0) - (wave < -0.9 ? 1 : 0);
+        const wave = time.reduced
+          ? 0.5
+          : Math.sin(beat * (1 + star.phase * 1.8) + star.phase * 40);
+        let b =
+          (star.mag < 3.5 ? 4 : star.mag < 5 ? 3 : 2) -
+          (wave < -0.55 ? 1 : 0) -
+          (wave < -0.9 ? 1 : 0);
         if (con && con.pop > 0.3) b = 4;
         if (active && !chosen && focus > 0.5) b = Math.min(b, 2); // let the chosen figure stand out
 
@@ -164,12 +212,14 @@
       if (!view.project(a.v, out)) continue;
       popOut(a, con, view);
       const path = [{ ...out }];
+
       // Straight lines on the sky are curved on the chart, so take a few steps.
       for (let i = 1; Sky.whole && i < 8; i++) {
         if (!view.project(Sky.unit(a.v.map((n, k) => Sky.lerp(n, b.v[k], i / 8))), out)) continue;
         popOut(a, con, view);
         path.push({ ...out });
       }
+
       if (!view.project(b.v, out)) continue;
       popOut(b, con, view);
       path.push({ ...out });

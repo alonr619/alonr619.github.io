@@ -1,4 +1,5 @@
-// Runs everything: the clock, the turning sky, zooming, and pointer input.
+// Runs everything: the clock, the turning sky, zooming, switching between the
+// two scenes, and pointer input.
 (function () {
   const canvas = document.getElementById("sky");
   const g = canvas.getContext("2d");
@@ -11,6 +12,7 @@
   // ---- the turning sky ---------------------------------------------------
   const start = Date.now();
   const simDate = (now) => new Date(start + now * (reduced.matches ? 1 : SITE.timeLapse || 1));
+
   // Real sidereal time: which part of the sky is overhead at this moment.
   const skyAngle = (date) => {
     const days = date.getTime() / 86400000 + 2440587.5 - 2451545;
@@ -24,16 +26,24 @@
   let zoom = 1;
   let angle = 0;
   let middle = 0; // height of the centre of the home view
-  const home = () => ({ q: Sky.toQuat(Sky.mul(look, turn(angle))), scale: view.homeScale * zoom, cx: view.w / 2, cy: middle });
+  const home = () => ({
+    q: Sky.toQuat(Sky.mul(look, turn(angle))),
+    scale: view.homeScale * zoom,
+    cx: view.w / 2,
+    cy: middle,
+  });
 
+  // The camera flies from `from` to `target`. Each is a function that returns a
+  // camera, because the home view keeps turning.
   let from = null;
   let target = home;
-  let progress = 1;
+  let progress = 1; // 0 = just left, 1 = there
   const FLIGHT = 1.3; // seconds
 
   function camera() {
     const b = target();
     if (progress >= 1 || !from) return b;
+
     const t = Sky.ease(progress);
     const a = from();
     return {
@@ -52,15 +62,24 @@
     // Leave room for the heading, plus a label over the topmost star.
     const heading = document.getElementById("heading").getBoundingClientRect();
     const top = small || heading.height > 150 ? heading.bottom + 56 : 150;
-    const pad = { x: (small ? 44 : 150) / Sky.px, top: top / Sky.px, bottom: (small ? 120 : 110) / Sky.px };
+    const pad = {
+      x: (small ? 44 : 150) / Sky.px,
+      top: top / Sky.px,
+      bottom: (small ? 120 : 110) / Sky.px,
+    };
     const roomX = view.w - 2 * pad.x;
     const roomY = Math.max(60, view.h - pad.top - pad.bottom);
-    const tilts = typeof section.tilt === "number" ? [section.tilt] : Array.from({ length: 13 }, (_, i) => i * 15 - 90);
+
+    const tilts =
+      typeof section.tilt === "number"
+        ? [section.tilt]
+        : Array.from({ length: 13 }, (_, i) => i * 15 - 90);
     let best = null;
     for (const tilt of tilts) {
       let f = section.con.center;
       let box;
       let R;
+      // Centring the figure changes its shape a little, so do it a few times.
       for (let i = 0; i < 6; i++) {
         R = Sky.lookAt(f, [0, 0, 1], tilt);
         box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
@@ -68,13 +87,22 @@
           const k = Sky.stretch(Sky.dot(R.slice(6), v));
           const x = Sky.dot(R.slice(0, 3), v) * k;
           const y = Sky.dot(R.slice(3, 6), v) * k;
-          box = { x0: Math.min(box.x0, x), x1: Math.max(box.x1, x), y0: Math.min(box.y0, y), y1: Math.max(box.y1, y) };
+          box = {
+            x0: Math.min(box.x0, x),
+            x1: Math.max(box.x1, x),
+            y0: Math.min(box.y0, y),
+            y1: Math.max(box.y1, y),
+          };
         }
         const mx = (box.x0 + box.x1) / 2;
         const my = (box.y0 + box.y1) / 2;
         f = Sky.unit([0, 1, 2].map((k) => R[6 + k] + R[k] * mx + R[3 + k] * my));
       }
-      const scale = Math.min(roomX / (box.x1 - box.x0), roomY / (box.y1 - box.y0), view.homeScale * 14);
+      const scale = Math.min(
+        roomX / (box.x1 - box.x0),
+        roomY / (box.y1 - box.y0),
+        view.homeScale * 14
+      );
       const score = scale * (1 - Math.abs(tilt) / 400);
       if (!best || score > best.score) best = { score, scale, q: Sky.toQuat(R) };
     }
@@ -94,11 +122,15 @@
     view.section = section;
     Sky.hovered = null;
     Sky.emit("enter", section); // first, so the heading is there to be measured
+
     let shot = frame(section);
     section.reframe = () => (shot = frame(section));
     fly(() => shot);
-    if (location.hash.slice(1) !== section.slug) history.pushState(null, "", "#" + section.slug);
+    if (location.hash.slice(1) !== section.slug) {
+      history.pushState(null, "", "#" + section.slug);
+    }
   };
+
   Sky.leave = () => {
     const section = view.section;
     if (!section) return;
@@ -108,6 +140,8 @@
     if (location.hash) history.pushState(null, "", location.pathname + location.search);
     Sky.emit("leave", section);
   };
+
+  // The section is in the address, so the back button and shared links work.
   const followHash = () => {
     const section = Sky.sections.find((s) => "#" + s.slug === location.hash);
     section ? Sky.enter(section) : Sky.leave();
@@ -121,7 +155,7 @@
   const DISSOLVE = 0.7; // seconds
   const old = document.createElement("canvas");
   let dissolved = 16; // steps done
-  let dissolving = 0;
+  let dissolving = 0; // seconds since it started
   const blocks = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((_, i, order) => {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 8;
@@ -129,12 +163,15 @@
     tile.getContext("2d").fillRect((at % 4) * 2, (at >> 2) * 2, 2, 2);
     return tile;
   });
+
   Sky.show = (name) => {
     if (name === Sky.scene) return;
+
     old.width = view.w;
     old.height = view.h;
     old.getContext("2d").drawImage(canvas, 0, 0);
     dissolved = dissolving = 0;
+
     const now = camera();
     Sky.setScene(name);
     zoom = 1;
@@ -142,11 +179,16 @@
     from = () => now;
     target = home;
     progress = 0;
-    if (reduced.matches) (progress = 1), (dissolved = 16);
+    if (reduced.matches) {
+      progress = 1;
+      dissolved = 16;
+    }
     Sky.emit("scene", name);
   };
+
   function dissolve(dt) {
     if (dissolved >= 16) return;
+
     dissolving += dt;
     const o = old.getContext("2d");
     o.globalCompositeOperation = "destination-out";
@@ -164,10 +206,12 @@
     const t = Sky.clamp(Sky.dot(ap, ab) / (Sky.dot(ab, ab) || 1), 0, 1);
     return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
   }
+
   function constellationAt(x, y) {
     if (Sky.hoveredPlanet) return null; // a planet in front takes the hover
     const p = view.unproject(x / Sky.px, y / Sky.px);
     if (!p) return null;
+
     let best = null;
     let bestD = 0.2; // about 11 degrees
     for (const con of Object.values(Sky.constellations)) {
@@ -180,12 +224,13 @@
     return best;
   }
 
-  // ---- pointer: hover, click, drag to look around, scroll or pinch to zoom -
-  const pointers = new Map();
-  let mouse = null;
-  let dragged = 0;
-  let pinch = 0;
-  let pressed = null;
+  // ---- pointer: hover, click, drag, scroll and pinch ---------------------
+  const pointers = new Map(); // the mouse or fingers that are down
+  let mouse = null; // where the pointer is, in CSS pixels
+  let dragged = 0; // how far it has moved since it went down
+  let pinch = 0; // distance between two fingers
+  let pressed = null; // where a press that was not a drag ended
+
   Sky.moved = () => look !== homeLook || zoom !== 1;
   Sky.recentre = () => {
     const now = camera();
@@ -204,15 +249,18 @@
     pinch = 0;
     mouse = { x: e.clientX, y: e.clientY };
   });
+
   canvas.addEventListener("pointermove", (e) => {
     mouse = { x: e.clientX, y: e.clientY };
     const last = pointers.get(e.pointerId);
     if (!last) return;
+
     const dx = e.clientX - last.x;
     const dy = e.clientY - last.y;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragged += Math.abs(dx) + Math.abs(dy);
     if (view.section || dragged < 6) return;
+
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -220,13 +268,18 @@
       pinch = d;
       return;
     }
+
     const k = 1 / (Sky.px * view.scale);
     const [ax, ay] = [dx * k, dy * k];
-    const c = Math.cos(ax), s = Math.sin(ax), c2 = Math.cos(ay), s2 = Math.sin(ay);
+    const c = Math.cos(ax);
+    const s = Math.sin(ax);
+    const c2 = Math.cos(ay);
+    const s2 = Math.sin(ay);
     look = Sky.mul([c, 0, s, 0, 1, 0, -s, 0, c], look);
     look = Sky.mul([1, 0, 0, 0, c2, -s2, 0, s2, c2], look);
     document.body.classList.add("dragging");
   });
+
   const release = (e) => {
     const had = pointers.delete(e.pointerId);
     pinch = 0;
@@ -238,25 +291,37 @@
     }
     pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse" };
   };
+
   // Act on the click that follows, not on the release. Otherwise buttons that
   // appear under the finger in between would receive that click.
   canvas.addEventListener("click", () => {
     const at = pressed;
     pressed = null;
     if (!at) return;
-    if (view.section) return void (progress >= 1 && Sky.leave());
+    if (view.section) {
+      if (progress >= 1) Sky.leave();
+      return;
+    }
+
     const con = constellationAt(at.x, at.y);
-    // On touch there is no hover, so the first tap shows the name.
-    if (at.touch && con !== Sky.hovered) return void (mouse = at);
+    if (at.touch && con !== Sky.hovered) {
+      mouse = at; // on touch there is no hover, so the first tap shows the name
+      return;
+    }
     if (con && con.section) Sky.enter(con.section);
   });
+
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
-  canvas.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && !pointers.size && (mouse = null));
+  canvas.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse" && !pointers.size) mouse = null;
+  });
+
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (!view.section) setZoom(zoom * Math.exp(-e.deltaY * 0.0015));
   }, { passive: false });
+
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") view.section ? Sky.leave() : Sky.recentre();
   });
@@ -269,10 +334,11 @@
     view.h = canvas.height = Math.ceil(innerHeight / Sky.px);
     canvas.style.width = view.w * Sky.px + "px";
     canvas.style.height = view.h * Sky.px + "px";
-    // Chart: the whole circle just fits. Field: from the pole out to just past
-    // the celestial equator.
+
+    // Field: from the pole out to just past the celestial equator.
     middle = view.h / 2;
     view.homeScale = Math.max(view.h, view.w * 0.55) / 2 / 2.2;
+    // Chart: the whole circle just fits.
     if (Sky.whole) {
       let room = Math.min(view.h, view.w);
       if (innerWidth < 700) {
@@ -284,6 +350,7 @@
       }
       view.homeScale = (room / 2 - 6) / 2;
     }
+
     if (view.section) view.section.reframe();
     Sky.emit("resize");
   }
@@ -293,10 +360,13 @@
   let last = 0;
   let clock = 0;
   const time = { now: 0, dt: 0, date: new Date(), reduced: false };
+
   function tick(stamp) {
     requestAnimationFrame(tick);
+    // 30 fps is plenty when nothing moves fast.
     const busy = progress < 1 || pointers.size;
-    if (stamp - last < (busy ? 12 : 30)) return; // 30 fps is plenty when nothing moves fast
+    if (stamp - last < (busy ? 12 : 30)) return;
+
     time.dt = Math.min(0.1, (stamp - last) / 1000);
     last = stamp;
     clock += time.dt * 1000;
@@ -314,10 +384,14 @@
     view.focus = Sky.clamp(view.focus + (view.section ? time.dt : -time.dt) / FLIGHT, 0, 1);
     if (reduced.matches) view.focus = view.section ? 1 : 0;
 
-    Sky.hovered = mouse && !view.section && !document.body.classList.contains("dragging") ? constellationAt(mouse.x, mouse.y) : Sky.navHovered || null;
-    canvas.style.cursor = Sky.hovered && Sky.hovered.section ? "pointer" : view.section ? "zoom-out" : "grab";
-
+    Sky.hovered =
+      mouse && !view.section && !document.body.classList.contains("dragging")
+        ? constellationAt(mouse.x, mouse.y)
+        : Sky.navHovered || null;
+    canvas.style.cursor =
+      Sky.hovered && Sky.hovered.section ? "pointer" : view.section ? "zoom-out" : "grab";
     Sky.mouse = mouse; // CSS pixels, or null when the pointer is elsewhere
+
     for (const layer of Sky.layers) {
       if (layer.draw && (!layer.scene || layer.scene === Sky.scene)) layer.draw(g, view, time);
     }

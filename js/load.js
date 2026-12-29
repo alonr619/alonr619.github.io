@@ -2,6 +2,7 @@
 // you never edit this file to change what the site says.
 (function () {
   window.SECTIONS = [];
+
   const add = (src) => {
     const s = document.createElement("script");
     s.src = src;
@@ -9,6 +10,7 @@
     document.body.append(s);
     return s;
   };
+
   add("content/site.js").onload = () =>
     [
       "content/icons.js",

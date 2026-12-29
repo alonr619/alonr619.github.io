@@ -2,23 +2,23 @@
 
 A pixel art night sky. Every constellation is real, and some of them are parts of me.
 
-There are two versions of the sky, showing the same sections. The button in the bottom right corner switches between them:
+There are two versions of the sky, showing the same sections on the same page. The button in the bottom right corner switches between them:
 
 - `field`: lying in the grass, looking up
 - `chart`: the whole sky in one circle, made from real photographs
 
-Plain HTML, CSS and JavaScript: no build step and nothing to install. Open `index.html` in a browser to see it, push to publish.
+It is plain HTML, CSS and JavaScript, with no build step and nothing to install. Open `index.html` in a browser to see it, and push to publish.
 
 ## Changing what it says
 
-Everything you would normally edit is in `content/`.
+Almost everything you would normally edit is in `content/`.
 
 | File | What it holds |
 | --- | --- |
-| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, how often shooting stars appear |
+| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars appear |
 | `content/<constellation>.js` | one section each |
 | `content/icons.js` | pixel icons, drawn as text |
-| `data/star-names.js` | proper names of stars |
+| `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
 A section looks like this:
 
@@ -55,13 +55,13 @@ Each item needs `above`. The rest is optional:
 
 Write `:frown:` (or any icon name between colons) to put an icon inside a line of text.
 
-After editing, check for typos, missing stars and broken links:
+After editing, you can check your work (this needs Node.js):
 
 ```bash
 node tools/check.js
 ```
 
-The same warnings show up in the browser console.
+It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
 
 ### Moving a section to another constellation
 
@@ -73,7 +73,7 @@ Make a new file in `content/` and add its name to `sections` in `content/site.js
 
 ### Choosing which sky comes first
 
-Visitors start in the first one listed under `scenes` in `content/site.js`. Swap the two to start in the circle.
+Visitors start in the first version listed under `scenes` in `content/site.js`. Swap the two to start in the circle.
 
 ## How it works
 
@@ -89,12 +89,12 @@ Visitors start in the first one listed under `scenes` in `content/site.js`. Swap
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
 | `js/figures.js` | stars and constellation lines |
 | `js/labels.js` | text around a star, and its links |
-| `js/hud.js` | name, section list, headings |
+| `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
 | `tools/build-sky-photo.py` | rebuilds `data/sky-photo.js` from the original photo |
 
-Both views are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.
+Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.
 
 ## Credits
 

@@ -27,12 +27,18 @@ GLOW = 1.0  # overall brightness of the Milky Way
 FAINT_GLOW = 0.55  # how much the emptier parts of the sky glow
 CONTRAST = 0.95  # below 1 brings out faint clouds
 
+# ---- reading the photo ----------------------------------------------------
 Image.MAX_IMAGE_PIXELS = None
 photo = Image.open(sys.argv[1]).convert("RGB").resize((WIDTH * 4, HEIGHT * 4), Image.LANCZOS)
 
 # The site draws the real stars itself, so take them out of the photo: a low-ish
 # percentile of every 4x4 block ignores the bright dots and keeps the clouds.
-blocks = np.asarray(photo, float).reshape(HEIGHT, 4, WIDTH, 4, 3).transpose(0, 2, 1, 3, 4).reshape(HEIGHT, WIDTH, 16, 3)
+blocks = (
+    np.asarray(photo, float)
+    .reshape(HEIGHT, 4, WIDTH, 4, 3)
+    .transpose(0, 2, 1, 3, 4)
+    .reshape(HEIGHT, WIDTH, 16, 3)
+)
 sky = np.percentile(blocks, 40, axis=2)
 sky = np.stack([ndimage.median_filter(sky[..., c], 3, mode="wrap") for c in range(3)], -1)
 
@@ -42,28 +48,46 @@ lat = 90 - (np.arange(HEIGHT) + 0.5) * 180 / HEIGHT
 lon = (180 - (np.arange(WIDTH) + 0.5) * 360 / WIDTH) % 360
 LON, LAT = np.meshgrid(lon, lat)
 keep = np.zeros((HEIGHT, WIDTH), bool)
-for l, b, radius in [(280.5, -32.9, 7), (302.8, -44.3, 4), (121.2, -21.6, 3), (209, -19.4, 4), (166.6, -23.5, 2)]:
+for l, b, radius in [
+    (280.5, -32.9, 7),  # Large Magellanic Cloud
+    (302.8, -44.3, 4),  # Small Magellanic Cloud
+    (121.2, -21.6, 3),  # Andromeda galaxy
+    (209, -19.4, 4),  # Orion nebula
+    (166.6, -23.5, 2),  # Pleiades
+]:
     away = np.hypot(((LON - l + 180) % 360 - 180) * np.cos(np.radians(b)), LAT - b)
     keep |= away < radius
-calm = np.stack([ndimage.percentile_filter(sky[..., c], 35, 21, mode="wrap") for c in range(3)], -1)
+
+calm = np.stack(
+    [ndimage.percentile_filter(sky[..., c], 35, 21, mode="wrap") for c in range(3)], -1
+)
 spots = (np.abs(LAT) > 13) & ~keep & ((sky - calm).max(-1) > 5)
 spots = ndimage.binary_dilation(spots, iterations=3) & (np.abs(LAT) > 13) & ~keep
 sky[spots] = calm[spots]
 
-# From photo brightness to the site's blue-black.
+# ---- from photo brightness to the site's blue-black -----------------------
 light = np.clip((sky - 9) / 210, 0, 1)
+
 # Empty sky is not quite empty: thousands of stars too faint to see one by one
 # make it glow unevenly. Blurring the untouched photo gives that glow back.
-glow = np.stack([ndimage.gaussian_filter(np.minimum(blocks[..., c].mean(2), 60), 7, mode="wrap") for c in range(3)], -1)
+glow = np.stack(
+    [
+        ndimage.gaussian_filter(np.minimum(blocks[..., c].mean(2), 60), 7, mode="wrap")
+        for c in range(3)
+    ],
+    -1,
+)
 glow = np.clip((glow - np.percentile(glow, 4)) / 210, 0, 1)
 light = np.clip(light + FAINT_GLOW * glow, 0, 1)
+
 strength = light.max(-1, keepdims=True)
 light = light * np.where(strength > 0, np.power(np.maximum(strength, 1e-6), CONTRAST - 1), 0) * GLOW
 grey = light.mean(-1, keepdims=True)
 light = np.clip(grey + (light - grey) * COLOUR, 0, 1)
 out = EMPTY + light * (250 - EMPTY)
 
-# Pick the palette with k-means, on samples spread evenly from dark to bright.
+# ---- picking the palette --------------------------------------------------
+# K-means, on samples spread evenly from dark to bright.
 rng = np.random.default_rng(1)
 flat = out.reshape(-1, 3)
 level = (flat.max(-1) // 6).astype(int)
@@ -78,6 +102,7 @@ for _ in range(25):
 centres = centres[centres.sum(-1).argsort()]
 palette = ["#%02x%02x%02x" % tuple(int(round(x)) for x in c) for c in centres]
 
+# ---- writing the file -----------------------------------------------------
 image = Image.fromarray(out.round().astype("uint8"))
 data = io.BytesIO()
 image.save(data, "JPEG", quality=84, optimize=True)
@@ -90,6 +115,7 @@ target.write_text(
     f"  palette: {palette!r},\n".replace("'", '"')
     + f'  image: "data:image/jpeg;base64,{base64.b64encode(data.getvalue()).decode()}",\n}};\n'
 )
+
 if len(sys.argv) > 2:
     image.save(sys.argv[2])
 print(f"{target.name}: {target.stat().st_size // 1024} KB, {len(palette)} colours")

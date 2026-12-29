@@ -4,7 +4,8 @@
   const S = window.SKY_STARS;
   const names = window.STAR_NAMES || {};
   const stars = [];
-  const byHip = {};
+  const byHip = {}; // by Hipparcos id, which is what the files in data/ use
+
   for (let i = 0; i < S.length; i += 5) {
     const bv = S[i + 4];
     const star = {
@@ -28,16 +29,28 @@
     figure.forEach((s) => (s.major = true));
     const sum = figure.reduce((a, s) => a.map((x, i) => x + s.v[i]), [0, 0, 0]);
     constellations[id] = {
-      id, name: c.name, figure, segments, others: c.others.map((h) => byHip[h]),
-      center: Sky.unit(sum), section: null, pop: 0,
+      id,
+      name: c.name,
+      figure, // the stars its lines join
+      segments, // the lines, as pairs of stars
+      others: c.others.map((h) => byHip[h]), // bright stars off the figure
+      center: Sky.unit(sum),
+      section: null,
+      pop: 0, // how far it is lit up, 0 to 1
     };
   }
 
   // Double stars such as Alpha Centauri share a spot, so only draw the main one.
-  for (const c of Object.values(constellations))
-    for (const s of c.figure) for (const o of stars) if (o !== s && !o.major && Sky.dot(o.v, s.v) > 0.9999995) o.hidden = true;
+  for (const c of Object.values(constellations)) {
+    for (const s of c.figure) {
+      for (const o of stars) {
+        if (o !== s && !o.major && Sky.dot(o.v, s.v) > 0.9999995) o.hidden = true;
+      }
+    }
+  }
 
-  const same = (a, b) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
+  const same = (a, b) =>
+    a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
   const warn = (section, msg) => {
     Sky.problems.push(`${section.constellation}: ${msg}`);
     console.warn(`[sky] ${section.constellation}: ${msg}`);
@@ -45,42 +58,64 @@
   Sky.problems = [];
 
   Sky.sections = window.SECTIONS.map((section) => {
-    const con = Object.values(constellations).find((c) => same(c.name, section.constellation) || same(c.id, section.constellation));
-    if (!con) return warn(section, "is not one of the 88 constellations"), null;
-    if (con.section) return warn(section, "is used by two sections"), null;
+    const con = Object.values(constellations).find(
+      (c) => same(c.name, section.constellation) || same(c.id, section.constellation)
+    );
+    if (!con) {
+      warn(section, "is not one of the 88 constellations");
+      return null;
+    }
+    if (con.section) {
+      warn(section, "is used by two sections");
+      return null;
+    }
 
     const pool = [...con.figure, ...con.others];
-    const find = (n) => pool.find((s) => same(s.name, n) || same(window.SKY_DESIGNATIONS[s.hip] || "", n));
-    const taken = new Map();
-    const waiting = [];
+    const find = (n) =>
+      pool.find((s) => same(s.name, n) || same(window.SKY_DESIGNATIONS[s.hip] || "", n));
+    const taken = new Map(); // star -> number of the item on it
+    const waiting = []; // numbers of the items without a star yet
     const list = (section.stars || []).map((name, i, all) => {
       const star = find(name);
       if (!star) warn(section, `no star called "${name}"`);
       if (all.indexOf(name) < i) warn(section, `"${name}" is in the star list twice`);
       return star;
     });
+
     // The first item goes on the first star in the list, and so on.
     section.items.forEach((item, i) => {
       if (!item) return; // null leaves that star empty
       if (list[i] && !taken.has(list[i])) taken.set(list[i], i);
       else waiting.push(i);
-      if (item.icon && !window.ICONS[item.icon]) warn(section, `no icon called "${item.icon}"`);
+      if (item.icon && !window.ICONS[item.icon]) {
+        warn(section, `no icon called "${item.icon}"`);
+      }
     });
 
     // Items past the end of the star list (or all of them, if there is no list)
-    // are spread along the figure in the order written, and spill onto the constellation's other bright stars if the figure is full.
+    // are spread along the figure in the order written, and spill onto the
+    // constellation's other bright stars if the figure is full.
     let free = con.figure.filter((s) => !taken.has(s));
-    if (waiting.length < free.length) free = waiting.map((_, k) => free[Math.floor(((k + 0.5) * free.length) / waiting.length)]);
-    else free = [...free, ...con.others.filter((s) => !taken.has(s))];
+    if (waiting.length < free.length) {
+      free = waiting.map((_, k) => free[Math.floor(((k + 0.5) * free.length) / waiting.length)]);
+    } else {
+      free = [...free, ...con.others.filter((s) => !taken.has(s))];
+    }
     waiting.forEach((i, k) => {
       if (free[k]) taken.set(free[k], i);
       else warn(section, `has more items than stars, dropped "${section.items[i].above}"`);
     });
 
     const placed = [...taken].map(([star, i]) => ({ star, item: section.items[i], order: i }));
-    const bare = con.figure.filter((s) => !taken.has(s)).map((star) => ({ star, item: null, order: 999 }));
+    const bare = con.figure
+      .filter((s) => !taken.has(s))
+      .map((star) => ({ star, item: null, order: 999 }));
     const spots = [...placed, ...bare].sort((a, b) => a.order - b.order);
-    spots.forEach((s) => ((s.star.major = true), (s.star.item = s.item)));
+    spots.forEach((s) => {
+      s.star.major = true;
+      s.star.item = s.item;
+    });
+
     const slug = section.constellation.toLowerCase().replace(/\s+/g, "-");
     return (con.section = { ...section, slug, con, spots });
   }).filter(Boolean);
