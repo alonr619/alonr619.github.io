@@ -6,6 +6,9 @@
   const { view } = Sky;
   const SITE = window.SITE;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  // Phones, and phones held sideways. The same sizes as in style.css.
+  const phone = matchMedia("(max-width: 699px), (max-height: 479px)");
+  Sky.sideways = matchMedia("(max-height: 479px) and (min-width: 480px)");
   const TOP = [1, 0, 0]; // any fixed direction not at a pole
   const pole = SITE.homePole === "north" ? [0, 0, 1] : [0, 0, -1];
 
@@ -25,12 +28,12 @@
   let look = homeLook; // where the visitor has dragged the home view to
   let zoom = 1;
   let angle = 0;
-  let middle = 0; // height of the centre of the home view
+  let centre = { x: 0, y: 0 }; // where the centre of the home view is on screen
   const home = () => ({
     q: Sky.toQuat(Sky.mul(look, turn(angle))),
     scale: view.homeScale * zoom,
-    cx: view.w / 2,
-    cy: middle,
+    cx: centre.x,
+    cy: centre.y,
   });
 
   // The camera flies from `from` to `target`. Each is a function that returns a
@@ -58,16 +61,22 @@
   // it on its side if that fits much better (unless the section sets a tilt).
   function frame(section) {
     const pts = section.spots.map((s) => s.star.v);
-    const small = innerWidth < 700;
+    const small = phone.matches;
     // Leave room for the heading, plus a label over the topmost star.
     const heading = document.getElementById("heading").getBoundingClientRect();
     const top = small || heading.height > 120 ? heading.bottom + 56 : 150;
     const pad = {
-      x: (small ? 44 : 150) / Sky.px,
+      left: (small ? 44 : 150) / Sky.px,
+      right: (small ? 44 : 150) / Sky.px,
       top: top / Sky.px,
       bottom: (small ? 120 : 110) / Sky.px,
     };
-    const roomX = view.w - 2 * pad.x;
+    if (Sky.sideways.matches) {
+      // No room underneath, so the stars go to the right of the heading.
+      pad.left = (heading.right + 44) / Sky.px;
+      pad.top = pad.bottom = 56 / Sky.px;
+    }
+    const roomX = Math.max(60, view.w - pad.left - pad.right);
     const roomY = Math.max(60, view.h - pad.top - pad.bottom);
 
     const tilts =
@@ -106,7 +115,12 @@
       const score = scale * (1 - Math.abs(tilt) / 400);
       if (!best || score > best.score) best = { score, scale, q: Sky.toQuat(R) };
     }
-    return { q: best.q, scale: best.scale, cx: view.w / 2, cy: pad.top + roomY / 2 };
+    return {
+      q: best.q,
+      scale: best.scale,
+      cx: pad.left + roomX / 2,
+      cy: pad.top + roomY / 2,
+    };
   }
 
   function fly(next) {
@@ -230,6 +244,7 @@
   let dragged = 0; // how far it has moved since it went down
   let pinch = 0; // distance between two fingers
   let pressed = null; // where a press that was not a drag ended
+  let named = null; // whose name was already showing when the press began
 
   Sky.moved = () => look !== homeLook || zoom !== 1;
   Sky.recentre = () => {
@@ -247,6 +262,7 @@
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) dragged = 0;
     pinch = 0;
+    named = Sky.hovered;
     mouse = { x: e.clientX, y: e.clientY };
   });
 
@@ -299,16 +315,19 @@
     pressed = null;
     if (!at) return;
     if (view.section) {
+      if (at.touch) mouse = null; // or the name of whatever is there would show up
       if (progress >= 1) Sky.leave();
       return;
     }
 
     const con = constellationAt(at.x, at.y);
-    if (at.touch && con !== Sky.hovered) {
+    if (at.touch && con !== named) {
       mouse = at; // on touch there is no hover, so the first tap shows the name
       return;
     }
-    if (con && con.section) Sky.enter(con.section);
+    if (!con || !con.section) return;
+    if (at.touch) mouse = null;
+    Sky.enter(con.section);
   });
 
   canvas.addEventListener("pointerup", release);
@@ -329,26 +348,32 @@
   // ---- sizing ------------------------------------------------------------
   function resize() {
     const chunky = SITE.pixelSize || 3;
-    Sky.px = innerWidth < 700 ? Math.max(1, chunky - 1) : chunky;
+    Sky.px = phone.matches ? Math.max(1, chunky - 1) : chunky;
     view.w = canvas.width = Math.ceil(innerWidth / Sky.px);
     view.h = canvas.height = Math.ceil(innerHeight / Sky.px);
     canvas.style.width = view.w * Sky.px + "px";
     canvas.style.height = view.h * Sky.px + "px";
 
     // Field: from the pole out to just past the celestial equator.
-    middle = view.h / 2;
+    centre = { x: view.w / 2, y: view.h / 2 };
     view.homeScale = Math.max(view.h, view.w * 0.55) / 2 / 2.2;
     // Chart: the whole circle just fits.
     if (Sky.whole) {
       let room = Math.min(view.h, view.w);
-      if (innerWidth < 700) {
+      const list = document.getElementById("index").getBoundingClientRect();
+      if (Sky.sideways.matches) {
+        // On a phone held sideways it goes to the right of the list of sections.
+        const left = list.right / Sky.px;
+        centre.x = (left + view.w) / 2;
+        room = Math.min(room, view.w - left);
+      } else if (phone.matches) {
         // On phones it goes between your name and the list of sections.
-        const top = document.querySelector("#intro .links").getBoundingClientRect().bottom / Sky.px;
-        const bottom = document.getElementById("index").getBoundingClientRect().top / Sky.px;
-        middle = (top + bottom) / 2;
+        const links = document.querySelector("#intro .links").getBoundingClientRect();
+        const [top, bottom] = [links.bottom / Sky.px, list.top / Sky.px];
+        centre.y = (top + bottom) / 2;
         room = Math.min(room, bottom - top);
       }
-      view.homeScale = (room / 2 - 6) / 2;
+      view.homeScale = (Math.max(60, room) / 2 - 6) / 2;
     }
 
     if (view.section) view.section.reframe();

@@ -171,7 +171,9 @@
     const title = heading.getBoundingClientRect();
     const across = (block) => {
       const most = Math.max(MARGIN, innerWidth - MARGIN - block.offsetWidth);
-      return Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, MARGIN, most));
+      // On a phone held sideways the words stay to the right of the heading.
+      const least = Sky.sideways.matches ? Math.min(title.right + MARGIN, most) : MARGIN;
+      return Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, least, most));
     };
 
     const trouble = (block, y) => {
@@ -316,6 +318,11 @@
     root.replaceChildren(...spots.map((s) => s.box));
   });
   Sky.on("leave", () => {
+    // Removing the star that has keyboard focus would lose focus, so pass it to
+    // the back button. From there hud.js returns it to the list of sections.
+    if (root.contains(document.activeElement)) {
+      document.querySelector("#heading .back").focus({ focusVisible: false });
+    }
     show(null);
     ready = false;
     spots = [];

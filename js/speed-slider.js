@@ -7,11 +7,11 @@
 
   const style = document.createElement("style");
   style.textContent = `
-    #speed { display: flex; align-items: center; gap: 12px; color: var(--dim); white-space: nowrap; }
+    #speed { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
     #speed output { min-width: 3.2ch; text-align: right; color: var(--ink); }
     #speed input {
       appearance: none; -webkit-appearance: none;
-      width: 132px; height: 24px; margin: 0; background: none; cursor: pointer;
+      flex: 0 1 132px; min-width: 0; height: 24px; margin: 0; background: none; cursor: pointer;
     }
     #speed input::-webkit-slider-runnable-track { height: 3px; background: #5d6cae; }
     #speed input::-moz-range-track { height: 3px; background: #5d6cae; }
@@ -22,12 +22,13 @@
     #speed input::-moz-range-thumb {
       width: 9px; height: 21px; background: var(--gold); border: 0; border-radius: 0;
     }
-    @media (max-width: 699px) {
+    @media (max-width: 699px) and (min-height: 480px) {
       /* a row of its own, with the list of sections moved up to fit */
       #foot { left: 18px; flex-flow: row wrap; }
-      #speed { flex: 1 0 100%; }
+      #speed { flex: 1 1 100%; min-width: 0; }
       #index { bottom: 92px; }
     }
+    @media (max-height: 479px) { #speed { display: none; } } /* no room on a sideways phone */
   `;
   document.head.append(style);
 

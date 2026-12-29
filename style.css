@@ -230,7 +230,7 @@ a.hotspot { cursor: pointer; }
 }
 
 /* ---- phones ---- */
-@media (max-width: 699px) {
+@media (max-width: 699px), (max-height: 479px) {
   :root { --side: 18px; --top: 16px; --bottom: 14px; }
   #intro h1 { font-size: 33px; line-height: 36px; }
   #heading .description { margin-top: 4px; line-height: 24px; } /* leaves the stars more room */
@@ -238,4 +238,13 @@ a.hotspot { cursor: pointer; }
   #foot { left: var(--side); flex-flow: row wrap; gap: 4px 18px; }
   #foot button + button { margin-left: auto; }
   #index { bottom: 62px; }
+}
+
+/* ---- phones held sideways: words on the left, stars on the right ---- */
+@media (max-height: 479px) and (min-width: 480px) {
+  #index { bottom: var(--bottom); gap: 0; line-height: 24px; }
+  #foot { left: auto; }
+  #heading { max-width: 46vw; }
+  #heading h2 { font-size: 22px; line-height: 26px; }
+  .over, .under { max-width: min(320px, calc(54vw - 44px)); }
 }
