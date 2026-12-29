@@ -1,11 +1,15 @@
+// The first eight stars are the teapot in the middle of the figure.
 SECTIONS.push({
-  constellation: "Pavo",
+  constellation: "Sagittarius",
   title: "longform reading",
   description: "I used to read a lot of books, now I read much fewer but I still try to stay literate. here are some of my best reads.",
   stars: [
-    "Peacock", "Beta Pavonis", "Delta Pavonis", "Lambda Pavonis", "Xi Pavonis",
-    "Pi Pavonis", "Eta Pavonis", "Zeta Pavonis", "Epsilon Pavonis", "Gamma Pavonis",
-    "Rho Pavonis", "Kappa Pavonis", "HD 189124",
+    "Kaus Australis", "Nunki", "Ascella", "Alnasl", "Kaus Media", "Kaus Borealis",
+    "Tau Sagittarii", "Nandou", "Iota Sagittarii", "Upsilon Sagittarii", "Terebellum",
+    "Theta 1 Sagittarii", "Arkab Prior", "Albaldah", "Polis", "Chi 1 Sagittarii", "Rukbat",
+    "Ainalrami", "43 Sagittarii", "Heryibwia", "52 Sagittarii", "Psi Sagittarii", "Jian",
+    "Kenemu", "Alqiladah", "56 Sagittarii", "3 Sagittarii", "Tianyue", "21 Sagittarii",
+    "11 Sagittarii", "Gouguo",
   ],
   items: [
     { above: "Sapiens", below: "Yuval Noah Harari", link: "https://www.goodreads.com/book/show/23692271-sapiens" },
