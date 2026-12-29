@@ -6,7 +6,7 @@
 // To see some without waiting, type in the browser console:
 //   Sky.shootingStar()   Sky.shootingStar("bright")   Sky.shootingStar("shower")
 (function () {
-  // ---- things worth tuning ------------------------------------------------
+  // ---- things worth tuning -----------------------------------------------
   // Colours from the head to the end of the trail. More copies = more common.
   const BLUE = ["#ffffff", "#c9d8ff", "#8ea4e6", "#5767a8", "#343f72"];
   const GOLD = ["#fff8e2", "#ffdf94", "#c79b5a", "#7d6148", "#453a45"];
@@ -15,6 +15,7 @@
 
   // Path is a share of the screen size, speed is screens per second, and fade is
   // how many seconds the trail lasts. Each is picked between the two numbers.
+  // Light is how bright it is, where 1 is the full colours above.
   const KINDS = {
     faint: { path: [0.07, 0.16], speed: [0.22, 0.38], fade: [0.3, 0.45], light: 0.68 },
     normal: { path: [0.14, 0.3], speed: [0.3, 0.55], fade: [0.4, 0.65], light: 0.9 },
@@ -28,10 +29,11 @@
 
   // Slopes that make tidy, regular pixel stairs.
   const SLOPES = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1];
+
   // As the trail dims, the pixels with the highest numbers here vanish first.
   const DASHES = [0.05, 0.2, 0.45, 0.95, 0.8, 0.65];
-  // --------------------------------------------------------------------------
 
+  // ---- sending them off --------------------------------------------------
   const active = [];
   let wait = 2.5; // seconds until the next one
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -53,6 +55,7 @@
     const d = direction();
     const stretch = Math.hypot(d.x, d.y);
     const steps = Math.round((within(k.path) * size) / stretch);
+
     // Centre the path somewhere on screen, or point it away from `from`.
     let x = w * within([0.08, 0.92]) - (d.x * steps) / 2;
     let y = h * within([0.05, 0.85]) - (d.y * steps) / 2;
@@ -61,8 +64,13 @@
       x = from.x + d.x * away;
       y = from.y + d.y * away;
     }
+
     active.push({
-      x: Math.round(x), y: Math.round(y), d, steps, kind,
+      x: Math.round(x),
+      y: Math.round(y),
+      d,
+      steps,
+      kind,
       speed: (within(k.speed) * size) / stretch,
       fade: within(k.fade),
       light: k.light,
@@ -72,29 +80,44 @@
   }
 
   Sky.shootingStar = (kind) => {
-    if (kind !== "shower") return launch(kind || (Math.random() < FAINT_SHARE ? "faint" : "normal"));
+    if (kind !== "shower") {
+      return launch(kind || (Math.random() < FAINT_SHARE ? "faint" : "normal"));
+    }
+
+    // A shower: several in a row, all coming from the same point, one of them bright.
     const { w, h } = Sky.view;
     const from = { x: w * within([0.25, 0.75]), y: h * within([0.15, 0.5]) };
-    for (let i = Math.round(within(SHOWER_SIZE)), delay = 0; i > 0; i--, delay += within([0.15, 0.9]))
+    let delay = 0;
+    for (let i = Math.round(within(SHOWER_SIZE)); i > 0; i--) {
       launch(i === 2 ? "bright" : Math.random() < 0.4 ? "faint" : "normal", from, delay);
+      delay += within([0.15, 0.9]);
+    }
   };
 
+  // ---- drawing -----------------------------------------------------------
   function drawOne(g, s, dim) {
     const wide = Math.abs(s.d.x) >= Math.abs(s.d.y); // mostly sideways?
     const head = Math.floor(s.age * s.speed);
-    for (let i = Math.max(0, Math.floor((s.age - s.fade) * s.speed)); i <= Math.min(head, s.steps); i++) {
+    for (
+      let i = Math.max(0, Math.floor((s.age - s.fade) * s.speed));
+      i <= Math.min(head, s.steps);
+      i++
+    ) {
       const along = i / s.steps;
       const left = 1 - (s.age - i / s.speed) / s.fade; // 1 at the head, 0 when gone
       if (left <= 0) continue;
+
       // Swells in from nothing, then dies away over the last stretch.
       const swell = Math.min(1, 0.35 + along * 2.2, 0.25 + (1 - along) * 3.5);
       const b = Math.min(1, Math.pow(left, 1.6) * swell * s.light * dim);
       if (b < DASHES[i % DASHES.length] * 0.55) continue;
+
       const step = Math.min(4, Math.floor((1 - b) * 5.5));
       const x = Math.round(s.x + s.d.x * i);
       const y = Math.round(s.y + s.d.y * i);
       g.fillStyle = s.colors[step];
       g.fillRect(x, y, 1, 1);
+
       if (s.kind !== "bright" || b < 0.62) continue;
       // Bright ones are a little thicker near the head, with a small glint on it.
       g.fillStyle = s.colors[Math.min(4, step + 3)];
@@ -113,14 +136,21 @@
     z: 20,
     draw(g, view, time) {
       const every = window.SITE.shootingStarEvery;
-      if (time.reduced) return void (active.length = 0);
+      if (time.reduced) {
+        active.length = 0;
+        return;
+      }
 
       wait -= time.dt;
       if (every > 0 && wait <= 0) {
         // Uneven gaps that still average out to `every`.
         wait = every * (0.3 - 0.7 * Math.log(1 - Math.random()));
         const luck = Math.random();
-        Sky.shootingStar(luck < SHOWER_SHARE ? "shower" : luck < SHOWER_SHARE + BRIGHT_SHARE ? "bright" : undefined);
+        Sky.shootingStar(
+          luck < SHOWER_SHARE ? "shower"
+          : luck < SHOWER_SHARE + BRIGHT_SHARE ? "bright"
+          : undefined // faint or normal
+        );
       }
 
       const dim = Sky.lerp(1, ZOOMED, view.focus);
