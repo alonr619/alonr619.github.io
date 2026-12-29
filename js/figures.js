@@ -100,7 +100,7 @@
       const faintest = Sky.lerp(5.3, 6.6, focus);
       const beat = time.now / 1000;
       for (const star of Sky.stars) {
-        if (star.mag > faintest && !star.major) continue;
+        if (star.hidden || (star.mag > faintest && !star.major)) continue;
         if (!view.project(star.v, out)) continue;
         const con = star.major && owner.get(star.hip);
         if (con) popOut(star, con, view);

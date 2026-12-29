@@ -13,7 +13,8 @@
   };
 
   intro.append(el("h1", "", SITE.name));
-  if (SITE.hint) intro.append(el("p", "hint", SITE.hint));
+  const hint = matchMedia("(hover: none)").matches ? SITE.hintTouch || SITE.hint : SITE.hint;
+  if (hint) intro.append(el("p", "hint", hint));
   const links = el("p", "links");
   (SITE.links || []).forEach(({ text, link }) => {
     const a = el("a", "", text);

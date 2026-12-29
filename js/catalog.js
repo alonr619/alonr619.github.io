@@ -33,6 +33,10 @@
     };
   }
 
+  // Double stars such as Alpha Centauri share a spot, so only draw the main one.
+  for (const c of Object.values(constellations))
+    for (const s of c.figure) for (const o of stars) if (o !== s && !o.major && Sky.dot(o.v, s.v) > 0.9999995) o.hidden = true;
+
   const same = (a, b) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
   const warn = (section, msg) => {
     Sky.problems.push(`${section.constellation}: ${msg}`);

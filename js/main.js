@@ -47,8 +47,11 @@
   // it on its side if that fits much better (unless the section sets a tilt).
   function frame(section) {
     const pts = section.spots.map((s) => s.star.v);
-    const small = view.w * Sky.px < 700;
-    const pad = { x: (small ? 44 : 150) / Sky.px, top: (small ? 170 : 150) / Sky.px, bottom: (small ? 120 : 110) / Sky.px };
+    const small = innerWidth < 700;
+    // Leave room for the heading, plus a label over the topmost star.
+    const heading = document.getElementById("heading").getBoundingClientRect();
+    const top = small || heading.height > 150 ? heading.bottom + 56 : 150;
+    const pad = { x: (small ? 44 : 150) / Sky.px, top: top / Sky.px, bottom: (small ? 120 : 110) / Sky.px };
     const roomX = view.w - 2 * pad.x;
     const roomY = Math.max(60, view.h - pad.top - pad.bottom);
     const tilts = typeof section.tilt === "number" ? [section.tilt] : Array.from({ length: 13 }, (_, i) => i * 15 - 90);
@@ -87,13 +90,13 @@
   Sky.enter = (section) => {
     if (view.section === section) return;
     if (view.section) Sky.emit("leave", view.section);
-    let shot = frame(section);
-    section.reframe = () => (shot = frame(section));
     view.section = section;
     Sky.hovered = null;
+    Sky.emit("enter", section); // first, so the heading is there to be measured
+    let shot = frame(section);
+    section.reframe = () => (shot = frame(section));
     fly(() => shot);
     if (location.hash.slice(1) !== section.slug) history.pushState(null, "", "#" + section.slug);
-    Sky.emit("enter", section);
   };
   Sky.leave = () => {
     const section = view.section;

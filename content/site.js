@@ -2,6 +2,7 @@
 window.SITE = {
   name: "alon ragoler",
   hint: "hover over the sky. gold stars open up.",
+  hintTouch: "tap the sky. gold stars open up.", // shown on phones instead
 
   // Little links under your name. Add as many as you like.
   links: [
