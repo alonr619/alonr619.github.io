@@ -115,6 +115,48 @@
   addEventListener("popstate", followHash);
   addEventListener("hashchange", followHash);
 
+  // ---- switching between the field and the chart -------------------------
+  // The old picture stays on top and dissolves in blocks, 1/16 at a time, while
+  // the camera flies from where it was to the new home view.
+  const DISSOLVE = 0.7; // seconds
+  const old = document.createElement("canvas");
+  let dissolved = 16; // steps done
+  let dissolving = 0;
+  const blocks = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((_, i, order) => {
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 8;
+    const at = order.indexOf(i);
+    tile.getContext("2d").fillRect((at % 4) * 2, (at >> 2) * 2, 2, 2);
+    return tile;
+  });
+  Sky.show = (name) => {
+    if (name === Sky.scene) return;
+    old.width = view.w;
+    old.height = view.h;
+    old.getContext("2d").drawImage(canvas, 0, 0);
+    dissolved = dissolving = 0;
+    const now = camera();
+    Sky.setScene(name);
+    zoom = 1;
+    resize();
+    from = () => now;
+    target = home;
+    progress = 0;
+    if (reduced.matches) (progress = 1), (dissolved = 16);
+    Sky.emit("scene", name);
+  };
+  function dissolve(dt) {
+    if (dissolved >= 16) return;
+    dissolving += dt;
+    const o = old.getContext("2d");
+    o.globalCompositeOperation = "destination-out";
+    for (; dissolved < Math.min(16, (dissolving / DISSOLVE) * 16); dissolved++) {
+      o.fillStyle = o.createPattern(blocks[dissolved], "repeat");
+      o.fillRect(0, 0, old.width, old.height);
+    }
+    g.drawImage(old, 0, 0);
+  }
+
   // ---- which constellation is under the pointer --------------------------
   function segmentDistance(p, a, b) {
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -276,7 +318,10 @@
     canvas.style.cursor = Sky.hovered && Sky.hovered.section ? "pointer" : view.section ? "zoom-out" : "grab";
 
     Sky.mouse = mouse; // CSS pixels, or null when the pointer is elsewhere
-    for (const layer of Sky.layers) if (layer.draw) layer.draw(g, view, time);
+    for (const layer of Sky.layers) {
+      if (layer.draw && (!layer.scene || layer.scene === Sky.scene)) layer.draw(g, view, time);
+    }
+    dissolve(time.dt);
   }
 
   Sky.start = () => {

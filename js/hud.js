@@ -23,31 +23,35 @@
   });
   intro.append(links);
 
-  // A link to the other version of the sky, and the photo credit if there is one.
-  const pages = SITE.pages || {};
+  // Bottom right corner: re-centre, and a button for the other scene.
   const foot = el("div", "");
   foot.id = "foot";
-  for (const [view, page] of Object.entries(pages)) {
-    if (view === window.VIEW) continue;
-    const a = el("a", "", page.text);
-    a.href = page.link;
-    foot.append(a);
-  }
-  const here = pages[window.VIEW];
-  if (here && here.credit) {
-    const a = el("a", "credit", here.credit);
-    a.href = here.creditLink;
-    a.target = "_blank";
-    a.rel = "noopener";
-    foot.append(a);
-  }
+  const button = (className, text, onClick) => {
+    const b = el("button", className, text);
+    b.type = "button";
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const recentre = button("recentre", "re-centre", () => Sky.recentre());
+  recentre.hidden = true;
+  const switches = Object.entries(SITE.scenes || {}).map(([name, scene]) => ({
+    name,
+    element: button("", scene.text, () => Sky.show(name)),
+  }));
+  foot.append(recentre, ...switches.map((s) => s.element));
+  const updateSwitches = () => {
+    const focused = foot.contains(document.activeElement);
+    switches.forEach((s) => (s.element.hidden = s.name === Sky.scene));
+    // The button just pressed is gone now, so hand its focus to the next one.
+    if (focused) switches.find((s) => !s.element.hidden).element.focus({ focusVisible: false });
+  };
+  updateSwitches();
+  Sky.on("scene", updateSwitches);
   document.body.append(foot);
 
   const buttons = new Map();
   Sky.sections.forEach((section) => {
-    const b = el("button", "", section.title);
-    b.type = "button";
-    b.addEventListener("click", () => Sky.enter(section));
+    const b = button("", section.title, () => Sky.enter(section));
     // Pointing at a section in the list lights up its constellation.
     const on = () => (Sky.navHovered = section.con);
     const off = () => (Sky.navHovered = null);
@@ -59,19 +63,11 @@
     index.append(b);
   });
 
-  const recentre = el("button", "recentre", "re-centre");
-  recentre.type = "button";
-  recentre.hidden = true;
-  recentre.addEventListener("click", () => Sky.recentre());
-  foot.prepend(recentre);
-
   Sky.on("enter", (section) => {
     Sky.navHovered = null;
     document.body.classList.add("zoomed");
     heading.replaceChildren();
-    const back = el("button", "back", "< back to the sky");
-    back.type = "button";
-    back.addEventListener("click", () => Sky.leave());
+    const back = button("back", "< back to the sky", () => Sky.leave());
     heading.append(back, el("p", "constellation", section.con.name), el("h2", "", section.title));
     if (section.description) heading.append(el("p", "description", section.description));
     heading.hidden = false;

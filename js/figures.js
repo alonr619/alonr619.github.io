@@ -8,16 +8,15 @@
   };
   // Each star colour in five brightness steps, so twinkling moves in pixel-art
   // jumps rather than smooth fades.
-  // On the chart they start brighter, to stand out against the photo.
-  const steps = Sky.whole ? [0.45, 0.6, 0.76, 0.9, 1] : [0.22, 0.42, 0.64, 0.84, 1];
-  const ramp = (hex) => steps.map((t) => mix(P.night[1], hex, t));
-  const ramps = P.stars.map(ramp);
-  const goldRamp = ramp(P.gold);
-  const custom = {};
+  const inks = (steps) => {
+    const ramp = (hex) => steps.map((t) => mix(P.night[1], hex, t));
+    return { ramp, stars: P.stars.map(ramp), gold: ramp(P.gold), custom: {} };
+  };
+  const fieldInks = inks([0.22, 0.42, 0.64, 0.84, 1]);
+  const chartInks = inks([0.45, 0.6, 0.76, 0.9, 1]); // brighter, to stand out against the photo
   const chosenColor = mix(P.night[1], P.line, 0.8); // lines once you are zoomed in
   const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.night[1], P.gold, 0.9)]; // plain and yours
   const restColors = [mix(P.night[1], P.line, 0.62), mix(P.night[1], P.gold, 0.5)]; // always-on lines, plain and yours
-  const page = (SITE.pages || {})[window.VIEW] || {};
 
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
@@ -106,6 +105,7 @@
     draw(g, view, time) {
       const { w, h, focus } = view;
       const active = view.section && view.section.con;
+      const { ramp, stars, gold: goldRamp, custom } = Sky.whole ? chartInks : fieldInks;
 
       for (const con of Object.values(Sky.constellations)) {
         const on = con === Sky.hovered || con === active;
@@ -113,7 +113,7 @@
         con.screen.visible = view.project(con.center, out);
         con.screen.x = out.x;
         con.screen.y = out.y;
-        if (page.lines && con !== active && con.pop < 1) {
+        if (Sky.sceneOptions.lines && con !== active && con.pop < 1) {
           g.fillStyle = restColors[con.section ? 1 : 0];
           trace(g, con, view, 1, 0, 3);
         }
@@ -150,8 +150,9 @@
         if (con && con.pop > 0.3) b = 4;
         if (active && !chosen && focus > 0.5) b = Math.min(b, 2); // let the chosen figure stand out
 
-        let colors = gold ? goldRamp : ramps[star.hue];
-        if (star.item && star.item.color && star.pop > 0) colors = custom[star.item.color] = custom[star.item.color] || ramp(star.item.color);
+        let colors = gold ? goldRamp : stars[star.hue];
+        const tint = star.item && star.item.color;
+        if (tint && star.pop > 0) colors = custom[tint] = custom[tint] || ramp(tint);
         Sky.drawStar(g, x, y, size, colors, b);
       }
     },
