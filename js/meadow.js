@@ -94,6 +94,7 @@
 
   Sky.addLayer({
     name: "meadow",
+    scene: "field",
     z: 35, // over the stars, but behind the planets so grass does not chop them up
     draw(g, view, time) {
       if (view.focus >= 1) return;

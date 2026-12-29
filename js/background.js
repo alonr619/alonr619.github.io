@@ -238,6 +238,7 @@
   const spot = { x: 0, y: 0 };
   Sky.addLayer({
     name: "background",
+    scene: "field",
     z: 0,
     init() {
       paintBox();

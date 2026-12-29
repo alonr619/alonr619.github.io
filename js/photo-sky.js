@@ -1,4 +1,4 @@
-// The sky behind the stars on chart.html: real photographs of the whole night
+// The sky behind the stars in the chart scene: real photographs of the whole night
 // sky (data/sky-photo.js), cut down to a few colours and dithered into pixels,
 // inside a circle. Photo credit: ESO/S. Brunier.
 (function () {
@@ -132,6 +132,7 @@
   // after the shooting stars, so they disappear behind it.
   Sky.addLayer({
     name: "rim",
+    scene: "chart",
     z: 25,
     draw(g, view) {
       const r = view.scale * 2;
@@ -166,7 +167,8 @@
   let before = null;
   let moving = false;
   Sky.addLayer({
-    name: "background",
+    name: "photo",
+    scene: "chart",
     z: 0,
     init() {
       matchColors();

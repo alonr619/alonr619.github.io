@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns ESO's all-sky photo into data/sky-photo.js, used by chart.html.
+"""Turns ESO's all-sky photo into data/sky-photo.js, the sky in the "chart" scene.
 
 You only need this to change how the photo looks (size, brightness, colours).
 
@@ -8,7 +8,7 @@ You only need this to change how the photo looks (size, brightness, colours).
   python3 tools/build-sky-photo.py panorama.jpg
 
 Photo: ESO/S. Brunier, CC BY 4.0, https://www.eso.org/public/images/eso0932a/
-The licence asks for that credit to stay visible on the page.
+The licence asks for that credit, so keep it in README.md.
 """
 import base64
 import io
