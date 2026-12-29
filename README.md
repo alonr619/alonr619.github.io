@@ -28,18 +28,22 @@ SECTIONS.push({
   title: "hobbies and things i like",
   description: "optional, shown under the title",
   tilt: 0, // optional, in degrees. leave it out and the best fit is picked
-  stars: [
-    { star: "Diphda", above: "gym", icon: "weight" },
-    { above: "something new" }, // no star given: one is picked for you
+  stars: ["Diphda", "Iota Ceti", "Eta Ceti", "Theta Ceti"],
+  items: [
+    { above: "gym", icon: "weight" },
+    { above: "poker", icon: "holdem" },
   ],
 });
 ```
+
+The first item goes on the first star, the second on the second, and so on. The star list is longer than the item list on purpose: **to add something, add an item and leave the stars alone.** Spare stars still show up, with only their name. `null` in the item list skips a star.
+
+Star names are proper names (`"Rigel"`) or catalogue names (`"Beta Pavonis"`). If the list runs out, or you leave `stars` out completely, stars are picked for you.
 
 Each item needs `above`. The rest is optional:
 
 | Option | What it does |
 | --- | --- |
-| `star` | which star it sits on, by proper name (`"Rigel"`) or catalogue name (`"Beta Pavonis"`) |
 | `above` | text over the star |
 | `tag` | small gold word over that, such as `"future"` |
 | `icon` | an icon from `content/icons.js`, under the star |
@@ -61,7 +65,7 @@ The same warnings show up in the browser console.
 
 ### Moving a section to another constellation
 
-Change `constellation` to any of the 88. Items whose `star` is not in the new constellation are placed for you, in the order they are written, along the figure. If there are more items than stars in the figure, the rest go on the constellation's other bright stars.
+Change `constellation` to any of the 88 and delete its `stars` list. The items are placed for you, in the order they are written, along the figure. If there are more items than stars in the figure, the rest go on the constellation's other bright stars.
 
 ### Adding a section
 
@@ -96,4 +100,4 @@ Both views are centred on the south celestial pole, because most of the constell
 
 The photo on `chart.html` is by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) (CC BY 4.0, stars removed and colours changed). The licence needs that credit to stay visible on the page.
 
-Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (Open Font License, see `fonts/`). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
+Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).

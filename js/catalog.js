@@ -53,26 +53,31 @@
     const find = (n) => pool.find((s) => same(s.name, n) || same(window.SKY_DESIGNATIONS[s.hip] || "", n));
     const taken = new Map();
     const waiting = [];
-    section.stars.forEach((item, i) => {
-      const star = item.star && find(item.star);
-      if (item.star && !star) warn(section, `no star called "${item.star}", placing it automatically`);
-      if (star && taken.has(star)) warn(section, `"${item.star}" is used twice, placing the second automatically`);
-      if (star && !taken.has(star)) taken.set(star, i);
+    const list = (section.stars || []).map((name, i, all) => {
+      const star = find(name);
+      if (!star) warn(section, `no star called "${name}"`);
+      if (all.indexOf(name) < i) warn(section, `"${name}" is in the star list twice`);
+      return star;
+    });
+    // The first item goes on the first star in the list, and so on.
+    section.items.forEach((item, i) => {
+      if (!item) return; // null leaves that star empty
+      if (list[i] && !taken.has(list[i])) taken.set(list[i], i);
       else waiting.push(i);
       if (item.icon && !window.ICONS[item.icon]) warn(section, `no icon called "${item.icon}"`);
     });
 
-    // Items without a star are spread along the figure in the order written, and
-    // spill onto the constellation's other bright stars if the figure is full.
+    // Items past the end of the star list (or all of them, if there is no list)
+    // are spread along the figure in the order written, and spill onto the constellation's other bright stars if the figure is full.
     let free = con.figure.filter((s) => !taken.has(s));
     if (waiting.length < free.length) free = waiting.map((_, k) => free[Math.floor(((k + 0.5) * free.length) / waiting.length)]);
     else free = [...free, ...con.others.filter((s) => !taken.has(s))];
     waiting.forEach((i, k) => {
       if (free[k]) taken.set(free[k], i);
-      else warn(section, `has more items than stars, dropped "${section.stars[i].above}"`);
+      else warn(section, `has more items than stars, dropped "${section.items[i].above}"`);
     });
 
-    const placed = [...taken].map(([star, i]) => ({ star, item: section.stars[i], order: i }));
+    const placed = [...taken].map(([star, i]) => ({ star, item: section.items[i], order: i }));
     const bare = con.figure.filter((s) => !taken.has(s)).map((star) => ({ star, item: null, order: 999 }));
     const spots = [...placed, ...bare].sort((a, b) => a.order - b.order);
     spots.forEach((s) => ((s.star.major = true), (s.star.item = s.item)));

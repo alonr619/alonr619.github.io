@@ -34,10 +34,9 @@ for (const f of fs.readdirSync(path.join(root, "content"))) {
   if (!["site", "icons", ...sections].includes(f.replace(/\.js$/, ""))) problems.push(`content/${f} is not in the sections list in content/site.js, so it will not show up`);
 }
 
-const FIELDS = ["star", "tag", "above", "icon", "below", "note", "link", "noteLink", "color"];
+const FIELDS = ["tag", "above", "icon", "below", "note", "link", "noteLink", "color"];
 for (const s of box.Sky.sections) {
-  const others = s.con.others.filter((o) => s.spots.some((p) => p.star === o)).length;
-  console.log(`\n${s.con.name}: ${s.title}  (${s.stars.length} items, ${s.con.figure.length} figure stars${others ? `, ${others} extra stars used` : ""})`);
+  console.log(`\n${s.con.name}: ${s.title}  (${s.items.length} items, ${Math.max(0, (s.stars || []).length - s.items.length)} spare stars left)`);
   for (const { star, item } of s.spots) {
     if (!item) continue;
     console.log(`  ${star.name.padEnd(22)} ${item.above}${item.below ? " / " + item.below : ""}`);

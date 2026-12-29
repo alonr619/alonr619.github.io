@@ -1,18 +1,26 @@
-// Every section file has the same shape. See README.md for all the options.
+// The first item goes on the first star, the second on the second, and so on.
+// To add something, just add an item: the spare stars at the end of the list are
+// waiting for it. See README.md for all the options.
 SECTIONS.push({
   constellation: "Cetus",
   title: "hobbies and things i like",
   description: "",
   stars: [
-    { star: "Diphda", above: "gym", icon: "weight" },
-    { star: "Iota Ceti", above: "poker", icon: "holdem" },
-    { star: "Eta Ceti", above: "linkedin games", icon: "tango" },
-    { star: "Theta Ceti", above: "running", icon: "shoes", note: "(semiactive)" },
-    { star: "Tau Ceti", above: "piano and percussion", icon: "notes", note: "(inactive :frown:)" },
-    { star: "Baten Kaitos", above: "reading", icon: "book" },
-    { star: "Kaffaljidhma", above: "wikipedia rabbit holes", icon: "wikipedia" },
-    { star: "Mu Ceti", above: "thinking" },
-    { star: "Mira", above: "looking at the stars" },
-    { star: "Menkar", above: "meeting new people", link: "mailto:alon.ragoler@berkeley.edu" },
+    "Diphda", "Iota Ceti", "Eta Ceti", "Theta Ceti", "Tau Ceti", "Baten Kaitos",
+    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Lambda Ceti", "Sawyqed",
+    "Nu Ceti", "Sigma Ceti", "Tianhun", "Hydor", "Alnaamaat", "Phi 1 Ceti", "46 Ceti",
+    "Kappa Ceti", "Epsilon Ceti", "Bawy", "Chugao", "7 Ceti", "6 Ceti",
+  ],
+  items: [
+    { above: "gym", icon: "weight" },
+    { above: "poker", icon: "holdem" },
+    { above: "linkedin games", icon: "tango" },
+    { above: "running", icon: "shoes", note: "(semiactive)" },
+    { above: "piano and percussion", icon: "notes", note: "(inactive :frown:)" },
+    { above: "reading", icon: "book" },
+    { above: "wikipedia rabbit holes", icon: "wikipedia" },
+    { above: "thinking" },
+    { above: "looking at the stars" },
+    { above: "meeting new people", link: "mailto:alon.ragoler@berkeley.edu" },
   ],
 });
