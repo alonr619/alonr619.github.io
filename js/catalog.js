@@ -1,0 +1,80 @@
+// Joins the star catalogue (data/) to your content (content/): works out which
+// real star each item sits on. Problems are reported in the browser console.
+(function () {
+  const S = window.SKY_STARS;
+  const names = window.STAR_NAMES || {};
+  const stars = [];
+  const byHip = {};
+  for (let i = 0; i < S.length; i += 5) {
+    const bv = S[i + 4];
+    const star = {
+      hip: S[i],
+      v: Sky.vec(S[i + 1], S[i + 2]),
+      mag: S[i + 3],
+      hue: bv < -0.05 ? 0 : bv < 0.2 ? 1 : bv < 0.5 ? 2 : bv < 0.9 ? 3 : bv < 1.4 ? 4 : 5,
+      phase: (S[i] * 0.6180339) % 1, // so stars do not twinkle in step
+      name: names[S[i]] || window.SKY_DESIGNATIONS[S[i]] || "",
+      major: false,
+    };
+    stars.push(star);
+    byHip[star.hip] = star;
+  }
+
+  const constellations = {};
+  for (const [id, c] of Object.entries(window.SKY_CONSTELLATIONS)) {
+    const figure = [...new Set(c.lines.flat())].map((h) => byHip[h]);
+    const segments = [];
+    c.lines.forEach((l) => l.slice(1).forEach((h, i) => segments.push([byHip[l[i]], byHip[h]])));
+    figure.forEach((s) => (s.major = true));
+    const sum = figure.reduce((a, s) => a.map((x, i) => x + s.v[i]), [0, 0, 0]);
+    constellations[id] = {
+      id, name: c.name, figure, segments, others: c.others.map((h) => byHip[h]),
+      center: Sky.unit(sum), section: null, pop: 0,
+    };
+  }
+
+  const same = (a, b) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
+  const warn = (section, msg) => {
+    Sky.problems.push(`${section.constellation}: ${msg}`);
+    console.warn(`[sky] ${section.constellation}: ${msg}`);
+  };
+  Sky.problems = [];
+
+  Sky.sections = window.SECTIONS.map((section) => {
+    const con = Object.values(constellations).find((c) => same(c.name, section.constellation) || same(c.id, section.constellation));
+    if (!con) return warn(section, "is not one of the 88 constellations"), null;
+    if (con.section) return warn(section, "is used by two sections"), null;
+
+    const pool = [...con.figure, ...con.others];
+    const find = (n) => pool.find((s) => same(s.name, n) || same(window.SKY_DESIGNATIONS[s.hip] || "", n));
+    const taken = new Map();
+    const waiting = [];
+    section.stars.forEach((item, i) => {
+      const star = item.star && find(item.star);
+      if (item.star && !star) warn(section, `no star called "${item.star}", placing it automatically`);
+      if (star && taken.has(star)) warn(section, `"${item.star}" is used twice, placing the second automatically`);
+      if (star && !taken.has(star)) taken.set(star, i);
+      else waiting.push(i);
+      if (item.icon && !window.ICONS[item.icon]) warn(section, `no icon called "${item.icon}"`);
+    });
+
+    // Items without a star are spread along the figure in the order written, and
+    // spill onto the constellation's other bright stars if the figure is full.
+    let free = con.figure.filter((s) => !taken.has(s));
+    if (waiting.length < free.length) free = waiting.map((_, k) => free[Math.floor(((k + 0.5) * free.length) / waiting.length)]);
+    else free = [...free, ...con.others.filter((s) => !taken.has(s))];
+    waiting.forEach((i, k) => {
+      if (free[k]) taken.set(free[k], i);
+      else warn(section, `has more items than stars, dropped "${section.stars[i].above}"`);
+    });
+
+    const placed = [...taken].map(([star, i]) => ({ star, item: section.stars[i], order: i }));
+    const bare = con.figure.filter((s) => !taken.has(s)).map((star) => ({ star, item: null, order: 999 }));
+    const spots = [...placed, ...bare].sort((a, b) => a.order - b.order);
+    spots.forEach((s) => ((s.star.major = true), (s.star.item = s.item)));
+    const slug = section.constellation.toLowerCase().replace(/\s+/g, "-");
+    return (con.section = { ...section, slug, con, spots });
+  }).filter(Boolean);
+
+  Object.assign(Sky, { stars, byHip, constellations });
+})();

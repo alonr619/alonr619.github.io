@@ -1,0 +1,261 @@
+// Runs everything: the clock, the turning sky, zooming, and pointer input.
+(function () {
+  const canvas = document.getElementById("sky");
+  const g = canvas.getContext("2d");
+  const { view } = Sky;
+  const SITE = window.SITE;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const TOP = [1, 0, 0]; // any fixed direction not at a pole
+  const pole = SITE.homePole === "north" ? [0, 0, 1] : [0, 0, -1];
+
+  // ---- the turning sky ---------------------------------------------------
+  const start = Date.now();
+  const simDate = (now) => new Date(start + now * (reduced.matches ? 1 : SITE.timeLapse || 1));
+  // Real sidereal time: which part of the sky is overhead at this moment.
+  const skyAngle = (date) => {
+    const days = date.getTime() / 86400000 + 2440587.5 - 2451545;
+    return -((280.46061837 + 360.98564736629 * days + (SITE.longitude || 0)) % 360) * Sky.RAD;
+  };
+  const turn = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
+
+  // ---- cameras -----------------------------------------------------------
+  const homeLook = Sky.lookAt(pole, TOP, 0);
+  let look = homeLook; // where the visitor has dragged the home view to
+  let zoom = 1;
+  let angle = 0;
+  const home = () => ({ q: Sky.toQuat(Sky.mul(look, turn(angle))), scale: view.homeScale * zoom, cx: view.w / 2, cy: view.h / 2 });
+
+  let from = null;
+  let target = home;
+  let progress = 1;
+  const FLIGHT = 1.3; // seconds
+
+  function camera() {
+    const b = target();
+    if (progress >= 1 || !from) return b;
+    const t = Sky.ease(progress);
+    const a = from();
+    return {
+      q: Sky.slerp(a.q, b.q, t),
+      scale: Math.exp(Sky.lerp(Math.log(a.scale), Math.log(b.scale), t)),
+      cx: Sky.lerp(a.cx, b.cx, t),
+      cy: Sky.lerp(a.cy, b.cy, t),
+    };
+  }
+
+  // Aim at a constellation so all of its clickable stars fit on screen, turning
+  // it on its side if that fits much better (unless the section sets a tilt).
+  function frame(section) {
+    const pts = section.spots.map((s) => s.star.v);
+    const small = view.w * Sky.px < 700;
+    const pad = { x: (small ? 44 : 150) / Sky.px, top: (small ? 170 : 150) / Sky.px, bottom: (small ? 120 : 110) / Sky.px };
+    const roomX = view.w - 2 * pad.x;
+    const roomY = Math.max(60, view.h - pad.top - pad.bottom);
+    const tilts = typeof section.tilt === "number" ? [section.tilt] : Array.from({ length: 13 }, (_, i) => i * 15 - 90);
+    let best = null;
+    for (const tilt of tilts) {
+      let f = section.con.center;
+      let box;
+      let R;
+      for (let i = 0; i < 6; i++) {
+        R = Sky.lookAt(f, [0, 0, 1], tilt);
+        box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
+        for (const v of pts) {
+          const z = 1 + Sky.dot(R.slice(6), v);
+          const x = (2 * Sky.dot(R.slice(0, 3), v)) / z;
+          const y = (2 * Sky.dot(R.slice(3, 6), v)) / z;
+          box = { x0: Math.min(box.x0, x), x1: Math.max(box.x1, x), y0: Math.min(box.y0, y), y1: Math.max(box.y1, y) };
+        }
+        const mx = (box.x0 + box.x1) / 2;
+        const my = (box.y0 + box.y1) / 2;
+        f = Sky.unit([0, 1, 2].map((k) => R[6 + k] + R[k] * mx + R[3 + k] * my));
+      }
+      const scale = Math.min(roomX / (box.x1 - box.x0), roomY / (box.y1 - box.y0), view.homeScale * 14);
+      const score = scale * (1 - Math.abs(tilt) / 400);
+      if (!best || score > best.score) best = { score, scale, q: Sky.toQuat(R) };
+    }
+    return { q: best.q, scale: best.scale, cx: view.w / 2, cy: pad.top + roomY / 2 };
+  }
+
+  function fly(next) {
+    const now = camera();
+    from = () => now;
+    target = next;
+    progress = reduced.matches ? 1 : 0;
+  }
+
+  Sky.enter = (section) => {
+    if (view.section === section) return;
+    if (view.section) Sky.emit("leave", view.section);
+    let shot = frame(section);
+    section.reframe = () => (shot = frame(section));
+    view.section = section;
+    Sky.hovered = null;
+    fly(() => shot);
+    if (location.hash.slice(1) !== section.slug) history.pushState(null, "", "#" + section.slug);
+    Sky.emit("enter", section);
+  };
+  Sky.leave = () => {
+    const section = view.section;
+    if (!section) return;
+    view.section = null;
+    Sky.hoveredStar = null;
+    fly(home);
+    if (location.hash) history.pushState(null, "", location.pathname + location.search);
+    Sky.emit("leave", section);
+  };
+  const followHash = () => {
+    const section = Sky.sections.find((s) => "#" + s.slug === location.hash);
+    section ? Sky.enter(section) : Sky.leave();
+  };
+  addEventListener("popstate", followHash);
+  addEventListener("hashchange", followHash);
+
+  // ---- which constellation is under the pointer --------------------------
+  function segmentDistance(p, a, b) {
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    const t = Sky.clamp(Sky.dot(ap, ab) / (Sky.dot(ab, ab) || 1), 0, 1);
+    return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
+  }
+  function constellationAt(x, y) {
+    const p = view.unproject(x / Sky.px, y / Sky.px);
+    let best = null;
+    let bestD = 0.2; // about 11 degrees
+    for (const con of Object.values(Sky.constellations)) {
+      if (Sky.dot(p, con.center) < 0.5) continue;
+      for (const [a, b] of con.segments) {
+        const d = segmentDistance(p, a.v, b.v) * (con.section ? 0.75 : 1);
+        if (d < bestD) [best, bestD] = [con, d];
+      }
+    }
+    return best;
+  }
+
+  // ---- pointer: hover, click, drag to look around, scroll or pinch to zoom -
+  const pointers = new Map();
+  let mouse = null;
+  let dragged = 0;
+  let pinch = 0;
+  Sky.moved = () => look !== homeLook || zoom !== 1;
+  Sky.recentre = () => {
+    const now = camera();
+    look = homeLook;
+    zoom = 1;
+    from = () => now;
+    target = home;
+    progress = reduced.matches ? 1 : 0;
+  };
+  const setZoom = (z) => (zoom = Sky.clamp(z, 0.6, 5));
+
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) dragged = 0;
+    pinch = 0;
+    mouse = { x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    mouse = { x: e.clientX, y: e.clientY };
+    const last = pointers.get(e.pointerId);
+    if (!last) return;
+    const dx = e.clientX - last.x;
+    const dy = e.clientY - last.y;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    dragged += Math.abs(dx) + Math.abs(dy);
+    if (view.section || dragged < 6) return;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) setZoom((zoom * d) / pinch);
+      pinch = d;
+      return;
+    }
+    const k = 1 / (Sky.px * view.scale);
+    const [ax, ay] = [dx * k, dy * k];
+    const c = Math.cos(ax), s = Math.sin(ax), c2 = Math.cos(ay), s2 = Math.sin(ay);
+    look = Sky.mul([c, 0, s, 0, 1, 0, -s, 0, c], look);
+    look = Sky.mul([1, 0, 0, 0, c2, -s2, 0, s2, c2], look);
+    document.body.classList.add("dragging");
+  });
+  const release = (e) => {
+    const had = pointers.delete(e.pointerId);
+    pinch = 0;
+    if (pointers.size) return;
+    document.body.classList.remove("dragging");
+    if (e.type !== "pointerup" || !had || dragged >= 6) {
+      if (e.pointerType !== "mouse") mouse = null;
+      return;
+    }
+    if (view.section) return void (progress >= 1 && Sky.leave());
+    const con = constellationAt(e.clientX, e.clientY);
+    // On touch there is no hover, so the first tap shows the name.
+    if (e.pointerType !== "mouse" && con !== Sky.hovered) return void (mouse = { x: e.clientX, y: e.clientY });
+    if (con && con.section) Sky.enter(con.section);
+  };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && !pointers.size && (mouse = null));
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (!view.section) setZoom(zoom * Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") view.section ? Sky.leave() : Sky.recentre();
+  });
+
+  // ---- sizing ------------------------------------------------------------
+  function resize() {
+    const chunky = SITE.pixelSize || 3;
+    Sky.px = innerWidth < 700 ? Math.max(1, chunky - 1) : chunky;
+    view.w = canvas.width = Math.ceil(innerWidth / Sky.px);
+    view.h = canvas.height = Math.ceil(innerHeight / Sky.px);
+    canvas.style.width = view.w * Sky.px + "px";
+    canvas.style.height = view.h * Sky.px + "px";
+    // Fits the sky from the pole out to just past the celestial equator.
+    view.homeScale = Math.max(view.h, view.w * 0.55) / 2 / 2.2;
+    if (view.section) view.section.reframe();
+    Sky.emit("resize");
+  }
+  addEventListener("resize", resize);
+
+  // ---- loop --------------------------------------------------------------
+  let last = 0;
+  let clock = 0;
+  const time = { now: 0, dt: 0, date: new Date(), reduced: false };
+  function tick(stamp) {
+    requestAnimationFrame(tick);
+    const busy = progress < 1 || pointers.size;
+    if (stamp - last < (busy ? 12 : 30)) return; // 30 fps is plenty when nothing moves fast
+    time.dt = Math.min(0.1, (stamp - last) / 1000);
+    last = stamp;
+    clock += time.dt * 1000;
+    time.now = clock;
+    time.date = simDate(clock);
+    time.reduced = reduced.matches;
+    angle = skyAngle(time.date);
+
+    if (progress < 1) progress = Math.min(1, progress + time.dt / FLIGHT);
+    const cam = camera();
+    view.R = Sky.fromQuat(cam.q);
+    view.scale = cam.scale;
+    view.cx = cam.cx;
+    view.cy = cam.cy;
+    view.focus = Sky.clamp(view.focus + (view.section ? time.dt : -time.dt) / FLIGHT, 0, 1);
+    if (reduced.matches) view.focus = view.section ? 1 : 0;
+
+    Sky.hovered = mouse && !view.section && !document.body.classList.contains("dragging") ? constellationAt(mouse.x, mouse.y) : Sky.navHovered || null;
+    canvas.style.cursor = Sky.hovered && Sky.hovered.section ? "pointer" : view.section ? "zoom-out" : "grab";
+
+    Sky.mouse = mouse; // CSS pixels, or null when the pointer is elsewhere
+    for (const layer of Sky.layers) if (layer.draw) layer.draw(g, view, time);
+  }
+
+  Sky.start = () => {
+    resize();
+    Sky.layers.forEach((l) => l.init && l.init());
+    followHash();
+    requestAnimationFrame(tick);
+  };
+  Sky.start();
+})();

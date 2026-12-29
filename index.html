@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Alon Ragoler's personal website: a pixel art night sky where the constellations are parts of me.">
+  <meta name="theme-color" content="#04050d">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <title>alon ragoler</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div id="labels"></div>
+  <header id="intro"></header>
+  <nav id="index" aria-label="Sections"></nav>
+  <section id="heading" aria-live="polite" hidden></section>
+  <div id="name-tag" hidden></div>
+  <noscript>This page is a night sky drawn with JavaScript. You can reach me at alon.ragoler@berkeley.edu.</noscript>
+
+  <!-- what you edit -->
+  <script src="content/site.js"></script>
+  <script src="content/icons.js"></script>
+  <script>window.SECTIONS = [];</script>
+  <script src="content/eridanus.js"></script>
+  <script src="content/cetus.js"></script>
+  <script src="content/orion.js"></script>
+  <script src="content/pavo.js"></script>
+  <script src="content/lupus.js"></script>
+  <script src="content/centaurus.js"></script>
+
+  <!-- star catalogue -->
+  <script src="data/stars.js"></script>
+  <script src="data/constellations.js"></script>
+  <script src="data/star-names.js"></script>
+
+  <!-- engine -->
+  <script src="js/core.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/background.js"></script>
+  <script src="js/shooting-stars.js"></script>
+  <script src="js/planets.js"></script>
+  <script src="js/figures.js"></script>
+  <script src="js/labels.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

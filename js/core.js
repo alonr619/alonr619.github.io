@@ -1,0 +1,202 @@
+// The engine's shared toolbox: maths, camera, layers, events, sprites.
+// Nothing in here is about any particular person or constellation; all of that
+// lives in content/.
+//
+// HOW DRAWING WORKS
+//   The sky is drawn on a small canvas (one canvas pixel = one "art pixel") that
+//   the browser scales up without smoothing. Each file in js/ adds a layer:
+//
+//     Sky.addLayer({ name, z, init(), draw(g, view, time) })
+//
+//   Layers draw from low z to high z every frame. `g` is a 2D context in art
+//   pixels. Always draw at whole numbers, with fillRect or sprites, never with
+//   smoothing, gradients, arcs or partial alpha on edges.
+//
+//   view.w, view.h         canvas size in art pixels
+//   view.cx, view.cy       where the camera is pointing, in art pixels
+//   view.scale             art pixels per radian at the centre
+//   view.homeScale         the same, when fully zoomed out
+//   view.focus             0 = whole sky, 1 = zoomed into a section
+//   view.section           the section being zoomed into, or null
+//   view.project(v, out)   direction -> out.x, out.y (floats). false = behind us
+//   view.unproject(x, y)   art pixel -> direction
+//
+//   Directions are unit vectors [x, y, z] in equatorial coordinates; make them
+//   with Sky.vec(raDegrees, decDegrees).
+//
+//   time.now     milliseconds since load      time.dt    seconds since last frame
+//   time.date    simulated Date, sped up by SITE.timeLapse
+//   time.reduced true if the visitor asked their system for less motion
+//
+// EVENTS   Sky.on(name, fn): "enter" (section) when a zoom in starts,
+//          "leave" (section) when a zoom out starts, "resize" ().
+window.SITE = window.SITE || {};
+window.SECTIONS = window.SECTIONS || [];
+window.ICONS = window.ICONS || {};
+
+window.Sky = (function () {
+  const RAD = Math.PI / 180;
+  const Sky = { RAD, layers: [], px: 3 };
+
+  Sky.palette = {
+    night: ["#04050d", "#070a18", "#0b1024", "#111833", "#192246", "#232e5c"],
+    ink: "#e8ecff", // main text and brightest stars
+    dim: "#7d86b2", // small grey text
+    gold: "#ffd86b", // anything you can visit
+    line: "#5d6cae", // constellation lines
+    // star colours from hot to cool, picked by the catalogue's B-V colour index
+    stars: ["#9db8ff", "#c9d8ff", "#f4f6ff", "#fff2cc", "#ffd39a", "#ffad75"],
+  };
+
+  // ---- maths -------------------------------------------------------------
+  Sky.clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  Sky.lerp = (a, b, t) => a + (b - a) * t;
+  Sky.ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  Sky.vec = (ra, dec) => [
+    Math.cos(dec * RAD) * Math.cos(ra * RAD),
+    Math.cos(dec * RAD) * Math.sin(ra * RAD),
+    Math.sin(dec * RAD),
+  ];
+  Sky.dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  Sky.cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  Sky.unit = (a) => {
+    const n = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / n, a[1] / n, a[2] / n];
+  };
+  // Small repeatable random generator, so scattered details do not jump around.
+  Sky.random = (seed) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // Rotations are 9 numbers: the camera's right, up and forward directions.
+  Sky.mul = (a, b) => {
+    const o = new Array(9);
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+    return o;
+  };
+  // Look along `forward`, with `towards` pointing up the screen, tilted by degrees.
+  Sky.lookAt = (forward, towards, tilt) => {
+    const f = Sky.unit(forward);
+    let r = Sky.unit(Sky.cross(f, towards));
+    let u = Sky.cross(r, f);
+    const c = Math.cos((tilt || 0) * RAD);
+    const s = Math.sin((tilt || 0) * RAD);
+    [r, u] = [r.map((x, i) => x * c + u[i] * s), u.map((x, i) => x * c - r[i] * s)];
+    return [...r, ...u, ...f];
+  };
+  // Seen from inside the sky, right/up/forward is a mirrored set of axes, which a
+  // quaternion cannot hold, so the forward row is flipped on the way in and out.
+  const flip = (m) => [m[0], m[1], m[2], m[3], m[4], m[5], -m[6], -m[7], -m[8]];
+  Sky.toQuat = (rows) => {
+    const m = flip(rows);
+    const t = m[0] + m[4] + m[8];
+    let q;
+    if (t > 0) {
+      const s = Math.sqrt(t + 1) * 2;
+      q = [s / 4, (m[7] - m[5]) / s, (m[2] - m[6]) / s, (m[3] - m[1]) / s];
+    } else if (m[0] > m[4] && m[0] > m[8]) {
+      const s = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2;
+      q = [(m[7] - m[5]) / s, s / 4, (m[1] + m[3]) / s, (m[2] + m[6]) / s];
+    } else if (m[4] > m[8]) {
+      const s = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2;
+      q = [(m[2] - m[6]) / s, (m[1] + m[3]) / s, s / 4, (m[5] + m[7]) / s];
+    } else {
+      const s = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2;
+      q = [(m[3] - m[1]) / s, (m[2] + m[6]) / s, (m[5] + m[7]) / s, s / 4];
+    }
+    return q;
+  };
+  Sky.fromQuat = ([w, x, y, z]) => flip([
+    1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+    2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+    2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y),
+  ]);
+  Sky.slerp = (a, b, t) => {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    if (d < 0) [b, d] = [b.map((x) => -x), -d];
+    let ka = 1 - t;
+    let kb = t;
+    if (d < 0.9995) {
+      const th = Math.acos(d);
+      ka = Math.sin((1 - t) * th) / Math.sin(th);
+      kb = Math.sin(t * th) / Math.sin(th);
+    }
+    const q = a.map((x, i) => x * ka + b[i] * kb);
+    const n = Math.hypot(...q);
+    return q.map((x) => x / n);
+  };
+
+  // ---- camera ------------------------------------------------------------
+  // Stereographic projection: shapes keep their proportions right to the edge
+  // of the screen, which is what makes constellations recognisable.
+  const view = (Sky.view = {
+    w: 0, h: 0, cx: 0, cy: 0, scale: 100, homeScale: 100, focus: 0, section: null,
+    R: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    project(v, out) {
+      const R = view.R;
+      const z = R[6] * v[0] + R[7] * v[1] + R[8] * v[2];
+      if (z < -0.86) return false;
+      const k = (2 * view.scale) / (1 + z);
+      out.x = view.cx + (R[0] * v[0] + R[1] * v[1] + R[2] * v[2]) * k;
+      out.y = view.cy - (R[3] * v[0] + R[4] * v[1] + R[5] * v[2]) * k;
+      return true;
+    },
+    unproject(x, y) {
+      const R = view.R;
+      const a = (x - view.cx) / (2 * view.scale);
+      const b = (view.cy - y) / (2 * view.scale);
+      const d = 1 + a * a + b * b;
+      const X = (2 * a) / d;
+      const Y = (2 * b) / d;
+      const Z = (2 - d) / d;
+      return [R[0] * X + R[3] * Y + R[6] * Z, R[1] * X + R[4] * Y + R[7] * Z, R[2] * X + R[5] * Y + R[8] * Z];
+    },
+  });
+
+  // ---- layers and events -------------------------------------------------
+  Sky.addLayer = (layer) => {
+    Sky.layers.push(layer);
+    Sky.layers.sort((a, b) => a.z - b.z);
+  };
+  const handlers = {};
+  Sky.on = (name, fn) => (handlers[name] = handlers[name] || []).push(fn);
+  Sky.emit = (name, arg) => (handlers[name] || []).forEach((fn) => fn(arg));
+
+  // ---- sprites -----------------------------------------------------------
+  // An icon is { colors: { letter: "#hex" }, rows: ["..aa..", ...] }.
+  // "." and " " are see-through.
+  const cache = {};
+  Sky.icon = (name) => {
+    if (cache[name]) return cache[name];
+    const icon = window.ICONS[name];
+    if (!icon) return null;
+    const c = document.createElement("canvas");
+    c.width = Math.max(...icon.rows.map((r) => r.length));
+    c.height = icon.rows.length;
+    const g = c.getContext("2d");
+    icon.rows.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch === "." || ch === " ") return;
+        g.fillStyle = icon.colors[ch] || "#f0f";
+        g.fillRect(x, y, 1, 1);
+      })
+    );
+    return (cache[name] = c);
+  };
+  // The same icon as an <img>, each art pixel drawn `size` CSS pixels wide.
+  Sky.iconImage = (name, size) => {
+    const c = Sky.icon(name);
+    if (!c) return null;
+    const img = new Image(c.width * size, c.height * size);
+    img.src = c.toDataURL();
+    img.alt = "";
+    img.className = "icon";
+    return img;
+  };
+
+  return Sky;
+})();
