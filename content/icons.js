@@ -58,14 +58,14 @@ window.ICONS = {
 
   // linkedin games: the Zip tile, one path folded between two dots
   zip: {
-    colors: { k: "#2b2233", p: "#ffd3bd", o: "#f07a3c", l: "#ff985c", d: "#c2562a", w: "#ffffff", g: "#dfe3e6" },
+    colors: { k: "#2b2233", p: "#ffd3bd", o: "#f07a3c", l: "#ff985c", d: "#c2562a", w: "#ffffff", g: "#dfe3e6", s: "#ffc4a3" },
     rows: [
       "..kkkkkkkkkkkkkkkkkkkk..",
       ".kppppppppppppppppppppk.",
       "kpppllllllllllllllllpppk",
-      "kppwwwoooooooooooooolppk",
-      "kplwwgooooooooooooooolpk",
-      "kpdwggoooooooooooooooopk",
+      "kppswsoooooooooooooolppk",
+      "kplwwwooooooooooooooolpk",
+      "kpdsgsoooooooooooooooopk",
       "kppdoooooooooooooooooopk",
       "kpppddddddddddddoooooopk",
       "kpppppppppppppppdooooopk",
@@ -77,9 +77,9 @@ window.ICONS = {
       "kpooooodddddddddddddpppk",
       "kpooooolpppppppppppppppk",
       "kpoooooollllllllllllpppk",
-      "kpoooooooooooooooowwwppk",
-      "kpoooooooooooooooowwglpk",
-      "kpdooooooooooooooowggdpk",
+      "kpooooooooooooooooswsppk",
+      "kpoooooooooooooooowwwlpk",
+      "kpdooooooooooooooosgsdpk",
       "kppdoooooooooooooooodppk",
       "kpppddddddddddddddddpppk",
       ".kppppppppppppppppppppk.",
