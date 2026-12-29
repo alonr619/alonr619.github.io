@@ -54,8 +54,9 @@
   // Text with every :iconname: swapped for that icon.
   const isIcon = (part) => /^:[\w-]+:$/.test(part) && Sky.icon(part.slice(1, -1));
   const pieces = (text) => String(text).split(/(:[\w-]+:)/).filter(Boolean);
-  const pictured = (text) => pieces(text).map((p) => (isIcon(p) ? Sky.iconImage(p.slice(1, -1), 2) : p));
-  const spoken = (text) => pieces(text).map((p) => (isIcon(p) ? p.slice(1, -1) : p)).join("");
+  const swapIcons = (text, swap) => pieces(text).map((p) => (isIcon(p) ? swap(p.slice(1, -1)) : p));
+  const pictured = (text) => swapIcons(text, (name) => Sky.iconImage(name, 2));
+  const spoken = (text) => swapIcons(text, (name) => name).join("");
 
   // One line of a label. With an href the words are a link too, so they can be
   // clicked as well as the star.
@@ -64,19 +65,20 @@
     if (href && arrow) {
       // Tie the arrow to the last word, so it never wraps onto a line alone.
       const last = words.pop();
-      const cut = typeof last === "string" ? last.lastIndexOf(" ") + 1 : 0;
+      const cut = typeof last === "string" ? last.search(/\S*$/) : 0;
       if (cut) words.push(last.slice(0, cut));
       words.push(el("span", "together", cut ? last.slice(cut) : last, Sky.iconImage("arrow", 2)));
     }
-    return el("div", className, href ? anchor(arrow ? "go" : "", href, ...words) : el("span", "", ...words));
+    const inside = href ? anchor(arrow ? "go" : "", href, ...words) : el("span", "", ...words);
+    return el("div", className, inside);
   }
 
   function build({ star, item }) {
     const it = item || {};
-    const said = [it.tag, it.above, it.below, it.note, star.name].filter(Boolean).map(spoken).join(", ");
+    const said = [it.tag, it.above, it.below, it.note, star.name].filter(Boolean).map(spoken);
     const hot = it.link ? anchor("hotspot", it.link) : el("button", "hotspot");
     if (!it.link) hot.type = "button";
-    hot.setAttribute("aria-label", said);
+    hot.setAttribute("aria-label", said.join(", "));
 
     const over = el("div", "over");
     if (it.tag) over.append(line("tag", it.tag));
@@ -121,10 +123,13 @@
         const a = past(p);
         const b = past(q);
         const t = a / (a - b);
-        return [...(a <= 0 ? [p] : []), ...(a * b < 0 ? [[Sky.lerp(p[0], q[0], t), Sky.lerp(p[1], q[1], t)]] : [])];
+        const kept = a <= 0 ? [p] : [];
+        if (a * b < 0) kept.push([Sky.lerp(p[0], q[0], t), Sky.lerp(p[1], q[1], t)]);
+        return kept;
       });
     }
-    spot.hot.style.clipPath = `polygon(${shape.map(([x, y]) => `${(x + r).toFixed(1)}px ${(y + r).toFixed(1)}px`).join(",")})`;
+    const corners = shape.map(([x, y]) => `${(x + r).toFixed(1)}px ${(y + r).toFixed(1)}px`);
+    spot.hot.style.clipPath = `polygon(${corners.join(", ")})`;
   }
 
   function follow() {
@@ -157,22 +162,26 @@
   document.fonts.addEventListener("loadingdone", refit);
 
   // Words go above and below the star. If they do not fit there, or would land
-  // on the heading, all of them go to one side.
+  // on the heading or right under it, all of them go to one side.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;
     const a = over.offsetHeight;
     const b = under.offsetHeight;
     const title = heading.getBoundingClientRect();
-    const across = (block) => Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, MARGIN, Math.max(MARGIN, innerWidth - MARGIN - block.offsetWidth)));
+    const across = (block) => {
+      const most = Math.max(MARGIN, innerWidth - MARGIN - block.offsetWidth);
+      return Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, MARGIN, most));
+    };
 
     const trouble = (block, y) => {
       if (!block.offsetHeight) return 0;
       const top = spot.y + y;
       const bottom = top + block.offsetHeight;
       const outside = Math.max(0, MARGIN - top) + Math.max(0, bottom - (innerHeight - MARGIN));
-      const covered = across(block) < title.right + MARGIN ? Math.max(0, Math.min(bottom, title.bottom) - Math.max(top, title.top)) : 0;
-      return outside * 100 + covered;
+      const beside = across(block) >= title.right + MARGIN;
+      const covered = Math.min(bottom, title.bottom + MARGIN) - Math.max(top, title.top);
+      return outside * 100 + (beside ? 0 : Math.max(0, covered));
     };
     const [best] = [
       [-reach - a, reach], // around the star
@@ -227,7 +236,10 @@
     return [current.over, current.under].some((block) => {
       if (!block.querySelector("a")) return false;
       const r = block.getBoundingClientRect();
-      return x >= Math.min(r.left, current.x) && x <= Math.max(r.right, current.x) && y >= Math.min(r.top, current.y) && y <= Math.max(r.bottom, current.y);
+      return (
+        x >= Math.min(r.left, current.x) && x <= Math.max(r.right, current.x) &&
+        y >= Math.min(r.top, current.y) && y <= Math.max(r.bottom, current.y)
+      );
     });
   }
 
@@ -236,10 +248,11 @@
     const top = root.contains(under[0]) ? under[0] : null;
     const star = top && spots.find((s) => under.includes(s.hot));
     const onLabel = top && current && current.label.contains(top);
+    const focused = document.activeElement;
     if (onLabel && top.closest("a")) aim(current);
     else if (star && star !== current) aim(star, current && onTheWay(mouse.x, mouse.y) ? REST : 0);
     else if (star || onLabel) aim(current);
-    else aim(document.activeElement.matches(":focus-visible") ? owner(document.activeElement) : null, GRACE);
+    else aim(focused.matches(":focus-visible") ? owner(focused) : null, GRACE);
   }
 
   // ---- mouse -------------------------------------------------------------
@@ -250,7 +263,9 @@
     if (ready) look();
   }, true);
   // Words move while they appear, so check again what is under a still mouse.
-  root.addEventListener("animationend", () => ready && mouse && (input === "mouse" || input === "pen") && look());
+  root.addEventListener("animationend", () => {
+    if (ready && mouse && (input === "mouse" || input === "pen")) look();
+  });
   document.documentElement.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "touch") return;
     mouse = null;
@@ -282,7 +297,10 @@
 
   // ---- keyboard ----------------------------------------------------------
   addEventListener("keydown", () => (input = "keys"), true);
-  root.addEventListener("focusin", (e) => input === "keys" && owner(e.target) && show(owner(e.target)));
+  root.addEventListener("focusin", (e) => {
+    const spot = input === "keys" && owner(e.target);
+    if (spot) show(spot);
+  });
   root.addEventListener("focusout", (e) => {
     if (input === "keys" && current && !current.box.contains(e.relatedTarget)) show(null);
   });

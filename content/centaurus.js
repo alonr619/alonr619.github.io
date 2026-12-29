@@ -28,8 +28,16 @@ SECTIONS.push({
     { above: "Breaking Bad", link: "https://www.imdb.com/title/tt0903747/" },
     { above: "Alice in Borderland", link: "https://www.imdb.com/title/tt10795658/" },
     { above: "The Legend of Vox Machina", link: "https://www.imdb.com/title/tt11247158/" },
-    { above: "Game of Thrones", below: "Season 4", link: "https://www.imdb.com/title/tt0944947/episodes/?season=4" },
-    { above: "For All Mankind", below: "Season 1", link: "https://www.imdb.com/title/tt7772588/episodes/?season=1" },
+    {
+      above: "Game of Thrones",
+      below: "Season 4",
+      link: "https://www.imdb.com/title/tt0944947/episodes/?season=4",
+    },
+    {
+      above: "For All Mankind",
+      below: "Season 1",
+      link: "https://www.imdb.com/title/tt7772588/episodes/?season=1",
+    },
     { above: "Bolívar", link: "https://www.imdb.com/title/tt9327242/" },
     { above: "The Boys", link: "https://www.imdb.com/title/tt1190634/" },
   ],

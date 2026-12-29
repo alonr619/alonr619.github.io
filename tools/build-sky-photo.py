@@ -23,7 +23,7 @@ WIDTH, HEIGHT = 1440, 720  # four pixels per degree
 COLOURS = 30  # size of the pixel-art palette
 EMPTY = np.array([9, 14, 38])  # colour of empty sky, so it matches the site's blue
 COLOUR = 1.9  # how colourful, 1 = as photographed
-GLOW = 1.0  # overall brightness of the Milky Way
+GLOW = 0.45  # overall brightness of the Milky Way. 1 = as bright as it gets
 FAINT_GLOW = 0.55  # how much the emptier parts of the sky glow
 CONTRAST = 0.95  # below 1 brings out faint clouds
 

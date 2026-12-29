@@ -270,8 +270,12 @@
       } else if (moving) {
         paint(view, 0, H, 1); // just stopped: fill in the detail
       } else if (shift > 0) {
-        paint(view, Math.floor((H * band) / BANDS), Math.floor((H * (band + 1)) / BANDS), 1);
-        band = (band + 1) % BANDS;
+        // More bands at once when the sky turns faster, so they never drift apart.
+        const count = Math.min(BANDS, Math.ceil((shift * BANDS) / 0.6));
+        for (let i = 0; i < count; i++) {
+          paint(view, Math.floor((H * band) / BANDS), Math.floor((H * (band + 1)) / BANDS), 1);
+          band = (band + 1) % BANDS;
+        }
       }
       moving = quick;
       before = now;

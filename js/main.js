@@ -10,8 +10,8 @@
   const pole = SITE.homePole === "north" ? [0, 0, 1] : [0, 0, -1];
 
   // ---- the turning sky ---------------------------------------------------
-  const start = Date.now();
-  const simDate = (now) => new Date(start + now * (reduced.matches ? 1 : SITE.timeLapse || 1));
+  let skyTime = Date.now(); // the moment the sky is showing, which runs ahead of now
+  Sky.speed = Sky.speed || 1; // extra speed on top of SITE.timeLapse, for js/speed-slider.js
 
   // Real sidereal time: which part of the sky is overhead at this moment.
   const skyAngle = (date) => {
@@ -61,7 +61,7 @@
     const small = innerWidth < 700;
     // Leave room for the heading, plus a label over the topmost star.
     const heading = document.getElementById("heading").getBoundingClientRect();
-    const top = small || heading.height > 150 ? heading.bottom + 56 : 150;
+    const top = small || heading.height > 120 ? heading.bottom + 56 : 150;
     const pad = {
       x: (small ? 44 : 150) / Sky.px,
       top: top / Sky.px,
@@ -355,6 +355,8 @@
     Sky.emit("resize");
   }
   addEventListener("resize", resize);
+  // Text changes size when the pixel fonts arrive, and the framing depends on it.
+  document.fonts.ready.then(resize);
 
   // ---- loop --------------------------------------------------------------
   let last = 0;
@@ -364,14 +366,15 @@
   function tick(stamp) {
     requestAnimationFrame(tick);
     // 30 fps is plenty when nothing moves fast.
-    const busy = progress < 1 || pointers.size;
+    const busy = progress < 1 || pointers.size || Sky.birdFlying;
     if (stamp - last < (busy ? 12 : 30)) return;
 
     time.dt = Math.min(0.1, (stamp - last) / 1000);
     last = stamp;
     clock += time.dt * 1000;
     time.now = clock;
-    time.date = simDate(clock);
+    skyTime += time.dt * 1000 * (reduced.matches ? 1 : (SITE.timeLapse || 1) * Sky.speed);
+    time.date = new Date(skyTime);
     time.reduced = reduced.matches;
     angle = skyAngle(time.date);
 

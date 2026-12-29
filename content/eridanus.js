@@ -15,20 +15,39 @@ SECTIONS.push({
   ],
   items: [
     { above: "led the tech team at Mustang Math", link: "https://mustangmath.com" },
-    { above: "2nd place in the Summer 2023 Non-Trivial cohort", link: "https://www.non-trivial.org/winners" },
-    { above: "wrote a problem for Humanity's Last Exam while in high school", link: "https://lastexam.ai" },
+    {
+      above: "2nd place in the Summer 2023\nNon-Trivial cohort",
+      link: "https://www.non-trivial.org/winners",
+    },
+    {
+      above: "wrote a problem for Humanity's Last Exam while in high school",
+      link: "https://lastexam.ai",
+    },
     { above: "attended SPARC in 2024 and 2025", link: "https://sparc.camp" },
-    { above: "Optiver FutureFocus", below: "4th out of 40 in the algorithmic trading competition, and a QR internship offer" },
+    {
+      above: "Optiver FutureFocus",
+      below: "4th out of 40\nin the algorithmic\ntrading competition,\nand a QR internship offer",
+    },
     { above: "awarded a COSMOS grant", link: "https://cosmosgrants.org" },
-    { above: "worked with Google Kubernetes as part of ML@B" },
-    { above: "Voice Research Intern at Decagon", link: "https://decagon.ai/blog/audio-native-semantic-speaker-change-detection" },
+    { above: "worked with Google\nKubernetes as part of ML@B" },
+    {
+      above: "Voice Research Intern\nat Decagon",
+      link: "https://decagon.ai/blog/audio-native-semantic-speaker-change-detection",
+    },
     { above: "project manager for ML@B's collaboration with Autodesk" },
 
-    { tag: "future", above: "Research Intern on Applied Compute's Platform Research team", below: "Spring 2027" },
     {
-      tag: "future", above: "VP of Projects at ML@B", link: "https://ml.berkeley.edu/",
-      note: "Reach out if you want to work with us!", noteLink: "mailto:alon.ragoler@berkeley.edu",
+      tag: "future",
+      above: "Research Intern on Applied Compute's Platform Research team",
+      below: "Spring 2027",
     },
-    { tag: "future", above: "Quantitative Trading Intern at Jane Street", below: "Summer 2027" },
+    {
+      tag: "future",
+      above: "VP of Projects at ML@B",
+      note: "Reach out if you want to work with us!",
+      link: "https://ml.berkeley.edu/",
+      noteLink: "mailto:alon.ragoler@berkeley.edu",
+    },
+    { tag: "future", above: "Quantitative Trading Intern\nat Jane Street", below: "Summer 2027" },
   ],
 });

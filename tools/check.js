@@ -61,7 +61,8 @@ for (const s of box.Sky.sections) {
 
   for (const { star, item } of s.spots) {
     if (!item) continue;
-    console.log(`  ${star.name.padEnd(22)} ${item.above}${item.below ? " / " + item.below : ""}`);
+    const text = [item.above, item.below].filter(Boolean).join(" / ").replace(/\n/g, " ");
+    console.log(`  ${star.name.padEnd(22)} ${text}`);
 
     if (!item.above) {
       problems.push(`${s.con.name}: the item on ${star.name} has no "above" text`);
@@ -76,7 +77,7 @@ for (const s of box.Sky.sections) {
         problems.push(`${s.con.name}: "${item.above}" has a broken ${key} "${item[key]}"`);
       }
     }
-    for (const text of [item.above, item.below, item.note]) {
+    for (const text of [item.tag, item.above, item.below, item.note]) {
       for (const [, name] of (text || "").matchAll(/:([a-z][\w-]*):/g)) {
         if (!box.ICONS[name]) problems.push(`${s.con.name}: no icon called "${name}"`);
       }

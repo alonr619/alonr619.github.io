@@ -1,77 +1,168 @@
 /* Pixelify Sans is for reading, Silkscreen is for tiny labels. Both are open
-   fonts, kept in fonts/ so nothing is loaded from elsewhere. */
-@font-face { font-family: "Pixelify Sans"; src: url("fonts/pixelify-sans-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Pixelify Sans"; src: url("fonts/pixelify-sans-latin-ext-400-normal.woff2") format("woff2"); font-display: swap; unicode-range: U+0100-02AF, U+1E00-1EFF; }
-@font-face { font-family: "Silkscreen"; src: url("fonts/silkscreen-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Silkscreen"; src: url("fonts/silkscreen-latin-ext-400-normal.woff2") format("woff2"); font-display: swap; unicode-range: U+0100-02AF, U+1E00-1EFF; }
+   fonts, kept in fonts/ so nothing is loaded from elsewhere.
+   They are built from square blocks, 11 to the em and 8 to the em, so only use
+   multiples of 11px and 8px or the letters go blurry. */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("fonts/pixelify-sans-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("fonts/pixelify-sans-latin-ext-400-normal.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+0100-02AF, U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("fonts/silkscreen-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("fonts/silkscreen-latin-ext-400-normal.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+0100-02AF, U+1E00-1EFF;
+}
 
 :root {
   --night: #060a18;
   --ink: #e8ecff;
   --dim: #98a2cf;
   --gold: #ffd86b;
-  --panel: #0b1024;
-  --edge: #35417d;
+  --side: 28px; /* from the left and right of the window to the words */
+  --top: 24px;
+  --bottom: 24px;
 }
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--night); }
 body {
   color: var(--ink);
-  font: 22px/26px "Pixelify Sans", monospace; /* keep to multiples of 11px, or the pixels blur */
+  font: 22px/26px "Pixelify Sans", monospace;
   -webkit-font-smoothing: none;
-  text-shadow: 0 2px 0 var(--night), 2px 0 0 var(--night), -2px 0 0 var(--night), 0 -2px 0 var(--night);
+  text-shadow:
+    0 2px 0 var(--night),
+    2px 0 0 var(--night),
+    -2px 0 0 var(--night),
+    0 -2px 0 var(--night);
 }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit; text-align: left; }
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-shadow: inherit;
+  text-align: left;
+}
 a { color: inherit; text-decoration: none; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
-canvas, .icon { image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; }
+canvas, .icon {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+[hidden] { display: none !important; }
+
+/* a "\n" in any text from content/ is a line break */
+#intro, #index, #foot, #name-tag, #heading, #labels { white-space: pre-line; }
 
 #sky { position: fixed; inset: 0; touch-action: none; }
 .dragging #sky { cursor: grabbing !important; }
 
-/* ---- your name, and the list of sections ---- */
-#intro, #index { position: fixed; left: 28px; pointer-events: none; }
+/* ---- the corners: your name, the list of sections, the buttons ---- */
+#intro, #index { position: fixed; left: var(--side); pointer-events: none; }
 #intro > *, #index > * { pointer-events: auto; }
-#intro { top: 24px; }
+#intro { top: var(--top); }
 #intro h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
 #intro .hint { color: var(--dim); }
 #intro .links { display: flex; gap: 18px; margin-top: 4px; }
-#intro .links a:hover, #index button:hover { color: var(--gold); }
-#index { bottom: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--dim); }
+#index, #foot { bottom: var(--bottom); display: flex; gap: 4px; color: var(--dim); }
+#index {
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: calc(100vw - 2 * var(--side));
+  text-wrap: balance;
+}
+#index button { padding-left: 18px; text-indent: -18px; } /* wrapped lines start after the + */
 #index button::before { content: "+ "; color: var(--gold); }
-#foot { position: fixed; right: 28px; bottom: 24px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; color: var(--dim); }
-#foot button:hover { color: var(--gold); }
+#foot { position: fixed; right: var(--side); flex-direction: column; align-items: flex-end; }
+#intro a:hover, #index button:hover, #foot button:hover { color: var(--gold); }
 .zoomed #intro, .zoomed #index, .zoomed #foot { visibility: hidden; }
+noscript { position: fixed; inset: var(--top) var(--side) auto; max-width: 480px; }
 
 /* ---- name of the constellation under the pointer ---- */
-#name-tag { position: fixed; left: 0; top: 0; pointer-events: none; text-align: center; max-width: 340px; text-wrap: balance; }
+#name-tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  text-align: center;
+  max-width: 340px;
+  text-wrap: balance;
+}
 #name-tag strong { display: block; font-weight: 400; }
 #name-tag span { color: var(--gold); }
 
 /* ---- heading inside a section ---- */
-#heading { position: fixed; left: 28px; top: 24px; max-width: min(560px, calc(100vw - 56px)); pointer-events: none; }
+#heading {
+  position: fixed;
+  left: var(--side);
+  top: var(--top);
+  max-width: min(560px, calc(100vw - 2 * var(--side)));
+  pointer-events: none;
+  text-wrap: balance;
+}
 #heading .back { pointer-events: auto; color: var(--dim); }
 #heading .back:hover { color: var(--gold); }
-#heading .constellation { font: 16px/1.3 "Silkscreen", monospace; color: var(--dim); margin-top: 8px; }
-#heading h2 { font-size: 33px; font-weight: 400; line-height: 36px; color: var(--gold); text-wrap: balance; }
+#heading .constellation {
+  font: 16px/20px "Silkscreen", monospace;
+  color: var(--dim);
+  margin-top: 8px;
+}
+#heading h2 { font-size: 33px; font-weight: 400; line-height: 36px; color: var(--gold); }
 #heading .description { margin-top: 6px; }
 
 /* ---- star labels ---- */
-/* 22px Pixelify Sans and 16px Silkscreen are both built from 2px blocks, so keep
-   to multiples of 11px and 8px here or the letters go blurry. */
 #labels { position: fixed; inset: 0; pointer-events: none; outline: none; }
 .spot { position: absolute; left: 0; top: 0; }
 .spot.open { z-index: 1; }
-.hotspot { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; pointer-events: auto; cursor: default; outline: none; touch-action: manipulation; }
+.hotspot {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  cursor: default;
+  outline: none;
+  touch-action: manipulation;
+}
 a.hotspot { cursor: pointer; }
 .over, .under {
-  position: absolute; width: max-content; max-width: min(26ch, calc(100vw - 24px)); pointer-events: auto; cursor: default;
-  font-size: 22px; line-height: 26px; text-align: center; text-wrap: balance; overflow-wrap: break-word;
-  text-shadow: 2px 2px 0 var(--night), -2px 2px 0 var(--night), 2px -2px 0 var(--night), -2px -2px 0 var(--night),
-    4px 0 0 var(--night), -4px 0 0 var(--night), 0 4px 0 var(--night), 0 -4px 0 var(--night);
+  position: absolute;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  pointer-events: auto;
+  cursor: default;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  text-shadow:
+    2px 2px 0 var(--night),
+    -2px 2px 0 var(--night),
+    2px -2px 0 var(--night),
+    -2px -2px 0 var(--night),
+    4px 0 0 var(--night),
+    -4px 0 0 var(--night),
+    0 4px 0 var(--night),
+    0 -4px 0 var(--night);
 }
-.label .tag, .label .note, .label .star-name { font: 16px/20px "Silkscreen", monospace; color: var(--dim); }
+.label .tag, .label .note, .label .star-name {
+  font: 16px/20px "Silkscreen", monospace;
+  color: var(--dim);
+}
 .label .tag { color: var(--gold); }
 .label .note { color: #c3cbee; }
 .label .star-name { padding-top: 2px; }
@@ -79,22 +170,53 @@ a.hotspot { cursor: pointer; }
 .label .together { white-space: nowrap; }
 .label span .icon, .label a .icon { vertical-align: -2px; }
 .label .together .icon:last-child { margin-left: 6px; vertical-align: 0; }
+
 /* pointing at a star, or at any words that share its link, lights them all up */
-.hotspot:hover + .label .same, .hotspot:focus-visible + .label .same, .label:has(.same:hover) .same, .label .note a:hover, .label .note a:focus-visible { color: var(--gold); }
-.hotspot:hover + .label .same.go, .hotspot:focus-visible + .label .same.go, .label:has(.same:hover) .same.go, .label .note a:hover, .label .note a:focus-visible {
+.hotspot:hover + .label .same,
+.hotspot:focus-visible + .label .same,
+.label:has(.same:hover) .same,
+.label .note a:hover,
+.label .note a:focus-visible {
+  color: var(--gold);
+}
+.hotspot:hover + .label .same.go,
+.hotspot:focus-visible + .label .same.go,
+.label:has(.same:hover) .same.go,
+.label .note a:hover,
+.label .note a:focus-visible {
   background: linear-gradient(var(--gold) 0 0) no-repeat 0 100% / 100% 2px;
 }
-.label .go { padding-bottom: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.label .go {
+  padding-bottom: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .label a:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+
 /* four blinking corners around the star chosen with the keyboard */
 .hotspot:focus-visible + .label::before {
-  content: ""; position: absolute; left: -24px; top: -24px; width: 48px; height: 48px;
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  width: 48px;
+  height: 48px;
   --c: linear-gradient(var(--gold) 0 0) no-repeat;
-  background: var(--c) 0 0 / 12px 3px, var(--c) 0 0 / 3px 12px, var(--c) 100% 0 / 12px 3px, var(--c) 100% 0 / 3px 12px,
-    var(--c) 0 100% / 12px 3px, var(--c) 0 100% / 3px 12px, var(--c) 100% 100% / 12px 3px, var(--c) 100% 100% / 3px 12px;
+  background:
+    var(--c) 0 0 / 12px 3px,
+    var(--c) 0 0 / 3px 12px,
+    var(--c) 100% 0 / 12px 3px,
+    var(--c) 100% 0 / 3px 12px,
+    var(--c) 0 100% / 12px 3px,
+    var(--c) 0 100% / 3px 12px,
+    var(--c) 100% 100% / 12px 3px,
+    var(--c) 100% 100% / 3px 12px;
   animation: corners 1s step-end infinite;
 }
-@keyframes corners { 50% { transform: scale(0.875); } }
+@keyframes corners {
+  50% { transform: scale(0.875); }
+}
+
 /* words jump into place in three steps */
 .over { animation: label-in 0.15s step-end; --from: 6px; }
 .under { animation: label-in 0.15s step-end; --from: -6px; }
@@ -107,13 +229,13 @@ a.hotspot { cursor: pointer; }
   .over, .under, .hotspot:focus-visible + .label::before { animation: none; }
 }
 
+/* ---- phones ---- */
 @media (max-width: 699px) {
-  body { font-size: 16px; }
-  #intro, #index, #heading { left: 18px; }
-  #intro, #heading { top: 16px; }
-  #intro h1 { font-size: 30px; }
-  #heading h2 { font-size: 24px; }
-  #foot { left: 18px; right: 18px; bottom: 14px; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 18px; }
+  :root { --side: 18px; --top: 16px; --bottom: 14px; }
+  #intro h1 { font-size: 33px; line-height: 36px; }
+  #heading .description { margin-top: 4px; line-height: 24px; } /* leaves the stars more room */
+  /* the buttons share one row: re-centre on the left, the other sky on the right */
+  #foot { left: var(--side); flex-flow: row wrap; gap: 4px 18px; }
+  #foot button + button { margin-left: auto; }
   #index { bottom: 62px; }
 }
-[hidden] { display: none !important; }

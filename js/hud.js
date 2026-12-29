@@ -5,6 +5,8 @@
   const index = document.getElementById("index");
   const heading = document.getElementById("heading");
   const tag = document.getElementById("name-tag");
+  const MARGIN = 12; // closest the name of a constellation gets to other words
+
   const el = (type, className, text) => {
     const e = document.createElement(type);
     if (className) e.className = className;
@@ -12,6 +14,7 @@
     return e;
   };
 
+  // ---- top left corner: your name and links ------------------------------
   intro.append(el("h1", "", SITE.name));
   const hint = matchMedia("(hover: none)").matches ? SITE.hintTouch || SITE.hint : SITE.hint;
   if (hint) intro.append(el("p", "hint", hint));
@@ -23,7 +26,7 @@
   });
   intro.append(links);
 
-  // Bottom right corner: re-centre, and a button for the other scene.
+  // ---- bottom right corner: re-centre, and a button for the other scene ---
   const foot = el("div", "");
   foot.id = "foot";
   const button = (className, text, onClick) => {
@@ -49,6 +52,7 @@
   Sky.on("scene", updateSwitches);
   document.body.append(foot);
 
+  // ---- bottom left corner: the list of sections --------------------------
   const buttons = new Map();
   Sky.sections.forEach((section) => {
     const b = button("", section.title, () => Sky.enter(section));
@@ -63,6 +67,7 @@
     index.append(b);
   });
 
+  // ---- heading inside a section ------------------------------------------
   Sky.on("enter", (section) => {
     Sky.navHovered = null;
     document.body.classList.add("zoomed");
@@ -81,6 +86,26 @@
     buttons.forEach((b) => b.removeAttribute("aria-current"));
   });
 
+  // ---- name of the constellation being hovered ---------------------------
+  // Step aside if the name would land on the words in the corners: past them or
+  // over them (under them at the top), whichever is the shorter way.
+  function dodge(x, y, box) {
+    for (const words of [intro, index, foot]) {
+      const r = words.getBoundingClientRect();
+      const left = r.left - MARGIN - box.width;
+      const right = r.right + MARGIN;
+      const above = r.top - MARGIN - box.height;
+      const below = r.bottom + MARGIN;
+      if (x <= left || x >= right || y <= above || y >= below) continue;
+      const aside = words === foot ? left : right;
+      const over = words === intro ? below : above;
+      const fits = aside >= MARGIN && aside + box.width <= innerWidth - MARGIN;
+      if (fits && Math.abs(aside - x) < Math.abs(over - y)) x = aside;
+      else y = over;
+    }
+    return [x, y];
+  }
+
   let shown = null;
   Sky.addLayer({
     name: "hud",
@@ -93,7 +118,6 @@
         tag.hidden = !con;
         if (con) {
           tag.replaceChildren(el("strong", "", con.name));
-          tag.classList.toggle("gold", !!con.section);
           if (con.section) tag.append(el("span", "", con.section.title));
         }
       }
@@ -102,19 +126,21 @@
       const pts = con.figure ? con.figure.map(Sky.starAt).filter(Boolean) : [Sky.planetAt(con)];
       const left = Math.min(...pts.map((p) => p.x));
       const right = Math.max(...pts.map((p) => p.x));
-      const top = Math.min(...pts.map((p) => p.top ?? p.y)); // planets also say where their top edge is
+      const top = Math.min(...pts.map((p) => p.top ?? p.y)); // planets know their top edge
       const bottom = Math.max(...pts.map((p) => p.y));
       const box = tag.getBoundingClientRect();
       let x = (left + right) / 2 - box.width / 2;
       let y = bottom + 16;
       // A constellation at the very edge of the chart wraps right around it, so
       // its name follows the pointer instead.
-      if (Sky.whole && Sky.mouse && Math.max(right - left, bottom - top) > view.scale * 2 * Sky.px) {
+      const size = Math.max(right - left, bottom - top);
+      if (Sky.whole && Sky.mouse && size > view.scale * 2 * Sky.px) {
         x = Sky.mouse.x - box.width / 2;
         y = Sky.mouse.y + 24;
       }
-      x = Sky.clamp(x, 12, innerWidth - box.width - 12);
-      if (y + box.height > innerHeight - 12) y = Math.max(12, top - box.height - 16);
+      x = Sky.clamp(x, MARGIN, innerWidth - box.width - MARGIN);
+      if (y + box.height > innerHeight - MARGIN) y = Math.max(MARGIN, top - box.height - 16);
+      [x, y] = dodge(x, y, box);
       tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     },
   });

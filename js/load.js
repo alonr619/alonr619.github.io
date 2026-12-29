@@ -23,12 +23,14 @@
       "js/catalog.js",
       "js/background.js", // the "field" scene: lying in the grass, looking up
       "js/meadow.js",
+      "js/bird.js",
       "js/photo-sky.js", // the "chart" scene: the whole sky in a circle
       "js/shooting-stars.js",
       "js/planets.js",
       "js/figures.js",
       "js/labels.js",
       "js/hud.js",
+      "js/speed-slider.js", // temporary, see the top of the file
       "js/main.js",
     ].forEach(add);
 })();

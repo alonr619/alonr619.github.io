@@ -1,8 +1,8 @@
 // Settings for the whole site.
 window.SITE = {
   name: "alon ragoler",
-  hint: "hover over the sky. gold stars open up.",
-  hintTouch: "tap the sky. gold stars open up.", // shown on phones instead
+  hint: "hover over the sky.\ngold stars open up.",
+  hintTouch: "tap the sky.\ngold stars open up.", // shown on phones instead
 
   // Little links under your name. Add as many as you like.
   links: [
@@ -17,10 +17,11 @@ window.SITE = {
 
   // The two versions of the sky. Visitors start in the first one and switch with
   // the button in the bottom right corner, which says the other one's text.
-  // lines: true keeps every constellation faintly drawn, not only on hover.
+  // lines says which constellations are always faintly drawn, not only on hover:
+  // "mine" for the ones with a section, "all" for every one of them.
   scenes: {
-    field: { text: "lie in the grass" },
-    chart: { text: "see the whole sky", lines: true },
+    field: { text: "lie in the grass", lines: "mine" },
+    chart: { text: "see the whole sky", lines: "all" },
   },
 
   pixelSize: 3, // how chunky the pixels are, in screen pixels (2 on phones)
@@ -28,4 +29,5 @@ window.SITE = {
   homePole: "south", // which celestial pole the home view circles: "south" or "north"
   longitude: -122.27, // where you are, so the sky starts at the right angle (Berkeley)
   shootingStarEvery: 6, // average seconds between shooting stars. 0 = none
+  birdEvery: 40, // average seconds between birds over the grass. 0 = none
 };

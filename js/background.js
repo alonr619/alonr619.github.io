@@ -340,8 +340,12 @@
       if (fresh || moved > 0.3 || focus !== view.focus) {
         paint(view, 0, rows);
       } else {
-        paint(view, Math.floor((rows * band) / BANDS), Math.floor((rows * (band + 1)) / BANDS));
-        band = (band + 1) % BANDS;
+        // More bands at once when the sky turns faster, so they never drift apart.
+        const count = Sky.clamp(Math.ceil((moved * BANDS) / 0.6), 1, BANDS);
+        for (let i = 0; i < count; i++) {
+          paint(view, Math.floor((rows * band) / BANDS), Math.floor((rows * (band + 1)) / BANDS));
+          band = (band + 1) % BANDS;
+        }
       }
       before = now;
       focus = view.focus;

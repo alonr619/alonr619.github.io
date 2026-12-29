@@ -171,6 +171,7 @@
         pixels = new Uint32Array(image.data.buffer);
         painted = -1;
         plant(W, H);
+        Sky.grass = sheet; // bird.js flies behind it
       }
       // Sway ten times a second, like hand-drawn frames.
       const step = Math.floor(time.now / 100);

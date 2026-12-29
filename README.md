@@ -15,7 +15,7 @@ Almost everything you would normally edit is in `content/`.
 
 | File | What it holds |
 | --- | --- |
-| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars appear |
+| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars and birds appear |
 | `content/<constellation>.js` | one section each |
 | `content/icons.js` | pixel icons, drawn as text |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
@@ -53,7 +53,7 @@ Each item needs `above`. The rest is optional:
 | `noteLink` | where clicking the note goes |
 | `color` | tints the star and the `below` text on hover |
 
-Write `:frown:` (or any icon name between colons) to put an icon inside a line of text.
+Write `:frown:` (or any icon name between colons) to put an icon inside a line of text, and `\n` to start a new line there. Otherwise lines break by themselves.
 
 After editing, you can check your work (this needs Node.js):
 
@@ -87,9 +87,11 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/shooting-stars.js` | shooting stars |
 | `js/planets.js` | the Moon and planets, where they really are |
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
+| `js/bird.js` | the small bird that sometimes flits across the `field` version |
 | `js/figures.js` | stars and constellation lines |
 | `js/labels.js` | text around a star, and its links |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
+| `js/speed-slider.js` | temporary slider for trying out how fast the sky turns. The top of the file says how to remove it |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
 | `tools/build-sky-photo.py` | rebuilds `data/sky-photo.js` from the original photo |

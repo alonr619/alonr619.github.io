@@ -25,7 +25,7 @@
   // and the second for the ones with a section.
   const chosenColor = mix(P.night[1], P.line, 0.8); // zoomed in
   const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.night[1], P.gold, 0.9)];
-  const restColors = [mix(P.night[1], P.line, 0.62), mix(P.night[1], P.gold, 0.5)]; // always on
+  const restColors = [mix(P.night[1], P.line, 0.48), mix(P.night[1], P.gold, 0.5)]; // always on
 
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
@@ -87,8 +87,9 @@
     return { x: (Math.round(out.x) + 0.5) * Sky.px, y: (Math.round(out.y) + 0.5) * Sky.px };
   };
 
-  // Dots along a path of screen points, drawn as far as `amount` (0 to 1).
-  function dotted(g, path, amount, offset, gap) {
+  // Dots along a path of screen points, drawn as far as `amount` (0 to 1). Each
+  // one is `dash` pixels long, and a new one starts every `gap` pixels.
+  function dotted(g, path, amount, offset, dash, gap) {
     let total = 0;
     for (let i = 1; i < path.length; i++) {
       total += Math.max(
@@ -107,7 +108,7 @@
       for (let j = 0; j < n && !jump; j++) {
         const at = walked + j;
         if (at < 3 || at > total * amount - 2) continue;
-        if (Math.floor(at + offset) % gap >= gap / 2) continue;
+        if (Math.floor(at + offset) % gap >= dash) continue;
         g.fillRect(
           Math.round(Sky.lerp(a.x, b.x, j / n)),
           Math.round(Sky.lerp(a.y, b.y, j / n)),
@@ -143,9 +144,11 @@
         con.screen.x = out.x;
         con.screen.y = out.y;
 
-        if (Sky.sceneOptions.lines && con !== active && con.pop < 1) {
+        const { lines } = Sky.sceneOptions;
+        const always = lines === "all" || (lines === "mine" && con.section);
+        if (always && con !== active && con.pop < 1) {
           g.fillStyle = restColors[con.section ? 1 : 0];
-          trace(g, con, view, 1, 0, 3);
+          trace(g, con, view, 1, 0, con.section ? 2 : 1, 3);
         }
         if (con.pop > 0) {
           g.fillStyle = con === active ? chosenColor : hoverColors[con.section ? 1 : 0];
@@ -155,6 +158,7 @@
             view,
             Sky.ease(con.pop),
             time.reduced ? 0 : 3 - (Math.floor(time.now / 260) % 4),
+            2,
             4
           );
         }
@@ -207,7 +211,7 @@
   });
 
   // All the lines of one constellation.
-  function trace(g, con, view, amount, offset, gap) {
+  function trace(g, con, view, amount, offset, dash, gap) {
     for (const [a, b] of con.segments) {
       if (!view.project(a.v, out)) continue;
       popOut(a, con, view);
@@ -223,7 +227,7 @@
       if (!view.project(b.v, out)) continue;
       popOut(b, con, view);
       path.push({ ...out });
-      dotted(g, path, amount, offset, gap);
+      dotted(g, path, amount, offset, dash, gap);
     }
   }
 })();
