@@ -2,11 +2,12 @@ SECTIONS.push({
   planet: "Moon",
   title: "about me",
   text: `
-# alon ragoler
-
-* [former research intern](https://decagon.ai/blog/audio-native-semantic-speaker-change-detection) at decagon labs
-* incoming research intern at applied compute
-* vp of projects at [mlab](https://ml.berkeley.edu)[1]
+hello! my name is alon and I am a student at berkeley majoring in eecs.
+I was formerly a math instructor at [expii](https://live.poshenloh.com/),
+a camper at [sparc](https://sparc.camp/) (twice!),
+and a [research intern](https://decagon.ai/blog/audio-native-semantic-speaker-change-detection) at decagon labs.
+I will be interning at applied compute this upcoming semester,
+and I'm vp of projects at [mlab](https://ml.berkeley.edu/)[1]
 
 click around the night sky to learn more about me!
 
