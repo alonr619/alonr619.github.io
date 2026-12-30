@@ -114,6 +114,7 @@
   const button = document.createElement("button");
   const slider = document.createElement("label");
   const range = document.createElement("input");
+  const MIDDLE = 0.5;
   corner.id = "sound";
   slider.id = "volume";
   button.type = "button";
@@ -123,11 +124,21 @@
     remember("crickets", on ? "on" : "off");
   });
 
+  // For js/stargaze.js: they sing, whatever was chosen before.
+  Sky.startCrickets = () => {
+    set(true);
+    remember("crickets", "on");
+    if (+range.value) return;
+    range.value = MIDDLE;
+    setVolume();
+    remember("volume", range.value);
+  };
+
   range.type = "range";
   range.min = 0;
   range.max = 1;
   range.step = 0.01;
-  range.value = remembered("volume") ?? 0.5;
+  range.value = remembered("volume") ?? MIDDLE;
   range.addEventListener("input", () => {
     setVolume();
     remember("volume", range.value);

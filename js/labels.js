@@ -89,14 +89,15 @@
 
     const over = el("div", "over");
     if (it.tag) over.append(line("tag", it.tag));
-    if (it.above) over.append(line("above", it.above, link, !photo));
+    const away = !photo && !/^#/.test(link); // the arrow is for links that leave the site
+    if (it.above) over.append(line("above", it.above, link, away));
 
     const under = el("div", "under");
     const icon = photo ? Sky.photoPreview(photo) : it.icon && Sky.iconImage(it.icon, Sky.px);
     if (icon) under.append(el("div", "picture", link ? anchor("", link, icon) : icon));
     if (it.caption) under.append(line("caption", it.caption, link));
     if (it.below) {
-      const below = line("below", it.below, link, !photo && !it.above);
+      const below = line("below", it.below, link, away && !it.above);
       if (it.color) below.style.color = it.color;
       under.append(below);
     }

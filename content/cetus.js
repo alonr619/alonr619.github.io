@@ -20,7 +20,7 @@ SECTIONS.push({
     { above: "reading", icon: "book" },
     { above: "wikipedia rabbit holes", icon: "wikipedia" },
     { above: "thinking" },
-    { above: "looking at the stars" },
+    { above: "looking at the stars", link: "#stargaze" },
     { above: "meeting new people", link: "mailto:alon.ragoler@berkeley.edu" },
     { above: "skiing", icon: "ski" },
   ],

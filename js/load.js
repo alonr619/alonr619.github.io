@@ -41,6 +41,7 @@
       "js/speed-slider.js",
       "js/crickets.js",
       "js/sound.js",
+      "js/stargaze.js", // what clicking "looking at the stars" does
       "js/main.js",
     ]
       .map(add)

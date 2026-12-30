@@ -58,7 +58,7 @@ for (const f of fs.readdirSync(path.join(root, "content"))) {
 const FIELDS = [
   "tag", "above", "icon", "photo", "caption", "below", "note", "link", "noteLink", "color",
 ];
-const isLink = (link) => /^(https?:\/\/|mailto:)\S+$/.test(link);
+const isLink = (link) => /^(https?:\/\/|mailto:)\S+$/.test(link) || link === "#stargaze";
 
 // A section on a planet: the links and footnotes in its text.
 function checkWords(s) {

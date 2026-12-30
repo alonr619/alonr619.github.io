@@ -53,7 +53,7 @@ Each item needs `above`, or a `photo`. The rest is optional:
 | `caption` | one line in italics under the photo |
 | `below` | text under the star |
 | `note` | small grey text under that |
-| `link` | where clicking the star goes |
+| `link` | where clicking the star goes. `"#stargaze"` goes back to the grass and turns the crickets on |
 | `noteLink` | where clicking the note goes |
 | `color` | tints the star and the `below` text on hover |
 
@@ -154,6 +154,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/speed-slider.js` | the slider for how fast the sky turns |
 | `js/sound.js` | turns the crickets on and off, with their button and the volume slider |
 | `js/crickets.js` | how the crickets sing |
+| `js/stargaze.js` | what clicking "looking at the stars" does |
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
