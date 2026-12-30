@@ -32,7 +32,7 @@
   const glowColor = mix(P.night[1], P.gold, 0.42); // either side of a hovered gold line
   // Always on. The gold ones step back while you are zoomed in on something else, and
   // the others come up in these steps when the scene they are always on in slides in.
-  const restColors = [0.12, 0.24, 0.36, 0.48].map((t) => mix(P.night[1], P.line, t));
+  const restColors = [0.16, 0.32, 0.48, 0.64].map((t) => mix(P.night[1], P.line, t));
   const restGold = [0.95, 0.75, 0.55, 0.4].map((t) => mix(P.night[1], P.gold, t));
   const scenes = window.SITE.scenes || {};
   const alwaysOn = (con, { lines } = {}) =>
