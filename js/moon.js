@@ -4,8 +4,8 @@
 // Its surface is a real map (data/moon.js), turned into a few flat colours and
 // dithered. The same painting is used at every size, so it can grow without a jump.
 //
-// Up close, the light is turned down behind the words, so they are easy to read at
-// every phase, and comes back up towards the edge of the disc.
+// Up close, the lit side is turned down behind the words, so they are easy to read at
+// every phase. It stays well above the dark side, so the phase shows there too.
 (function () {
   // ---- things worth tuning -----------------------------------------------
   // Dark to bright. Behind the words nothing gets brighter than the sixth (#505785),
@@ -14,7 +14,8 @@
     "#0c1129", "#161b39", "#21274b", "#2e355e", "#3e4671", "#505785",
     "#6b73a2", "#8b93bf", "#adb5d9", "#d0d6ee", "#f1f3fc",
   ];
-  const BEHIND_WORDS = 0.5; // how much of the light is left behind them
+  const BEHIND_WORDS = [0.37, 0.51]; // how bright sunny ground is there, from 0 to 1
+  const AROUND_WORDS = 0.3; // how far from them it is at full brightness, in radiuses
   const DITHER = 0.85; // how much neighbouring colours are mixed up close. 0 = flat patches
   const HALO = { size: 0.3, color: "#8e9df0", steps: [0, 0.07, 0.13, 0.2, 0.28] };
 
@@ -62,14 +63,14 @@
 
   // Paints into `pixels`, `wide` by `high`, with the middle of the Moon at x, y.
   //   look = { radius, light [x, y, z], roll (degrees), outline,
-  //            near (0 = home view, 1 = close up), quiet (how far out it stays dim) }
+  //            near (0 = home view, 1 = close up),
+  //            quiet (where the words are, as [left, top, right, bottom] in radiuses) }
   Sky.paintMoon = (pixels, wide, high, x, y, look) => {
     const { radius: R, near } = look;
     const [lx, ly, lz] = look.light;
     // The night side glows faintly in light from the Earth, most at new moon, when the
     // Earth is full as seen from there.
     const earthshine = 0.06 + 0.07 * (1 - lz);
-    const loudness = 1 / Math.max(0.001, 1 - look.quiet);
     const map = maps.findLast((m) => m.size >= R * 1.6) || maps[0];
     const [cos, sin] = [Math.cos(look.roll * Sky.RAD), Math.sin(look.roll * Sky.RAD)];
     const dither = DITHER * Sky.clamp((R - 9) / 20, 0, 1);
@@ -118,12 +119,20 @@
         let day = (lit + 0.04) / 0.4;
         day = day < 0 ? 0 : day > 1 ? 1 : day;
         day = day * (2 - day);
-        const loud = Sky.clamp((Math.sqrt(d) - look.quiet) * loudness, 0, 1) ** 0.7;
-        const kept = BEHIND_WORDS + (1 - BEHIND_WORDS) * loud;
-        const limb = 0.78 + 0.22 * Math.sqrt(z); // the edge is darker
-        const small = 0.76 + 0.3 * ground;
-        const close = (0.32 + 0.68 * ground) * kept * limb;
-        const sunny = small + (close - small) * near;
+        let sunny = 0.76 + 0.3 * ground;
+        if (near > 0) {
+          let far = AROUND_WORDS; // from the nearest words
+          for (const [left, top, right, bottom] of look.quiet) {
+            const dx = a < left ? left - a : a > right ? a - right : 0;
+            const dy = -b < top ? top + b : -b > bottom ? -b - bottom : 0;
+            far = Math.min(far, Math.sqrt(dx * dx + dy * dy));
+          }
+          const limb = 0.78 + 0.22 * Math.sqrt(z); // the edge is darker
+          const loud = (0.32 + 0.68 * ground) * limb;
+          const hushed = BEHIND_WORDS[0] + (BEHIND_WORDS[1] - BEHIND_WORDS[0]) * ground;
+          const close = hushed + (loud - hushed) * (far / AROUND_WORDS);
+          sunny += (close - sunny) * near;
+        }
         const night = earthshine * (0.3 + 1.5 * ground);
         const tone = (night + (sunny - night) * day) * (tones.length - 1);
         const index = Math.floor(tone + 0.5 + (dot - 0.5) * dither);

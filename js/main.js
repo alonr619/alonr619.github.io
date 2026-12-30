@@ -131,19 +131,42 @@
     };
   }
 
-  // Aim at a planet, and stay on it while it moves against the stars. Its north is
-  // up, and js/words.js says how big it has to be and where, to fit what is on it.
+  // Which side of a planet is lit, seen through a camera we may not be using now.
+  function litSide(body, R) {
+    const project = (v, out) => {
+      const k = Sky.stretch(Sky.dot(R.slice(6), v));
+      out.x = Sky.dot(R.slice(0, 3), v) * k;
+      out.y = -Sky.dot(R.slice(3, 6), v) * k;
+      return true;
+    };
+    return Sky.sunAngle({ project }, body);
+  }
+
+  // Aim at a planet, and stay on it while it moves against the stars. It is turned so
+  // that its lit side is where it was on the home view when we set off. js/words.js
+  // says how big it has to be and where, to fit what is on it.
+  let tilt = null; // degrees, while a planet is open
+  Sky.on("leave", () => (tilt = null));
+
   function follow({ body }) {
-    const { x, y, radius, quiet } = Sky.fitWords();
+    const { x, y, radius, lines, blocks } = Sky.fitWords();
     body.big = radius;
-    body.quiet = quiet;
-    return () => ({
-      q: Sky.toQuat(Sky.lookAt(body.v, Sky.eclipticNorth, 0)),
-      scale: view.homeScale * PLANET_ZOOM,
-      cx: x,
-      cy: y,
-      near: { [body.name]: 1 },
-    });
+    body.words = lines; // for js/astronauts.js
+    // For js/moon.js: the same boxes, measured from the middle of the planet.
+    body.quiet = blocks.map((b) =>
+      [b.left - x, b.top - y, b.right - x, b.bottom - y].map((n) => n / radius)
+    );
+    return () => {
+      const northUp = Sky.lookAt(body.v, Sky.eclipticNorth, 0);
+      tilt ??= litSide(body, Sky.fromQuat(home().q)) - litSide(body, northUp);
+      return {
+        q: Sky.toQuat(Sky.lookAt(body.v, Sky.eclipticNorth, tilt)),
+        scale: view.homeScale * PLANET_ZOOM,
+        cx: x,
+        cy: y,
+        near: { [body.name]: 1 },
+      };
+    };
   }
 
   // The camera for a section, as a function because planets move.
