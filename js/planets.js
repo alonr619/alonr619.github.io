@@ -505,8 +505,8 @@
           const roll = snap(screenAngle(view, body.v, Sky.eclipticNorth), step) * RAD;
           const [c, s] = [Math.cos(roll), Math.sin(roll)];
           const inSky = [c, s, 0, -s, c, 0, 0, 0, 1];
-          body.facing = (ahead) => Sky.mul(Sky.orbit(near, ahead), inSky);
-          const orbit = Sky.orbit(near);
+          body.facing = (ahead) => Sky.mul(Sky.orbit(body.section, near, ahead), inSky);
+          const orbit = Sky.orbit(body.section, near);
           drawMoon(g, view, body, {
             radius: body.radius,
             light: [0, 3, 6].map((i) => Sky.dot(orbit.slice(i, i + 3), light)),

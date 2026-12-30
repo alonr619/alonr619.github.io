@@ -16,8 +16,7 @@
 
   // ---- top left corner: your name and links ------------------------------
   intro.append(el("h1", "", SITE.name));
-  const hint = matchMedia("(hover: none)").matches ? SITE.hintTouch || SITE.hint : SITE.hint;
-  if (hint) intro.append(el("p", "hint", hint));
+  if (SITE.quote) intro.append(el("p", "quote", SITE.quote));
   // An icon as one shape in the colour of the text, so it can turn gold like words do.
   const drawing = ({ rows }) => {
     const [w, h] = [rows[0].length, rows.length];

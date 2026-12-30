@@ -12,7 +12,7 @@
   const pole = SITE.homePole === "north" ? [0, 0, 1] : [0, 0, -1];
 
   // ---- the turning sky ---------------------------------------------------
-  let skyTime = Date.now(); // the moment the sky is showing, which runs ahead of now
+  let skyTime = Date.parse(SITE.startAt) || Date.now(); // the moment the sky is showing
   Sky.speed = Sky.speed || 1; // extra speed on top of SITE.timeLapse, for js/speed-slider.js
 
   // Real sidereal time: which part of the sky is overhead at this moment.
@@ -72,6 +72,7 @@
 
     const t = Sky.ease(progress);
     const a = from();
+    const { around } = a; // the constellation we are leaving turns back on the way
     const near = {};
     for (const name in { ...a.near, ...b.near }) {
       near[name] = Sky.lerp(a.near[name] || 0, b.near[name] || 0, t);
@@ -82,6 +83,7 @@
       scale: Math.exp(Sky.lerp(Math.log(a.scale), Math.log(b.scale), t)),
       cx: Sky.lerp(a.cx, b.cx, t),
       cy: Sky.lerp(a.cy, b.cy, t),
+      around: around && { ...around, turned: Sky.slerp([1, 0, 0, 0], around.turned, 1 - t) },
     };
   }
 
@@ -148,6 +150,8 @@
       scale: best.scale,
       cx: pad.left + roomX / 2,
       cy: pad.top + roomY / 2,
+      roomX,
+      roomY,
       near: {},
     };
   }
@@ -190,29 +194,70 @@
     };
   }
 
-  // The camera for a section, as a function because planets move, and because the
-  // visitor can drag the sky around a constellation.
-  let drag = null; // turns whatever is open: (dx, dy, x, y), in CSS pixels
-  const shoot = (section) => {
-    if (section.body) {
-      drag = Sky.dragPlanet; // js/orbit.js
-      return follow(section);
-    }
+  // ---- flying around a constellation -------------------------------------
+  // Its stars get a place in space: in the direction they really are, and nearer or
+  // further away in the order they really are (data/distances.js). The real distances
+  // differ far too much to look like anything from the side, so they are squeezed until
+  // it is about as deep as it is wide. The middle of it is at a distance of 1.
+  const DEEP = 0.8; // how deep, compared with how wide
+  // How much the sky far behind it turns along at first, compared with the constellation.
+  const BEHIND = 0.35;
 
-    let shot = frame(section);
-    const out = { x: 0, y: 0 };
-    drag = (dx, dy) => {
-      const R = turnedBy(dx, dy, Sky.fromQuat(shot.q));
-      // Never so far that the middle of the constellation leaves the window.
-      const [x, y, z] = [0, 3, 6].map((i) => Sky.dot(R.slice(i, i + 3), section.con.center));
-      const k = Sky.stretch(z, view.chart) * shot.scale;
-      out.x = shot.cx + x * k;
-      out.y = shot.cy - y * k;
-      const inside = z > 0 && out.x > 0 && out.y > 0 && out.x < view.w && out.y < view.h;
-      if (inside) shot = { ...shot, q: Sky.toQuat(R) };
-      return inside;
+  function inSpace({ con, spots }, middle) {
+    const stars = [...new Set([...con.figure, ...spots.map((s) => s.star)])];
+    const far = stars.map((s) => Math.log((window.STAR_DISTANCES || {})[s.hip] || 300));
+    const mean = far.reduce((a, b) => a + b, 0) / far.length;
+    const spread = Math.sqrt(far.reduce((a, b) => a + (b - mean) ** 2, 0) / far.length) || 1;
+    const wide = Math.max(...stars.map((s) => Math.acos(Math.min(1, Sky.dot(s.v, middle)))));
+    return new Map(stars.map((s, i) => {
+      const deep = Sky.clamp((far[i] - mean) / (1.5 * spread), -1, 1) * DEEP * Math.min(wide, 0.7);
+      return [s, s.v.map((n) => n * (1 + deep))];
+    }));
+  }
+
+  // From points in space to what the camera sees of them (right, up, forward), as
+  // M * point + o, when the constellation is `turned` around its middle.
+  function seen(q, { middle, turned }) {
+    const [R, M] = [Sky.fromQuat(q), Sky.fromQuat(Sky.after(turned, q))];
+    const o = [0, 3, 6].map(
+      (i) => Sky.dot(R.slice(i, i + 3), middle) - Sky.dot(M.slice(i, i + 3), middle)
+    );
+    return { M, o };
+  }
+
+  // The sky behind turns the same way round, but slowly at first, or it would race by.
+  // By the time you are at the back it has caught up, so it is right again there.
+  function behind([w, ...axis]) {
+    const long = Math.hypot(...axis);
+    if (!long) return [1, 0, 0, 0];
+    const angle = 2 * Math.atan2(long, w);
+    const less = angle - (1 - BEHIND) * Math.sin(angle);
+    return [Math.cos(less / 2), ...axis.map((n) => (n / long) * Math.sin(less / 2))];
+  }
+
+  // The camera for a section, as a function because planets move, and because the
+  // visitor can turn a constellation. That happens in js/orbit.js.
+  const shoot = (section) => {
+    if (section.body) return follow(section);
+
+    const shot = frame(section);
+    const { con } = section;
+    const middle = Sky.fromQuat(shot.q).slice(6);
+    const points = inSpace(section, middle);
+    return () => {
+      const around = { con, points, middle, turned: Sky.turned(section) };
+      // Step back if that is what it takes to keep all of its stars in the window.
+      const { M, o } = seen(shot.q, around);
+      let scale = shot.scale;
+      if (around.turned[0] !== 1) {
+        for (const p of points.values()) {
+          const v = Sky.unit([0, 1, 2].map((i) => Sky.dot(M.slice(3 * i, 3 * i + 3), p) + o[i]));
+          const [x, y] = v.map((n) => Math.abs(n) * Sky.stretch(v[2], sceneAt()));
+          scale = Math.min(scale, shot.roomX / 2 / x, shot.roomY / 2 / y);
+        }
+      }
+      return { ...shot, scale, around };
     };
-    return () => shot;
   };
 
   // The camera R after the sky is dragged by this many CSS pixels.
@@ -231,6 +276,7 @@
 
   Sky.enter = (section) => {
     if (view.section === section) return;
+    const now = camera();
     if (view.section) Sky.emit("leave", view.section);
     view.section = section;
     Sky.hovered = null;
@@ -238,7 +284,7 @@
 
     let shot = shoot(section);
     section.reframe = () => (shot = shoot(section));
-    fly(() => shot());
+    fly(() => shot(), now);
     if (location.hash.slice(1) !== section.slug) {
       history.pushState(null, "", "#" + section.slug);
     }
@@ -373,7 +419,7 @@
   // Once it is clear that it is a drag, the canvas takes over, so nothing gets clicked.
   Sky.letDrag = (element) => {
     element.addEventListener("pointerdown", (e) => {
-      if (e.button || !drag) return;
+      if (e.button || !view.section) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) dragged = 0;
     });
@@ -399,10 +445,8 @@
     if (dragged < 6) return;
 
     if (view.section) {
-      if (!drag || pointers.size > 1) return;
-      // At the edge it can still slide along.
-      const { clientX: x, clientY: y } = e;
-      drag(dx, dy, x, y) || drag(dx, 0, x, y) || drag(0, dy, x, y);
+      if (pointers.size > 1) return;
+      Sky.turnOpen(dx, dy, e.clientX, e.clientY); // js/orbit.js
       document.body.classList.add("dragging");
       return;
     }
@@ -539,7 +583,9 @@
     slide(time.dt);
     if (progress < 1) progress = Math.min(1, progress + time.dt / FLIGHT);
     const cam = camera();
-    view.R = Sky.fromQuat(cam.q);
+    view.around = cam.around ? { ...cam.around, ...seen(cam.q, cam.around) } : null;
+    view.R = Sky.fromQuat(cam.around ? Sky.after(behind(cam.around.turned), cam.q) : cam.q);
+    view.open = progress >= 1 ? view.section : null;
     view.scale = cam.scale;
     view.cx = cam.cx;
     view.cy = cam.cy;

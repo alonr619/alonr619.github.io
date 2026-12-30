@@ -4,7 +4,7 @@ SECTIONS.push({
   text: `
 # alon ragoler
 
-* former research intern at decagon labs
+* [former research intern](https://decagon.ai/blog/audio-native-semantic-speaker-change-detection) at decagon labs
 * incoming research intern at applied compute
 * vp of projects at [mlab](https://ml.berkeley.edu)[1]
 

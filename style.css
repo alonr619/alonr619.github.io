@@ -76,7 +76,7 @@ canvas, .icon {
 #intro > *, #index > * { pointer-events: auto; }
 #intro { top: var(--top); }
 #intro h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
-#intro .hint { color: var(--dim); }
+#intro .quote { color: var(--dim); }
 /* Link icons are drawn --px screen pixels to a square, as chunky as the sky, with a
    dark edge one square wide that does what the shadow around the words does. */
 #intro .links { display: flex; align-items: center; gap: 14px; margin-top: 8px; --px: 3px; }
@@ -328,6 +328,8 @@ a.hotspot { cursor: pointer; }
   box-decoration-break: clone;
 }
 #words a:hover { color: var(--ink); }
+#words :not(.footnote) > a { margin-right: 4px; } /* the arrow needs a little room */
+#words a + sup { margin-left: -2px; }
 #words .together { white-space: nowrap; }
 #words .together > a { white-space: normal; }
 #words .together .icon { margin-left: 6px; }

@@ -1,7 +1,5 @@
-// A slider in the bottom right corner for trying out how fast the sky turns.
-//
-// Only here for experimenting. Once you like a speed, multiply `timeLapse` in
-// content/site.js by it, then delete this file and its line in js/load.js.
+// A slider in the bottom right corner for how fast the sky turns. Every visit starts at
+// 1x, which is `timeLapse` in content/site.js.
 (function () {
   const FASTEST = 10; // the slowest is 1x, the speed set by timeLapse
 

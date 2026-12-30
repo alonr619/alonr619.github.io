@@ -18,6 +18,7 @@
       "data/stars.js",
       "data/constellations.js",
       "data/star-names.js",
+      "data/distances.js",
       "data/moon.js",
       "js/core.js",
       "js/moon.js",
@@ -31,13 +32,13 @@
       "js/satellites.js",
       "js/faint-stars.js",
       "js/figures.js",
-      "js/orbit.js", // flying around the open Moon
+      "js/orbit.js", // flying around the open Moon or constellation
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",
       "js/words.js",
       "js/start-view.js", // where to look, so everything that opens is in view
       "js/hud.js",
-      "js/speed-slider.js", // temporary, see the top of the file
+      "js/speed-slider.js",
       "js/main.js",
     ]
       .map(add)

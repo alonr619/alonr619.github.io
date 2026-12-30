@@ -1,27 +1,32 @@
-// Flying around the planet you have open. It turns slowly by itself, and you can roll it
-// any way you like, as a ball, by dragging it or with the arrow keys. It has no top or
-// bottom to get stuck at. Its light turns with it, because it is you who moves, not the
-// planet.
+// Flying around whatever you have open: a planet or a constellation. You turn it by
+// dragging, or with the arrow keys, any way you like. It is a ball with no top or bottom
+// to get stuck at, and its middle never moves.
 //
-// It always opens the way it looks in the sky. When you leave, it turns back on the way
+// A planet also turns slowly by itself. Its light turns with it, because it is you who
+// moves, not the planet. A constellation only moves when you turn it, so its stars are
+// easy to point at.
+//
+// Everything opens the way it looks in the sky. When you leave, it turns back on the way
 // out, the shortest way.
 (function () {
   // ---- things worth tuning -----------------------------------------------
-  const DRIFT = 360 / 300; // degrees per second by itself: once around in five minutes
-  const GLIDE = 0.5; // seconds a push takes to fade into the slow turning
+  const DRIFT = 360 / 300; // degrees per second a planet turns: once around in five minutes
+  const GLIDE = 0.5; // seconds a push takes to fade
   const FASTEST = 6; // radians per second, for a very hard push
-  const GRIP = [0.95, 0.7]; // see dragPlanet: from where the ground slips to where it holds
+  const GRIP = [0.95, 0.7]; // see onPlanet: from where the ground slips to where it holds
+  const REACH = 0.45; // drag this much of the window to turn a constellation by 1 radian
   const KEY_PUSH = 0.8; // radians per second for an arrow key
   const KEY_STEP = 12; // degrees per press, for visitors who asked for less motion
 
   // ---- turning -----------------------------------------------------------
   // A turn is [x, y, z]: the line it goes around (to the right, up, towards you), as long
-  // as the angle in radians. [0, 1, 0] moves the ground to the right, [-1, 0, 0] up.
-  // How the planet is turned is a quaternion, as in js/core.js.
+  // as the angle in radians. [0, 1, 0] moves the front to the right, [-1, 0, 0] up.
+  // How something is turned is a quaternion, as in js/core.js.
   const NOT = [1, 0, 0, 0];
   let turned = NOT;
+  let whose = null; // the section that is turned like that
   let speed = [0, 0, 0]; // the turn it makes per second
-  let way = [0, 1, 0]; // which way it turns by itself
+  let way = [0, 1, 0]; // which way a planet turns by itself
   let dragged = [0, 0, 0]; // the turn it was dragged since the last frame
   let still = false; // no moving by itself
 
@@ -32,59 +37,61 @@
   function turn(q, by) {
     const angle = size(by);
     if (!angle) return q;
-    const [x, y, z] = times(by, Math.sin(angle / 2) / angle);
-    const w = Math.cos(angle / 2);
-    const [W, X, Y, Z] = q;
-    const next = [
-      w * W - x * X - y * Y - z * Z,
-      w * X + x * W + y * Z - z * Y,
-      w * Y - x * Z + y * W + z * X,
-      w * Z + x * Y - y * X + z * W,
-    ];
-    return times(next, 1 / size(next));
+    return Sky.after([Math.cos(angle / 2), ...times(by, Math.sin(angle / 2) / angle)], q);
   }
 
-  const drift = () => times(way, still ? 0 : DRIFT * Sky.RAD);
-  const open = () => {
-    const { section, near } = Sky.view;
-    return section && section.body && near[section.body.name] === 1 ? section.body : null;
+  // Start afresh with something else.
+  function take(section) {
+    if (whose === section) return;
+    whose = section;
+    turned = NOT;
+    speed = [0, 0, 0];
+  }
+
+  const drift = () => times(way, still || !whose || !whose.body ? 0 : DRIFT * Sky.RAD);
+
+  // How a section is turned now, or `ahead` seconds from now if nobody touches it.
+  Sky.turned = (section, ahead = 0) => {
+    if (section !== whose) return NOT;
+    if (!ahead || still) return turned;
+    const glided = GLIDE * (1 - Math.exp(-ahead / GLIDE));
+    return turn(turned, plus(times(drift(), ahead - glided), times(speed, glided)));
   };
 
-  // How it is turned, as 9 numbers: from the way it looks in the sky to the way it looks
-  // now, or `ahead` seconds from now if nobody touches it. `near` is as in view.near.
-  Sky.orbit = (near, ahead = 0) => {
-    let q = turned;
-    if (ahead && !still) {
-      const glided = GLIDE * (1 - Math.exp(-ahead / GLIDE));
-      q = turn(q, plus(times(drift(), ahead - glided), times(speed, glided)));
-    }
+  // The same as 9 numbers, from the way it looks in the sky to the way it looks now.
+  // `near` is as in view.near.
+  Sky.orbit = (section, near, ahead) => {
+    const q = Sky.turned(section, ahead);
     const m = Sky.fromQuat(near === 1 ? q : Sky.slerp(NOT, q, near));
     return [...m.slice(0, 6), ...times(m.slice(6), -1)]; // towards you, not forward
   };
 
   // ---- dragging ----------------------------------------------------------
-  // Called by js/main.js with how far the pointer moved and where it is now, in CSS
-  // pixels. The ground under the pointer stays under it. That cannot work near the edge,
-  // where the ground curves away, so from there on it rolls as far as the pointer moves.
-  Sky.dragPlanet = (dx, dy, x, y) => {
-    const body = open();
-    if (!body) return true;
+  // The ground under the pointer stays under it. That cannot work near the edge, where
+  // the ground curves away, so from there on it rolls as far as the pointer moves.
+  function onPlanet(body, dx, dy, x, y) {
     const R = body.radius * Sky.px;
     const place = (px, py) => [px / R - body.x / body.radius, body.y / body.radius - py / R];
     const [now, before] = [place(x, y), place(x - dx, y - dy)];
     const [slips, holds] = GRIP;
     const grip = Sky.clamp((slips - Math.max(size(now), size(before))) / (slips - holds), 0, 1);
+    const rolled = [dy / R, dx / R, 0];
+    if (!grip) return rolled;
+    const [a, b] = [before, now].map(([i, j]) => [i, j, Math.sqrt(1 - i * i - j * j)]);
+    const around = Sky.cross(a, b);
+    const held = times(Sky.unit(around), Math.atan2(size(around), Sky.dot(a, b)));
+    return plus(times(rolled, 1 - grip), times(held, grip));
+  }
 
-    let by = [dy / R, dx / R, 0];
-    if (grip) {
-      const [a, b] = [before, now].map(([i, j]) => [i, j, Math.sqrt(1 - i * i - j * j)]);
-      const around = Sky.cross(a, b);
-      const held = times(Sky.unit(around), Math.atan2(size(around), Sky.dot(a, b)));
-      by = plus(times(by, 1 - grip), times(held, grip));
-    }
+  // Called by js/main.js with how far the pointer moved and where it is now, in CSS pixels.
+  Sky.turnOpen = (dx, dy, x, y) => {
+    const { open } = Sky.view;
+    if (!open) return;
+    take(open);
+    const k = 1 / (REACH * Math.min(innerWidth, innerHeight));
+    const by = open.body ? onPlanet(open.body, dx, dy, x, y) : [dy * k, dx * k, 0];
     turned = turn(turned, by);
     dragged = plus(dragged, by);
-    return true;
   };
 
   const KEYS = {
@@ -92,31 +99,40 @@
   };
   addEventListener("keydown", (e) => {
     const push = KEYS[e.key];
-    if (!push || !open() || e.altKey || e.ctrlKey || e.metaKey) return;
+    const { open } = Sky.view;
+    if (!push || !open || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
+    take(open);
     way = push;
     if (still) turned = turn(turned, times(push, KEY_STEP * Sky.RAD));
     else speed = times(push, KEY_PUSH);
   });
 
-  // ---- turning by itself -------------------------------------------------
+  // By now js/main.js knows how a constellation was turned, and turns it back.
+  Sky.on("leave", (section) => section.con && take(null));
+
+  // ---- moving by itself --------------------------------------------------
   Sky.addLayer({
     name: "orbit",
     z: 39, // before the planets are drawn
     draw(g, view, time) {
       still = time.reduced;
-      if (!Object.values(view.near).some((n) => n > 0)) turned = NOT;
-      if (!open()) speed = [0, 0, 0];
+      const { open } = view;
+      if (open && open.body) take(open);
+      else if (whose && whose.body && !view.near[whose.body.name]) take(null);
+
+      if (!open || still) speed = [0, 0, 0];
       else if (Sky.held) {
-        // As fast as the pointer, so it carries on like that when let go.
+        // As fast as the pointer, so a planet carries on like that when let go.
         const fresh = Math.min(1, time.dt / 0.06);
         speed = plus(times(speed, 1 - fresh), times(dragged, fresh / time.dt));
         speed = times(speed, Math.min(1, FASTEST / (size(speed) || 1)));
         const flat = [speed[0], speed[1], 0]; // it never spins on the spot by itself
         if (size(flat) > 0.2) way = Sky.unit(flat);
-      } else if (still) speed = [0, 0, 0];
-      else {
+        if (open.con) speed = [0, 0, 0];
+      } else {
         speed = plus(drift(), times(plus(speed, times(drift(), -1)), Math.exp(-time.dt / GLIDE)));
+        if (open.con && size(speed) < 0.01) speed = [0, 0, 0];
         turned = turn(turned, times(speed, time.dt));
       }
       dragged = [0, 0, 0];

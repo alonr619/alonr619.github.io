@@ -27,10 +27,16 @@
 //                          from outside the window as view.chart goes to 1
 //   view.focus             0 = home view, 1 = zoomed into a section
 //   view.section           the section being zoomed into, or null
+//   view.open              the same, but only once we are there
 //   view.zoom              how far the visitor has zoomed in on the home view, 1 = not
 //   view.near              how close we are to each planet that opens, such as
 //                          { Moon: 0.5 }. 0 = home view, 1 = close enough to read it
 //   view.project(v, out)   direction -> out.x, out.y (floats). false = behind us
+//   view.around            while a constellation is open, or being left: { con, points,
+//                          ... }. You can fly around it, so its stars are points in
+//                          space, and so points.get(star) goes into
+//   view.projectPoint(p, out)  which works like project. out.near is how much closer
+//                          it is than the middle of the constellation: 1 = the same
 //   view.unproject(x, y)   art pixel -> direction, or null outside the circle
 //
 //   Directions are unit vectors [x, y, z] in equatorial coordinates; make them
@@ -149,6 +155,18 @@ window.Sky = (function () {
     2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y),
   ]);
 
+  // One rotation after another: first b, then a.
+  Sky.after = ([w, x, y, z], [W, X, Y, Z]) => {
+    const q = [
+      w * W - x * X - y * Y - z * Z,
+      w * X + x * W + y * Z - z * Y,
+      w * Y - x * Z + y * W + z * X,
+      w * Z + x * Y - y * X + z * W,
+    ];
+    const n = Math.hypot(...q);
+    return q.map((k) => k / n);
+  };
+
   // Part of the way (t, 0 to 1) from one rotation to another.
   Sky.slerp = (a, b, t) => {
     let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
@@ -217,6 +235,7 @@ window.Sky = (function () {
     section: null,
     zoom: 1,
     near: {},
+    around: null,
     R: [1, 0, 0, 0, 1, 0, 0, 0, 1], // which way the camera is turned
 
     project(v, out) {
@@ -226,6 +245,20 @@ window.Sky = (function () {
       const k = view.scale * Sky.stretch(z, view.chart);
       out.x = view.cx + (R[0] * v[0] + R[1] * v[1] + R[2] * v[2]) * k;
       out.y = view.cy - (R[3] * v[0] + R[4] * v[1] + R[5] * v[2]) * k;
+      return true;
+    },
+
+    projectPoint(p, out) {
+      const { M, o } = view.around;
+      const x = M[0] * p[0] + M[1] * p[1] + M[2] * p[2] + o[0];
+      const y = M[3] * p[0] + M[4] * p[1] + M[5] * p[2] + o[1];
+      const z = M[6] * p[0] + M[7] * p[1] + M[8] * p[2] + o[2];
+      const far = Math.hypot(x, y, z);
+      if (z < -0.86 * far) return false;
+      const k = (view.scale * Sky.stretch(z / far, view.chart)) / far;
+      out.x = view.cx + x * k;
+      out.y = view.cy - y * k;
+      out.near = 1 / far;
       return true;
     },
 

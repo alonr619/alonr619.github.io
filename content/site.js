@@ -1,8 +1,7 @@
 // Settings for the whole site.
 window.SITE = {
   name: "alon ragoler",
-  hint: "hover over the sky.\ngold stars open up.",
-  hintTouch: "tap the sky.\ngold stars open up.", // shown on phones instead
+  quote: "...a mote of dust\nsuspended in a sunbeam.", // under your name. \n starts a new line
 
   // Little links under your name. Add as many as you like. Each shows its icon from
   // icons.js, and its text when you point at it. Without an icon it is just the text.
@@ -28,6 +27,10 @@ window.SITE = {
   },
 
   pixelSize: 3, // how chunky the pixels are, in screen pixels (2 on phones)
+  // The moment every visit starts at, in UTC. On this one the Moon is where it fits in
+  // the grass view together with every section, a bit more than half full, and most
+  // planets are up. Delete the line to start from the real sky right now.
+  startAt: "2027-10-09T10:00:00Z",
   timeLapse: 60, // how much faster than real life the sky turns. 1 = real time
   homePole: "south", // which half of the sky to look at: "south" or "north"
   shootingStarEvery: 6, // average seconds between shooting stars. 0 = none
