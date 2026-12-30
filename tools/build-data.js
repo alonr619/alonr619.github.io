@@ -13,6 +13,8 @@
 // (https://stellarium.org, CC BY-SA 4.0), where the file is in skycultures/modern_iau of
 // its data folder, or in the Ubuntu package stellarium-data.
 //
+// Run tools/build-distances.py after it, for how far away the same stars are.
+//
 // Star names can be corrected by hand in data/star-names.js; this script
 // never touches that file.
 const fs = require("fs");
