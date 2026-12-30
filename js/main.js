@@ -173,12 +173,36 @@
     };
   }
 
-  // The camera for a section, as a function because planets move.
+  // The camera for a section, as a function because planets move, and because the
+  // visitor can drag the sky around a constellation.
+  let drag = null; // turns the view of the open constellation by a drag: (dx, dy)
   const shoot = (section) => {
+    drag = null;
     if (section.body) return follow(section);
-    const shot = frame(section);
+
+    let shot = frame(section);
+    const out = { x: 0, y: 0 };
+    drag = (dx, dy) => {
+      const R = turnedBy(dx, dy, Sky.fromQuat(shot.q));
+      // Never so far that the middle of the constellation leaves the window.
+      const [x, y, z] = [0, 3, 6].map((i) => Sky.dot(R.slice(i, i + 3), section.con.center));
+      const k = Sky.stretch(z, view.chart) * shot.scale;
+      out.x = shot.cx + x * k;
+      out.y = shot.cy - y * k;
+      const inside = z > 0 && out.x > 0 && out.y > 0 && out.x < view.w && out.y < view.h;
+      if (inside) shot = { ...shot, q: Sky.toQuat(R) };
+      return inside;
+    };
     return () => shot;
   };
+
+  // The camera R after the sky is dragged by this many CSS pixels.
+  function turnedBy(dx, dy, R) {
+    const k = 1 / (Sky.px * view.scale);
+    const [c, s] = [Math.cos(dx * k), Math.sin(dx * k)];
+    const [c2, s2] = [Math.cos(dy * k), Math.sin(dy * k)];
+    return Sky.mul([1, 0, 0, 0, c2, -s2, 0, s2, c2], Sky.mul([c, 0, s, 0, 1, 0, -s, 0, c], R));
+  }
 
   function fly(next) {
     const now = camera();
@@ -279,6 +303,7 @@
   let pinch = 0; // distance between two fingers
   let pressed = null; // where a press that was not a drag ended
   let named = null; // whose name was already showing when the press began
+  let spent = false; // did the press already do something, such as closing a label?
 
   Sky.moved = () => look !== homeLook || zoom !== 1;
   Sky.recentre = () => {
@@ -301,8 +326,25 @@
     if (pointers.size === 1) dragged = 0;
     pinch = 0;
     named = Sky.hovered;
+    spent = !!e.spent;
     mouse = { x: e.clientX, y: e.clientY };
   });
+
+  // A drag may also begin on a star or its words, which lie on top of the canvas. Once
+  // it is clear that it is a drag, the canvas takes over, so nothing gets clicked.
+  const labels = document.getElementById("labels");
+  labels.addEventListener("pointerdown", (e) => {
+    if (e.button || !drag) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) dragged = 0;
+  });
+  labels.addEventListener("pointermove", (e) => {
+    const last = pointers.get(e.pointerId);
+    if (!last) return;
+    if (Math.abs(e.clientX - last.x) + Math.abs(e.clientY - last.y) < 6) return;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  labels.addEventListener("dragstart", (e) => e.preventDefault());
 
   canvas.addEventListener("pointermove", (e) => {
     mouse = { x: e.clientX, y: e.clientY };
@@ -313,7 +355,15 @@
     const dy = e.clientY - last.y;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dragged += Math.abs(dx) + Math.abs(dy);
-    if (view.section || dragged < 6) return;
+    if (dragged < 6) return;
+
+    if (view.section) {
+      if (!drag || pointers.size > 1) return;
+      // At the edge it can still slide along.
+      drag(dx, dy) || drag(dx, 0) || drag(0, dy);
+      document.body.classList.add("dragging");
+      return;
+    }
 
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
@@ -323,14 +373,7 @@
       return;
     }
 
-    const k = 1 / (Sky.px * view.scale);
-    const [ax, ay] = [dx * k, dy * k];
-    const c = Math.cos(ax);
-    const s = Math.sin(ax);
-    const c2 = Math.cos(ay);
-    const s2 = Math.sin(ay);
-    look = Sky.mul([c, 0, s, 0, 1, 0, -s, 0, c], look);
-    look = Sky.mul([1, 0, 0, 0, c2, -s2, 0, s2, c2], look);
+    look = turnedBy(dx, dy, look);
     document.body.classList.add("dragging");
   });
 
@@ -354,7 +397,7 @@
     if (!at) return;
     if (view.section) {
       if (at.touch) mouse = null; // or the name of whatever is there would show up
-      if (progress >= 1 && !onOpenPlanet(at)) Sky.leave();
+      if (progress >= 1 && !spent && !onOpenPlanet(at)) Sky.leave();
       return;
     }
 
@@ -368,8 +411,10 @@
     Sky.enter(place.section);
   });
 
-  canvas.addEventListener("pointerup", release);
-  canvas.addEventListener("pointercancel", release);
+  for (const type of ["pointerup", "pointercancel"]) {
+    canvas.addEventListener(type, release);
+    labels.addEventListener(type, (e) => pointers.delete(e.pointerId));
+  }
   canvas.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "mouse" && !pointers.size) mouse = null;
   });

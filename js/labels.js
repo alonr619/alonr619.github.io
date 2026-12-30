@@ -288,9 +288,9 @@
       const spot = owner(e.target);
       if (spot) show(spot);
     } else if (e.target === canvas && current) {
-      // A tap on empty sky with a label open only closes the label. main.js
-      // ignores taps it did not see begin, so it does not zoom out.
-      e.stopImmediatePropagation();
+      // A tap on empty sky with a label open only closes the label. This tells main.js
+      // not to zoom out as well.
+      e.spent = true;
       show(null);
     }
   }, true);

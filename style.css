@@ -167,11 +167,12 @@ noscript { position: fixed; inset: var(--top) var(--side) auto; max-width: 480px
   pointer-events: auto;
   cursor: default;
   outline: none;
-  touch-action: manipulation;
+  touch-action: none; /* a drag that begins here turns the sky */;
 }
 a.hotspot { cursor: pointer; }
 .over, .under {
   position: absolute;
+  touch-action: none;
   width: max-content;
   max-width: min(320px, calc(100vw - 24px));
   pointer-events: auto;
