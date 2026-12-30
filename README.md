@@ -15,7 +15,7 @@ Almost everything you would normally edit is in `content/`.
 
 | File | What it holds |
 | --- | --- |
-| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars, birds and satellites appear |
+| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, which half of it to look at, how often shooting stars, birds and satellites appear |
 | `content/<constellation>.js` | one section each |
 | `content/moon.js` | the text on the Moon, when you click on it |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
@@ -134,6 +134,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/labels.js` | text around a star, and its links |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
 | `js/speed-slider.js` | temporary slider for trying out how fast the sky turns. The top of the file says how to remove it |
+| `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |

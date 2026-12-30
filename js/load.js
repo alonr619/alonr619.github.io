@@ -33,6 +33,7 @@
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",
       "js/words.js",
+      "js/start-view.js", // where to look, so everything that opens is in view
       "js/hud.js",
       "js/speed-slider.js", // temporary, see the top of the file
       "js/main.js",

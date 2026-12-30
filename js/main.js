@@ -9,7 +9,6 @@
   // Phones, and phones held sideways. The same sizes as in style.css.
   const phone = matchMedia("(max-width: 699px), (max-height: 479px)");
   Sky.sideways = matchMedia("(max-height: 479px) and (min-width: 480px)");
-  const TOP = [1, 0, 0]; // any fixed direction not at a pole
   const pole = SITE.homePole === "north" ? [0, 0, 1] : [0, 0, -1];
 
   // ---- the turning sky ---------------------------------------------------
@@ -19,13 +18,20 @@
   // Real sidereal time: which part of the sky is overhead at this moment.
   const skyAngle = (date) => {
     const days = date.getTime() / 86400000 + 2440587.5 - 2451545;
-    return -((280.46061837 + 360.98564736629 * days + (SITE.longitude || 0)) % 360) * Sky.RAD;
+    return -((280.46061837 + 360.98564736629 * days) % 360) * Sky.RAD;
   };
   const turn = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
 
   // ---- cameras -----------------------------------------------------------
-  const homeLook = Sky.lookAt(pole, TOP, 0);
-  let look = homeLook; // where the visitor has dragged the home view to
+  // Where the home view looks in each scene, before the sky's turning is added. The
+  // field shows everything that opens (js/start-view.js). The chart shows the whole
+  // sky, so it circles the pole, the same way up as the field.
+  let looks = { field: null, chart: null };
+  const homeLook = () =>
+    view.chart === 0 ? looks.field
+    : view.chart === 1 ? looks.chart
+    : Sky.fromQuat(Sky.slerp(Sky.toQuat(looks.field), Sky.toQuat(looks.chart), view.chart));
+  let look = null; // where the visitor has dragged the home view to, if they have
   let zoom = 1;
   let angle = 0;
   // Where the centre of the home view is on screen, and its scale, in each scene.
@@ -33,13 +39,24 @@
   const home = () => {
     const { field, chart } = homes;
     return {
-      q: Sky.toQuat(Sky.mul(look, turn(angle))),
+      q: Sky.toQuat(Sky.mul(look || homeLook(), turn(angle))),
       scale: field.scale * (chart.scale / field.scale) ** view.chart * zoom,
       cx: Sky.lerp(field.x, chart.x, view.chart),
       cy: Sky.lerp(field.y, chart.y, view.chart),
       near: {}, // how close it is to each planet, as in view.near
     };
   };
+
+  // Aim the field's home view again, as things have moved since the last time. Says
+  // whether that changed anything.
+  function aimHome() {
+    const now = looks.field && Sky.mul(looks.field, turn(angle));
+    const best = Sky.findView(homes.field.scale, pole, now);
+    if (best === now) return false;
+    looks = { field: Sky.mul(best, turn(-angle)) };
+    looks.chart = Sky.lookAt(pole, looks.field.slice(3, 6), 0);
+    return true;
+  }
 
   // The camera flies from `from` to `target`. Each is a function that returns a
   // camera, because the home view keeps turning.
@@ -204,8 +221,7 @@
     return Sky.mul([1, 0, 0, 0, c2, -s2, 0, s2, c2], Sky.mul([c, 0, s, 0, 1, 0, -s, 0, c], R));
   }
 
-  function fly(next) {
-    const now = camera();
+  function fly(next, now = camera()) {
     from = () => now;
     target = next;
     progress = reduced.matches ? 1 : 0;
@@ -232,6 +248,7 @@
     view.section = null;
     Sky.hoveredStar = null;
     fly(home);
+    if (Sky.scene === "field" && !look) aimHome();
     if (location.hash) history.pushState(null, "", location.pathname + location.search);
     Sky.emit("leave", section);
   };
@@ -258,7 +275,9 @@
     if (name === Sky.scene) return;
     Sky.scene = name;
     measureHomes();
-    if (zoom !== 1) fly(home); // from where it is now
+    const now = camera();
+    const moved = name === "field" && !look && aimHome();
+    if (zoom !== 1 || moved) fly(home, now);
     zoom = 1;
     if (view.section) view.section.reframe();
     Sky.emit("scene", name);
@@ -305,11 +324,12 @@
   let named = null; // whose name was already showing when the press began
   let spent = false; // did the press already do something, such as closing a label?
 
-  Sky.moved = () => look !== homeLook || zoom !== 1;
+  Sky.moved = () => !!look || zoom !== 1;
   Sky.recentre = () => {
     const now = camera();
-    look = homeLook;
+    look = null;
     zoom = 1;
+    if (Sky.scene === "field") aimHome();
     from = () => now;
     target = home;
     progress = reduced.matches ? 1 : 0;
@@ -373,7 +393,7 @@
       return;
     }
 
-    look = turnedBy(dx, dy, look);
+    look = turnedBy(dx, dy, look || homeLook());
     document.body.classList.add("dragging");
   });
 
@@ -438,6 +458,7 @@
     canvas.style.height = view.h * Sky.px + "px";
     measureHomes();
 
+    if (!looks.field || Sky.scene === "field") aimHome();
     if (view.section) view.section.reframe();
     Sky.emit("resize");
   }
@@ -525,9 +546,11 @@
   }
 
   Sky.start = () => {
+    const now = new Date(skyTime);
+    angle = skyAngle(now);
+    Sky.placePlanets(now);
     resize();
     Sky.layers.forEach((l) => l.init && l.init());
-    angle = skyAngle(new Date(skyTime)); // where the sky is, for a link to a section
     followHash();
     requestAnimationFrame(tick);
   };

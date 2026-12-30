@@ -29,8 +29,7 @@ window.SITE = {
 
   pixelSize: 3, // how chunky the pixels are, in screen pixels (2 on phones)
   timeLapse: 60, // how much faster than real life the sky turns. 1 = real time
-  homePole: "south", // which celestial pole the home view circles: "south" or "north"
-  longitude: -122.27, // where you are, so the sky starts at the right angle (Berkeley)
+  homePole: "south", // which half of the sky to look at: "south" or "north"
   shootingStarEvery: 6, // average seconds between shooting stars. 0 = none
   birdEvery: 20, // seconds between birds over the grass, give or take a little. 0 = none
   satelliteEvery: 20, // the same for satellites, in both versions of the sky
