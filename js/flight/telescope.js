@@ -1,4 +1,4 @@
-// The first and the last scene of the flight, both in the hills above Berkeley (js/flight/hills.js).
+// The first and the last scene of the flight, in the hills above Berkeley (js/flight/hills.js).
 //
 //   telescope   a blink, and what you were looking at turns out to be in a telescope. You take
 //               your eye off it, look left, look right, and take off, up to the stars
@@ -26,11 +26,11 @@
     [3.55, 0.75, LEFT - AHEAD], [5.15, 1.0, RIGHT - LEFT], [7.05, 0.7, AHEAD + 3 - RIGHT],
   ];
   const JUMP = 8.5;
-  const GONE = 2.7; // seconds from there to the end
+  const GONE = 3.2; // seconds from there to the end
 
   const FLOAT = 3.75; // when you touch the ground again
-  const LIE = 7.1; // when you start to lie down
-  const DOWN = 9.75;
+  const LIE = 7.5; // when you start to lie down
+  const DOWN = 10.7;
 
   // ---- moving like a person does -----------------------------------------
   // From 0 to 1 without a jolt at either end.
@@ -85,18 +85,24 @@
     void main() {
       vec3 n = normalize(vNormal), to = normalize(vAt - uEye);
       float lit = max(dot(n, uMoon), 0.0);
-      float edge = pow(1.0 - abs(dot(n, to)), 2.5);
-      float shine = pow(max(dot(reflect(to, n), uMoon), 0.0), 12.0) * vInk.a;
+      float edge = pow(1.0 - abs(dot(n, to)), 2.0);
+      vec3 half_ = normalize(uMoon - to);
+      float shine = pow(max(dot(n, half_), 0.0), 24.0) * vInk.a;
       // Moonlight, a little light from the sky above and from the town below.
-      vec3 light = vec3(0.62, 0.72, 1.0) * (0.95 * lit + 0.13 + 0.10 * n.z);
-      light += vec3(0.55, 0.30, 0.14) * 0.16 * max(-n.x, 0.0);
+      vec3 light = vec3(0.62, 0.72, 1.0) * (0.95 * lit + 0.2 + 0.15 * n.z);
+      light += vec3(0.8, 0.46, 0.22) * 0.3 * max(-n.x, 0.0) * (1.0 - 0.5 * n.z);
       vec3 c = vInk.rgb * light;
-      c += vec3(0.7, 0.8, 1.0) * (shine * 0.8 + edge * (0.06 + 0.5 * lit) * vInk.a);
+      // What shines is a mirror for the night sky and for the lights along the horizon.
+      vec3 back = reflect(to, n);
+      vec3 seen = mix(vec3(0.07, 0.06, 0.08), vec3(0.2, 0.27, 0.5), smoothstep(-0.3, 0.6, back.z));
+      seen += vec3(0.72, 0.56, 0.4) * exp(-abs(back.z + 0.06) * 6.0);
+      c += vInk.rgb * seen * vInk.a * vInk.a;
+      c += vec3(0.7, 0.8, 1.0) * (shine * 0.8 + edge * (0.07 + 1.1 * lit) * (0.3 + vInk.a));
       color = vec4(c, 1.0);
     }`);
 
   const [WHITE, BLACK, BRASS, WOOD] = [
-    [0.72, 0.74, 0.78, 0.5], [0.09, 0.1, 0.13, 0.35], [0.85, 0.56, 0.2, 1], [0.3, 0.17, 0.1, 0.2],
+    [0.72, 0.74, 0.78, 0.5], [0.09, 0.1, 0.13, 0.35], [0.84, 0.6, 0.27, 1], [0.3, 0.17, 0.1, 0.2],
   ];
   const plus = (a, b, t = 1) => a.map((n, i) => n + b[i] * t);
   // The same directions as in js/flight/hills.js: right, ahead and up of where you stand.
@@ -135,7 +141,7 @@
     const back = INTO.map((n) => -n);
     const corner = plus(EYEPIECE, INTO, 0.105);
     pipe(EYEPIECE, INTO, [
-      [0, 0.0125, BLACK], [0, 0.0195, BLACK], [0.012, 0.0205, BLACK], [0.026, 0.0185, BRASS],
+      [0, 0, BLACK], [0, 0.0195, BLACK], [0.012, 0.0205, BLACK], [0.026, 0.0185, BRASS],
       [0.03, 0.0185, BLACK], [0.062, 0.0165, BRASS], [0.075, 0.0165, BRASS], [0.105, 0.0175, BRASS],
     ]);
     pipe(plus(corner, UPWARDS, -0.03), UPWARDS, [
@@ -161,7 +167,8 @@
       [0.16, 0.012, BLACK], [0.17, 0.017, BLACK], [0.22, 0.017, BLACK], [0.22, 0, BLACK],
     ], 12);
     for (const s of [0.04, 0.12]) {
-      pipe(plus(small, UPWARDS, s), top.map((n) => -n), [[0, 0.004, BRASS], [0.05, 0.004, BRASS]], 8);
+      const down = top.map((n) => -n);
+      pipe(plus(small, UPWARDS, s), down, [[0, 0.004, BRASS], [0.05, 0.004, BRASS]], 8);
     }
     // The mount, and three wooden legs in the grass.
     const hold = plus(corner, UPWARDS, 0.44);
@@ -178,7 +185,8 @@
       const way = plus(foot, start, -1);
       const long = Math.hypot(...way);
       pipe(start, Sky.unit(way), [
-        [0, 0.017, WOOD], [long * 0.55, 0.017, BRASS], [long * 0.57, 0.012, WOOD], [long, 0.01, WOOD],
+        [0, 0.017, WOOD], [long * 0.55, 0.017, BRASS], [long * 0.57, 0.012, WOOD],
+        [long, 0.01, WOOD],
       ], 8);
     }
     scope = F.mesh(metal, {
@@ -203,10 +211,10 @@
     const { R, scale, cx, cy } = view;
     const short = Math.min(view.w, view.h);
     Object.assign(view, {
-      R: before.R, scale: (before.scale * r * 2.1) / short, cx: x, cy: y,
+      R: before.R, scale: (before.scale * r * 1.7) / short, cx: x, cy: y,
       section: before.section, focus: before.focus * clamp((r / short) * 3, 0, 1),
     });
-    F.sky(gg, time, LAYERS);
+    F.sky(gg, time, [...LAYERS, "planets"]);
     Object.assign(view, { R, scale, cx, cy, section: null });
     // Row by row, so that its edge is made of whole pixels.
     for (let j = Math.max(0, Math.ceil(y - r)); j < Math.min(view.h, y + r); j++) {
@@ -226,11 +234,11 @@
   // ---- telescope ---------------------------------------------------------
   // Seconds after you jump: how high you are (as a power of ten, in metres), and how you look.
   const RISE = through([
-    [0, 0], [0.3, 1.25], [0.6, 2.35], [1.05, 3.5], [1.55, 4.3], [2.1, 4.85], [GONE, 5.3],
+    [0, 0], [0.3, 1.25], [0.6, 2.3], [1.0, 3.2], [1.5, 3.95], [2.0, 4.5], [2.5, 4.9], [GONE, 5.3],
   ]);
   const TILT = through([
-    [0, 16], [0.12, 9], [0.5, -34], [0.95, -50], [1.4, -36], [1.85, 26], [2.25, 74], [2.5, 88],
-    [GONE - 0.02, 90], [GONE, 90],
+    [0, 16], [0.12, 10], [0.5, -16], [0.85, -34], [1.3, -50], [1.75, -43], [2.2, 4], [2.6, 56],
+    [2.95, 86], [GONE - 0.05, 90], [GONE, 90],
   ]);
 
   function blinking(t) {
@@ -254,7 +262,7 @@
       if (t < SWAP) { // exactly what you were looking at
         const { R, scale, cx, cy, focus, section } = before;
         Object.assign(view, { R, scale, cx, cy, focus, section });
-        F.sky(g, time, LAYERS);
+        F.sky(g, time, [...LAYERS, "planets"]);
         view.section = null;
         F.blink(g, blinking(t));
         return;
@@ -264,38 +272,43 @@
       const left = t - LEAVE;
       const jump = t - JUMP;
       const big = Math.min(view.w, view.h) * 0.43;
-      const away = ease(left / 1.5) ** 0.9;
-      const start = plus(EYEPIECE, INTO, (-GLASS * lens()) / big);
+      const close = (GLASS * lens()) / big; // your eye is so near to it at first
+      const start = plus(EYEPIECE, INTO, -close);
+      // The circle gets smaller evenly: slow while you are near, and faster further away.
+      const long = Math.hypot(...plus([0, 0, STAND], start, -1)) + close;
+      const metres = lerp(close ** 0.4, long ** 0.4, ease(left / 1.75)) ** 2.5;
+      const away = (metres - close) / (long - close);
       const crouch = part(jump, -0.5, -0.05) * (1 - part(jump, 0, 0.12));
       const eye = start.map((n, i) => lerp(n, i === 2 ? STAND : 0, away));
       eye[2] += 0.05 * Math.sin(Math.PI * away) - 0.42 * crouch;
 
       let turn = AHEAD;
       let nod = 0;
-      for (const [when, long, by] of LOOKS) {
-        turn += by * glance((t - when) / long);
-        nod -= 1.6 * Math.sin(Math.PI * ease((t - when) / long));
+      for (const [when, takes, by] of LOOKS) {
+        turn += by * glance((t - when) / takes);
+        nod -= 1.6 * Math.sin(Math.PI * ease((t - when) / takes));
       }
-      let tilt = lerp(Math.asin(INTO[2]) / RAD, -3.5, ease((left - 0.12) / 1.45)) + nod;
+      let tilt = lerp(Math.asin(INTO[2]) / RAD, -3.5, ease((left - 0.35) / 1.4)) + nod;
       tilt += (TILT(0) + 3.5) * ease((jump + 1.05) / 0.62);
       let scale = lens();
       if (jump > 0) {
         eye[2] += 10 ** RISE(jump) - 1;
         tilt = TILT(jump);
-        turn = lerp(turn, 270, part(jump, 0.2, 2.3));
-        scale = lerp(scale, F.lens(), part(jump, 0, 1.6));
+        turn = lerp(turn, 270, part(jump, 0.3, 2.8));
+        scale = lerp(scale, F.lens(), part(jump, 0, 1.9));
       }
       H.look(turn, tilt, scale);
-      // You are never quite still, but move by whole pixels, or the lights would crawl.
-      if (jump <= 0) view.cy += Math.round(0.6 * Math.sin(t * 1.7) * part(left, 1, 2));
       view.focus = 0;
 
-      const dark = 1 - part(left, 0.1, 1.25);
-      const wisp = Math.max(
-        0.62 * part(jump, 0.42, 0.62) * (1 - part(jump, 0.68, 0.95)),
-        0.85 * part(jump, 1.6, 1.95) * (1 - part(jump, 2.0, 2.4))
-      );
-      if (dark < 1) F.sky(g, time, jump < 1.95 ? [...LAYERS, "planets"] : LAYERS);
+      const dark = 1 - part(left, 0.15, 1.15);
+      const wisp = 0.62 * part(jump, 0.4, 0.62) * (1 - part(jump, 0.62, 0.95));
+      // Outside the telescope the constellation is not lit up.
+      const con = before.section?.con;
+      const pop = con?.pop;
+      if (con) con.pop = 0;
+      // The next scene has its own planets. These go while all you see is the city.
+      if (dark < 1) F.sky(g, time, jump < 1.2 ? [...LAYERS, "planets"] : LAYERS);
+      if (con && left < 2.5) con.pop = pop;
       F.begin();
       if (dark < 1 && tilt < 80) H.draw({ eye, now: time.now / 1000 });
       if (jump < 0.4) {
@@ -334,11 +347,11 @@
     [0, 4.85], [0.7, 4.5], [1.5, 3.85], [2.3, 2.95], [2.95, 1.9], [3.4, 0.95], [FLOAT, 0],
   ]);
   const LEVEL = through([
-    [0, -84], [0.7, -80], [1.5, -62], [2.3, -36], [3.0, -15], [FLOAT, -6], [4.4, -4.5],
+    [0, -84], [0.7, -80], [1.5, -62], [2.3, -36], [3.0, -15], [FLOAT, -7], [4.6, -6],
   ]);
 
   F.scene("landing", {
-    seconds: 10,
+    seconds: 11,
     crickets: (t) => part(t, FLOAT, FLOAT + 1.4),
     draw(g, t, time) {
       const home = F.home();
@@ -362,10 +375,10 @@
       // On a narrow screen you look from San Francisco to the Campanile.
       const pan = hidden() * lerp(-1, 1, ease((after - 1.2) / 2.6));
       const turn = lerp(AHEAD + pan + 24 * part(over, 0, 1), 270, part(lie, 0, 0.8));
-      const tilt = lerp(LEVEL(t), 90, lie);
+      const nod = 2.2 * bump(0, 0.5) + 0.7 * bump(1.2, 0.4);
+      const tilt = lerp(LEVEL(t) - nod, 90, lie);
       const scale = Math.exp(lerp(Math.log(lens()), Math.log(home.scale), part(lie, 0.12, 1)));
       H.look(turn, tilt, scale);
-      if (after > 0) view.cy += Math.round(0.7 * Math.sin(after * 1.45) * (1 - part(lie, 0, 0.2)));
 
       // The grass of the site slides in while the hills sink out of the picture.
       const grass = part(lie, 0.5, 1);

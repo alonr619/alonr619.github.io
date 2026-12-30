@@ -205,9 +205,12 @@
   let now = null; // { scene: its place in STORY, t, hold }
   let closing = 0; // while the eyes close and open again after skipping it
 
+  let left = null; // the camera as the last frame had it. js/main.js moves its own in between
+
   function next(i) {
     if (i >= STORY.length) return stop();
     now = { ...now, i, t: 0 };
+    if (left) Object.assign(view, left);
     scenes[STORY[i]]?.start?.();
   }
 
@@ -235,11 +238,13 @@
     // Crickets are only heard on the grass.
     Sky.cricketsNear?.(scene.crickets ? scene.crickets(now.t) : 0);
     scene.draw(g, now.t, time);
+    left = { R: view.R, scale: view.scale, cx: view.cx, cy: view.cy };
   }
 
   let done = null;
   F.play = ({ scene = STORY[0], at = 0, zoom, hold = false, then = null } = {}) => {
     done = then;
+    left = null;
     now = { i: STORY.indexOf(scene), t: at, zoom, hold, started: false };
     hurry = true;
     document.body.classList.add("flying");
