@@ -3,7 +3,8 @@
 //
 //   node tools/check.js
 //
-// Lists every item with the star it landed on, then any problems.
+// Lists every item with the star it landed on and every text on a planet, then any
+// problems.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -40,7 +41,9 @@ const sections = box.SITE.sections;
   "data/constellations.js",
   "data/star-names.js",
   "js/core.js",
+  "js/planets.js",
   "js/catalog.js",
+  "js/words.js",
 ].forEach(run);
 
 for (const f of fs.readdirSync(path.join(root, "content"))) {
@@ -53,7 +56,40 @@ for (const f of fs.readdirSync(path.join(root, "content"))) {
 
 // ---- sections and their items --------------------------------------------
 const FIELDS = ["tag", "above", "icon", "below", "note", "link", "noteLink", "color"];
+const isLink = (link) => /^(https?:\/\/|mailto:)\S+$/.test(link);
+
+// A section on a planet: the links and footnotes in its text.
+function checkWords(s) {
+  const blocks = box.Sky.readText(s.text);
+  const pieces = blocks.flatMap((b) => b.lines.flat());
+  const plain = pieces.map((p) => (typeof p === "string" ? p : p.text || "")).join("");
+  const words = plain.split(/\s+/).filter(Boolean).length;
+  console.log(`\n${s.place.name}: ${s.title}  (${words} words)`);
+
+  if (!words) problems.push(`${s.place.name}: has no text`);
+  if (/[[\]*#]/.test(plain)) {
+    problems.push(`${s.place.name}: a "[", "]", "*" or "#" in the text was not understood`);
+  }
+  for (const { text, link } of pieces) {
+    if (!text) continue;
+    console.log(`  ${text.padEnd(22)} ${link}`);
+    if (!isLink(link)) problems.push(`${s.place.name}: "${text}" has a broken link "${link}"`);
+  }
+  const marks = pieces.map((p) => p.mark).filter(Boolean);
+  const notes = blocks.filter((b) => b.kind === "note").map((b) => b.mark);
+  for (const m of marks) {
+    if (!notes.includes(m)) problems.push(`${s.place.name}: there is no footnote [${m}]`);
+  }
+  for (const n of notes) {
+    if (!marks.includes(n)) problems.push(`${s.place.name}: nothing refers to footnote [${n}]`);
+  }
+}
+
 for (const s of box.Sky.sections) {
+  if (s.body) {
+    checkWords(s);
+    continue;
+  }
   console.log(
     `\n${s.con.name}: ${s.title}  (${s.items.length} items, ` +
       `${Math.max(0, (s.stars || []).length - s.items.length)} spare stars left)`
@@ -73,7 +109,7 @@ for (const s of box.Sky.sections) {
       }
     }
     for (const key of ["link", "noteLink"]) {
-      if (key in item && !/^(https?:\/\/|mailto:)\S+$/.test(item[key])) {
+      if (key in item && !isLink(item[key])) {
         problems.push(`${s.con.name}: "${item.above}" has a broken ${key} "${item[key]}"`);
       }
     }
@@ -83,6 +119,13 @@ for (const s of box.Sky.sections) {
       }
     }
   }
+}
+
+// ---- the links under your name -------------------------------------------
+for (const { text, icon, link } of box.SITE.links || []) {
+  if (!text) problems.push(`the link to "${link}" has no text`);
+  if (icon && !box.ICONS[icon]) problems.push(`links: no icon called "${icon}"`);
+  if (!isLink(link)) problems.push(`links: "${text}" has a broken link "${link}"`);
 }
 
 // ---- icons ---------------------------------------------------------------

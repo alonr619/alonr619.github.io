@@ -200,7 +200,7 @@
           (wave < -0.55 ? 1 : 0) -
           (wave < -0.9 ? 1 : 0);
         if (con && con.pop > 0.3) b = 4;
-        if (active && !chosen && focus > 0.5) b = Math.min(b, 2); // let the chosen figure stand out
+        if (view.section && !chosen && focus > 0.5) b = Math.min(b, 2); // let it stand out
 
         let colors = gold ? goldRamp : stars[star.hue];
         const tint = star.item && star.item.color;

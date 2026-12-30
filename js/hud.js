@@ -70,8 +70,8 @@
   const buttons = new Map();
   Sky.sections.forEach((section) => {
     const b = button("", section.title, () => Sky.enter(section));
-    // Pointing at a section in the list lights up its constellation.
-    const on = () => (Sky.navHovered = section.con);
+    // Pointing at a section in the list lights up its constellation or planet.
+    const on = () => (Sky.navHovered = section.place);
     const off = () => (Sky.navHovered = null);
     b.addEventListener("pointerenter", on);
     b.addEventListener("pointerleave", off);
@@ -86,9 +86,11 @@
     Sky.navHovered = null;
     document.body.classList.add("zoomed");
     heading.replaceChildren();
-    const back = button("back", "< back to the sky", () => Sky.leave());
-    heading.append(back, el("p", "constellation", section.con.name), el("h2", "", section.title));
-    if (section.description) heading.append(el("p", "description", section.description));
+    heading.append(button("back", "< back to the sky", () => Sky.leave()));
+    if (section.con) { // a planet has all its words on it
+      heading.append(el("p", "constellation", section.con.name), el("h2", "", section.title));
+      if (section.description) heading.append(el("p", "description", section.description));
+    }
     heading.hidden = false;
     buttons.forEach((b, s) => b.toggleAttribute("aria-current", s === section));
   });
@@ -100,7 +102,7 @@
     buttons.forEach((b) => b.removeAttribute("aria-current"));
   });
 
-  // ---- name of the constellation being hovered ---------------------------
+  // ---- name of the constellation or planet being hovered -----------------
   // Step aside if the name would land on the words in the corners: past them or
   // over them (under them at the top), whichever is the shorter way.
   function dodge(x, y, box) {
@@ -126,18 +128,22 @@
     z: 100,
     draw(g, view) {
       recentre.hidden = !!view.section || !Sky.moved();
-      const con = view.section ? null : Sky.hoveredPlanet || Sky.hovered;
-      if (con !== shown) {
-        shown = con;
-        tag.hidden = !con;
-        if (con) {
-          tag.replaceChildren(el("strong", "", con.name));
-          if (con.section) tag.append(el("span", "", con.section.title));
+      const place = view.section ? null : Sky.hovered;
+      const at = !place ? []
+        : place.figure ? place.figure.map(Sky.starAt)
+        : [Sky.planetAt(place)];
+      const pts = at.filter(Boolean); // none when pointing at the list and it is out of view
+      const next = pts.length ? place : null;
+      if (next !== shown) {
+        shown = next;
+        tag.hidden = !shown;
+        if (shown) {
+          tag.replaceChildren(el("strong", "", shown.name));
+          if (shown.section) tag.append(el("span", "", shown.section.title));
         }
       }
-      if (!con) return;
+      if (!shown) return;
       // Sit just under the figure, or above it when there is no room below.
-      const pts = con.figure ? con.figure.map(Sky.starAt).filter(Boolean) : [Sky.planetAt(con)];
       const left = Math.min(...pts.map((p) => p.x));
       const right = Math.max(...pts.map((p) => p.x));
       const top = Math.min(...pts.map((p) => p.top ?? p.y)); // planets know their top edge

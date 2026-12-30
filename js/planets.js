@@ -7,12 +7,16 @@
 //                    round. The Moon always shows us the same face.
 //   How they're lit  from wherever the Sun really is, which also gives the Moon
 //                    its real phase.
+//   What they say    a section in content/ can be on a planet instead of on a
+//                    constellation. That planet gets a dotted gold ring, and
+//                    grows as the camera flies to it. js/words.js writes on it.
 //
-// To repaint a planet, edit its `map` below: one row per band from north pole to
-// south pole, one letter per colour. A row shorter than the others is repeated
-// all the way round, so "c" on its own is a plain band.
+// The Moon is painted by js/moon.js. To repaint another planet, edit its `map`
+// below: one row per band from north pole to south pole, one letter per colour. A
+// row shorter than the others is repeated all the way round, so "c" on its own is a
+// plain band.
 (function () {
-  const { RAD, palette } = Sky;
+  const { RAD, palette, view } = Sky;
 
   // ---- things worth tuning -----------------------------------------------
   const JUPITER_TURN = 12; // seconds Jupiter takes to spin once. The rest follow in proportion
@@ -20,6 +24,9 @@
   const POP_TIME = 0.16; // seconds to pop out when hovered
   const SUN_ANGLE = 48; // how far round the side planets are lit from. 0 = flat on, 90 = half lit
   const TINTS = ["#ffffff", "#b9a2b4", "#5b4a78"]; // shading: lit side, middle, far edge
+  const TINTS_CLOSE = ["#5a5a78", "#3c3a58", "#25233f"]; // darker, so you can read words on it
+  const RING = 4; // from the edge of a planet that opens to its gold ring, in art pixels
+  const [FAINT_GOLD, GOLD] = ["#86774d", "#e7c565"]; // that ring, at rest and pointed at
 
   // ---- the globes --------------------------------------------------------
   // size    diameter in art pixels (keep it odd)
@@ -140,28 +147,10 @@
         "a",
       ],
     },
-    {
-      // No map: the Moon's dark seas are listed as round patches instead, because
-      // it turns to face the Sun and has to look right at every angle.
-      name: "Moon", size: 15, hours: 0, tilt: 0, nod: 0,
-      tints: ["#ffffff", "#9a9fbd", "#24283f"],
-      colors: { land: "#e4e4ea" },
-      // latitude, longitude (east = right), radius, all in degrees
-      patches: [
-        [35, -18, 19, "#9a9cb0"], // Mare Imbrium
-        [18, -52, 19, "#9a9cb0"], // Oceanus Procellarum
-        [-2, -45, 14, "#9a9cb0"],
-        [27, 18, 12, "#9094aa"], // Mare Serenitatis
-        [9, 32, 14, "#8b8fa6"], // Mare Tranquillitatis
-        [-6, 50, 11, "#9a9cb0"], // Mare Fecunditatis
-        [17, 59, 8, "#8b8fa6"], // Mare Crisium
-        [-20, -16, 13, "#a3a5b8"], // Mare Nubium
-        [-24, -39, 8, "#9094aa"], // Mare Humorum
-        [-43, -11, 7, "#ffffff"], // Tycho, the bright crater
-        [10, -20, 5, "#f4f4fa"], // Copernicus
-      ],
-    },
+    // The Moon has no map here, because js/moon.js paints it.
+    { name: "Moon", size: 15, hours: 0, tilt: 0, nod: 0 },
   ];
+  Sky.bodies = BODIES;
 
   // ---- the orbits --------------------------------------------------------
   // JPL's approximate elements, good from 1800 to 2050:
@@ -226,7 +215,7 @@
     y * Math.cos(LEAN) - z * Math.sin(LEAN),
     y * Math.sin(LEAN) + z * Math.cos(LEAN),
   ];
-  const ECLIPTIC_NORTH = toEquator([0, 0, 1]);
+  Sky.eclipticNorth = toEquator([0, 0, 1]); // also very nearly the Moon's own north
 
   // Where a planet is around the Sun, T centuries after the year 2000.
   function aroundSun(name, T) {
@@ -274,7 +263,11 @@
   }
 
   let sun = [1, 0, 0];
-  function updatePositions(date) {
+  let placed = 0; // the date they were last worked out for
+  Sky.placePlanets = (date) => {
+    // A new position every simulated minute is far finer than one pixel.
+    if (Math.abs(date - placed) < 60000) return;
+    placed = +date;
     const T = (date.getTime() / 86400000 + 2440587.5 - 2451545) / 36525;
     const earth = aroundSun("Earth", T);
     sun = Sky.unit(toEquator(earth.map((x) => -x)));
@@ -283,7 +276,7 @@
         ? moonDirection(T)
         : Sky.unit(toEquator(aroundSun(body.name, T).map((x, i) => x - earth[i])));
     }
-  }
+  };
 
   // ---- painting a globe --------------------------------------------------
   // Canvas pixels are single numbers, 0xAABBGGRR. Turns "#rrggbb" into one, seen
@@ -301,13 +294,6 @@
   // Colour of the surface at a point on the globe, given how far it is towards the
   // globe's own east, north and front.
   function surface(body, spin, east, north, front) {
-    if (body.patches) {
-      let color = body.colors.land;
-      for (const p of body.patches) {
-        if (p.v[0] * east + p.v[1] * north + p.v[2] * front > p.edge) color = p[3];
-      }
-      return color;
-    }
     const row = body.map[
       Math.min(body.map.length - 1, Math.floor(((1 - north) / 2) * body.map.length))
     ];
@@ -318,7 +304,7 @@
 
   // Paints a body onto its own little canvas. It is only called when something
   // about the picture has changed; every other frame just copies the canvas.
-  //   look = { size, spin (map columns), light [x, y, z], roll (degrees), outline }
+  //   look = { size, spin (map columns), light [x, y, z], tints, outline }
   //   x is right, y is up and z is towards us, with the globe's edge at 1
   function paint(body, look) {
     const R = look.size / 2;
@@ -335,7 +321,7 @@
     const onGlobe = (px, py) => px * px + py * py <= R * R;
 
     // Which way the globe's own north, front and east point.
-    const tilt = (body.tilt + look.roll) * RAD;
+    const tilt = body.tilt * RAD;
     const nod = body.nod * RAD;
     const north = [
       Math.sin(tilt) * Math.cos(nod),
@@ -350,8 +336,6 @@
     const east = Sky.cross(north, front);
 
     // The globe, in three flat tones.
-    const [bright, dim] = body.patches ? [0.22, 0.02] : [0.42, -0.05];
-    const tints = body.tints || TINTS;
     for (let py = -half; py <= half; py++) {
       for (let px = -half; px <= half; px++) {
         if (!onGlobe(px, py)) continue;
@@ -364,7 +348,7 @@
           Sky.dot(p, north),
           Sky.dot(p, front)
         );
-        pixels[at(px, py)] = ink(color, tints[lit > bright ? 0 : lit > dim ? 1 : 2]);
+        pixels[at(px, py)] = ink(color, look.tints[lit > 0.42 ? 0 : lit > -0.05 ? 1 : 2]);
       }
     }
 
@@ -429,6 +413,48 @@
 
   const snap = (x, step) => Math.round(x / step) * step;
 
+  // The dotted ring around a planet that opens, in the same gold as the lines of
+  // the constellations that do. It turns while the planet is pointed at.
+  function drawRing(g, body, time) {
+    const r = Math.floor(body.radius) + RING;
+    const dots = Math.round((r * 2 * Math.PI) / 3);
+    const turned = body.pop && !time.reduced ? Math.floor(time.now / 130) / 3 : 0;
+    g.fillStyle = body.pop > 0.3 ? GOLD : FAINT_GOLD;
+    for (let i = 0; i < dots; i++) {
+      const a = ((i + turned) / dots) * 2 * Math.PI;
+      g.fillRect(body.x + Math.round(Math.cos(a) * r), body.y + Math.round(Math.sin(a) * r), 1, 1);
+    }
+  }
+
+  // The Moon has two canvases: a little one for the home view, and one as big as the
+  // screen for up close. Each is only painted when something about it has changed.
+  const small = {}; // canvas, its image and pixels, and what the picture on it shows
+  const large = {};
+  let moonReady = false;
+
+  function drawMoon(g, view, body, look) {
+    const half = Math.ceil(look.radius) + 1;
+    const close = look.near > 0;
+    const on = close ? large : small;
+    const [wide, high] = close ? [view.w, view.h] : [2 * half + 1, 2 * half + 1];
+    const [x, y] = close ? [body.x, body.y] : [half, half];
+
+    const picture = [wide, high, x, y, ...Object.values(look)].join();
+    if (picture !== on.picture) {
+      on.picture = picture;
+      if (!on.canvas || on.canvas.width !== wide || on.canvas.height !== high) {
+        on.canvas = on.canvas || document.createElement("canvas");
+        [on.canvas.width, on.canvas.height] = [wide, high];
+        on.image = new ImageData(wide, high);
+        on.pixels = new Uint32Array(on.image.data.buffer);
+      }
+      on.pixels.fill(0);
+      Sky.paintMoon(on.pixels, wide, high, x, y, look);
+      on.canvas.getContext("2d").putImageData(on.image, 0, 0);
+    }
+    g.drawImage(on.canvas, body.x - x, body.y - y);
+  }
+
   Sky.addLayer({
     name: "planets",
     z: 40,
@@ -437,93 +463,90 @@
         body.canvas = document.createElement("canvas");
         body.pop = 0;
         if (body.map) body.around = Math.max(...body.map.map((r) => r.length));
-        for (const p of body.patches || []) {
-          const [lat, lon] = [p[0] * RAD, p[1] * RAD];
-          p.v = [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)];
-          p.edge = Math.cos(p[2] * RAD);
-        }
       }
+      Sky.loadMoon(() => (moonReady = true));
     },
     draw(g, view, time) {
-      // A new position every simulated minute is far finer than one pixel.
-      if (!this.updated || Math.abs(time.date - this.updated) > 60000) {
-        updatePositions(time.date);
-        this.updated = +time.date;
-      }
-
       // They grow a little as the visitor zooms in on the home sky.
-      const zoom = view.section || view.focus > 0 ? 1 : view.scale / view.homeScale;
-      const grown = zoom > 3 ? 2 : zoom > 1.7 ? 1 : 0;
-
-      const mouse =
-        !view.section && !document.body.classList.contains("dragging") && Sky.mouse;
-      let nearest = Infinity;
-      let hovered = null;
+      const grown = view.zoom > 3 ? 2 : view.zoom > 1.7 ? 1 : 0;
 
       for (const body of BODIES) {
-        if (!view.project(body.v, out)) continue;
+        const isMoon = body.name === "Moon";
+        body.shown = false;
+        if (!view.project(body.v, out) || (isMoon && !moonReady)) continue;
+
+        const near = view.near[body.name] || 0;
+        const on = body === Sky.hovered || (view.section && view.section.body === body);
+        body.pop = Sky.clamp(body.pop + (on ? time.dt : -time.dt) / POP_TIME, 0, 1);
+        body.radius = body.size / 2 + grown + (body.pop > 0.3 ? 1 : 0);
+        if (near) body.radius = Math.floor(body.radius * (body.big / body.radius) ** near) + 0.5;
         body.x = Math.round(out.x);
         body.y = Math.round(out.y);
-        const edge = body.size * (body.rings ? 1 : 0.5) + 4;
-        if (
-          body.x < -edge ||
-          body.y < -edge ||
-          body.x > view.w + edge ||
-          body.y > view.h + edge
-        ) continue;
-
-        body.pop = Sky.clamp(
-          body.pop + (body === Sky.hoveredPlanet ? time.dt : -time.dt) / POP_TIME,
-          0, 1
-        );
-        body.radius = body.size / 2 + grown + (body.pop > 0.3 ? 1 : 0);
+        const inView = (edge) =>
+          body.x > -edge && body.y > -edge && body.x < view.w + edge && body.y < view.h + edge;
+        if (!inView(body.radius * 2 + 4)) continue; // with room for rings, or for moonlight
+        body.shown = inView(body.radius);
 
         // Everything is rounded to coarse steps, so it is only repainted now and then.
-        const isMoon = !!body.patches;
-        const sunAt = snap(screenAngle(view, body.v, sun), isMoon ? 7.5 : 22.5);
+        const step = near ? 0.5 : isMoon ? 7.5 : 22.5;
+        const sunAt = snap(screenAngle(view, body.v, sun), step);
         const sunBehind = isMoon
-          ? snap(180 - Math.acos(Sky.clamp(Sky.dot(sun, body.v), -1, 1)) / RAD, 3)
+          ? snap(180 - Math.acos(Sky.clamp(Sky.dot(sun, body.v), -1, 1)) / RAD, near ? 0.5 : 3)
           : SUN_ANGLE;
-        const roll = isMoon ? snap(screenAngle(view, body.v, ECLIPTIC_NORTH), 7.5) : 0;
+        const [across, towards] = [Math.sin(sunBehind * RAD), Math.cos(sunBehind * RAD)];
+        const light = [across * Math.sin(sunAt * RAD), across * Math.cos(sunAt * RAD), towards];
+        const outline = !near && body.pop > 0.7;
+
+        if (body.section && !near) drawRing(g, body, time);
+        if (isMoon) {
+          const roll = snap(screenAngle(view, body.v, Sky.eclipticNorth), step);
+          const quiet = near && body.quiet;
+          drawMoon(g, view, body, { radius: body.radius, light, roll, near, quiet, outline });
+          continue;
+        }
+
         const turns = body.hours && !time.reduced
           ? (time.now / 1000 / JUPITER_TURN) * (9.925 / body.hours)
           : 0;
-        const spin = body.map ? Math.floor((turns % 1) * body.around) : 0;
-
-        const picture = [body.radius, spin, sunAt, sunBehind, roll, body.pop > 0.7].join();
+        const spin = Math.floor((turns % 1) * body.around);
+        const tints = near > 0.5 ? TINTS_CLOSE : TINTS;
+        const picture = [body.radius, spin, sunAt, tints, outline].join();
         if (picture !== body.picture) {
           body.picture = picture;
-          const [across, towards] = [Math.sin(sunBehind * RAD), Math.cos(sunBehind * RAD)];
-          paint(body, {
-            size: body.radius * 2,
-            spin,
-            roll,
-            outline: body.pop > 0.7,
-            light: [across * Math.sin(sunAt * RAD), across * Math.cos(sunAt * RAD), towards],
-          });
+          paint(body, { size: body.radius * 2, spin, light, tints, outline });
         }
         const half = (body.canvas.width - 1) / 2;
         g.drawImage(body.canvas, body.x - half, body.y - half);
-
-        if (!mouse) continue;
-        const away = Math.hypot(mouse.x / Sky.px - body.x - 0.5, mouse.y / Sky.px - body.y - 0.5);
-        if (away < nearest && away <= (body.rings ? half : body.radius) + HOVER_REACH) {
-          [nearest, hovered] = [away, body];
-        }
       }
-      Sky.hoveredPlanet = hovered;
     },
   });
 
+  // ---- for the other files -----------------------------------------------
+  // How far a planet reaches from its middle, in art pixels, with its rings.
+  const reach = (body) =>
+    body.rings ? (body.canvas.width - 1) / 2
+    : body.section && !view.section ? body.radius + RING
+    : body.radius;
+
+  // Is a point (in CSS pixels) on this planet, or within `extra` art pixels of it?
+  Sky.onPlanet = (body, x, y, extra = 0) =>
+    body.shown &&
+    Math.hypot(x / Sky.px - body.x - 0.5, y / Sky.px - body.y - 0.5) <= reach(body) + extra;
+
+  // The planet at a point on the home view, or null. The nearest to us wins.
+  Sky.planetUnder = (x, y) =>
+    BODIES.findLast((body) => Sky.onPlanet(body, x, y, HOVER_REACH)) || null;
+
   // Where to hang a planet's name tag, in CSS pixels: x and y are the middle of its
-  // bottom edge, and `top` is its top edge, for when the tag has to go above.
+  // bottom edge, and `top` is its top edge, for when the tag has to go above. null
+  // when it is out of view.
   Sky.planetAt = (body) => {
-    const half = body.rings ? (body.canvas.width - 1) / 2 : body.radius;
+    if (!body.shown) return null;
     const middle = body.y + 0.5;
     return {
       x: (body.x + 0.5) * Sky.px,
-      y: (middle + half) * Sky.px,
-      top: (middle - half) * Sky.px,
+      y: (middle + reach(body)) * Sky.px,
+      top: (middle - reach(body)) * Sky.px,
     };
   };
 })();

@@ -17,6 +17,7 @@ Almost everything you would normally edit is in `content/`.
 | --- | --- |
 | `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars and birds appear |
 | `content/<constellation>.js` | one section each |
+| `content/moon.js` | the text on the Moon, when you click on it |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
@@ -55,13 +56,40 @@ Each item needs `above`. The rest is optional:
 
 Write `:frown:` (or any icon name between colons) to put an icon inside a line of text, and `\n` to start a new line there. Otherwise lines break by themselves.
 
+### The text on the Moon
+
+A section can also be on a planet. `content/moon.js` puts a short text on the Moon:
+
+```js
+SECTIONS.push({
+  planet: "Moon",
+  title: "about me",
+  text: `
+# a big heading
+
+* an item in a list
+* another one, with [a link](https://example.com)[1]
+
+A paragraph. Leave an empty line between paragraphs.
+
+[1] a footnote, belonging to the [1] above
+`,
+});
+```
+
+That is all it understands, plus `## ` for a smaller heading. The Moon is made big enough for whatever you write, and text that is too long for the screen scrolls. Do not use backticks or `${` in the text. `title` is what the list of sections says.
+
+`planet` can be any of the planets in `js/planets.js`, though only the Moon has a detailed close-up.
+
+### Checking your work
+
 After editing, you can check your work (this needs Node.js):
 
 ```bash
 node tools/check.js
 ```
 
-It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
+It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, footnotes that do not exist, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
 
 ### Changing the links
 
@@ -96,6 +124,8 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/photo-sky.js` | the photo sky and its ring in the `chart` version |
 | `js/shooting-stars.js` | shooting stars |
 | `js/planets.js` | the Moon and planets, where they really are |
+| `js/moon.js` | paints the Moon, small and up close |
+| `js/words.js` | the text on the Moon, and how big the Moon has to be to fit it |
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
 | `js/bird.js` | the small bird that sometimes flits across the `field` version |
 | `js/figures.js` | stars and constellation lines |
@@ -105,11 +135,14 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
 | `tools/build-sky-photo.py` | rebuilds `data/sky-photo.js` from the original photo |
+| `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.
 
 ## Credits
 
 The photo in the `chart` version is by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) (CC BY 4.0, stars removed and colours changed).
+
+The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 
 Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).

@@ -22,6 +22,9 @@
 //   view.homeScale         the same, when fully zoomed out
 //   view.focus             0 = home view, 1 = zoomed into a section
 //   view.section           the section being zoomed into, or null
+//   view.zoom              how far the visitor has zoomed in on the home view, 1 = not
+//   view.near              how close we are to each planet that opens, such as
+//                          { Moon: 0.5 }. 0 = home view, 1 = close enough to read it
 //   view.project(v, out)   direction -> out.x, out.y (floats). false = behind us
 //   view.unproject(x, y)   art pixel -> direction, or null outside the chart
 //
@@ -181,6 +184,8 @@ window.Sky = (function () {
     homeScale: 100,
     focus: 0,
     section: null,
+    zoom: 1,
+    near: {},
     R: [1, 0, 0, 0, 1, 0, 0, 0, 1], // which way the camera is turned
 
     project(v, out) {

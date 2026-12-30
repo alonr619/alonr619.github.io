@@ -34,6 +34,7 @@
     scale: view.homeScale * zoom,
     cx: centre.x,
     cy: centre.y,
+    near: {}, // how close it is to each planet, as in view.near
   });
 
   // The camera flies from `from` to `target`. Each is a function that returns a
@@ -42,6 +43,7 @@
   let target = home;
   let progress = 1; // 0 = just left, 1 = there
   const FLIGHT = 1.3; // seconds
+  const PLANET_ZOOM = 5; // how far the stars spread out behind a planet we fly to
 
   function camera() {
     const b = target();
@@ -49,7 +51,12 @@
 
     const t = Sky.ease(progress);
     const a = from();
+    const near = {};
+    for (const name in { ...a.near, ...b.near }) {
+      near[name] = Sky.lerp(a.near[name] || 0, b.near[name] || 0, t);
+    }
     return {
+      near,
       q: Sky.slerp(a.q, b.q, t),
       scale: Math.exp(Sky.lerp(Math.log(a.scale), Math.log(b.scale), t)),
       cx: Sky.lerp(a.cx, b.cx, t),
@@ -120,8 +127,31 @@
       scale: best.scale,
       cx: pad.left + roomX / 2,
       cy: pad.top + roomY / 2,
+      near: {},
     };
   }
+
+  // Aim at a planet, and stay on it while it moves against the stars. Its north is
+  // up, and js/words.js says how big it has to be and where, to fit what is on it.
+  function follow({ body }) {
+    const { x, y, radius, quiet } = Sky.fitWords();
+    body.big = radius;
+    body.quiet = quiet;
+    return () => ({
+      q: Sky.toQuat(Sky.lookAt(body.v, Sky.eclipticNorth, 0)),
+      scale: view.homeScale * PLANET_ZOOM,
+      cx: x,
+      cy: y,
+      near: { [body.name]: 1 },
+    });
+  }
+
+  // The camera for a section, as a function because planets move.
+  const shoot = (section) => {
+    if (section.body) return follow(section);
+    const shot = frame(section);
+    return () => shot;
+  };
 
   function fly(next) {
     const now = camera();
@@ -137,9 +167,9 @@
     Sky.hovered = null;
     Sky.emit("enter", section); // first, so the heading is there to be measured
 
-    let shot = frame(section);
-    section.reframe = () => (shot = frame(section));
-    fly(() => shot);
+    let shot = shoot(section);
+    section.reframe = () => (shot = shoot(section));
+    fly(() => shot());
     if (location.hash.slice(1) !== section.slug) {
       history.pushState(null, "", "#" + section.slug);
     }
@@ -213,7 +243,7 @@
     g.drawImage(old, 0, 0);
   }
 
-  // ---- which constellation is under the pointer --------------------------
+  // ---- which planet or constellation is under the pointer ----------------
   function segmentDistance(p, a, b) {
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
@@ -221,8 +251,9 @@
     return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
   }
 
-  function constellationAt(x, y) {
-    if (Sky.hoveredPlanet) return null; // a planet in front takes the hover
+  function placeAt(x, y) {
+    const planet = Sky.planetUnder(x, y);
+    if (planet) return planet; // it is in front
     const p = view.unproject(x / Sky.px, y / Sky.px);
     if (!p) return null;
 
@@ -256,6 +287,10 @@
     progress = reduced.matches ? 1 : 0;
   };
   const setZoom = (z) => (zoom = Sky.clamp(z, 0.6, 5));
+
+  // Is this point on the planet we have flown to?
+  const onOpenPlanet = ({ x, y }) =>
+    !!view.section && !!view.section.body && Sky.onPlanet(view.section.body, x, y);
 
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
@@ -316,18 +351,18 @@
     if (!at) return;
     if (view.section) {
       if (at.touch) mouse = null; // or the name of whatever is there would show up
-      if (progress >= 1) Sky.leave();
+      if (progress >= 1 && !onOpenPlanet(at)) Sky.leave();
       return;
     }
 
-    const con = constellationAt(at.x, at.y);
-    if (at.touch && con !== named) {
+    const place = placeAt(at.x, at.y);
+    if (at.touch && place !== named) {
       mouse = at; // on touch there is no hover, so the first tap shows the name
       return;
     }
-    if (!con || !con.section) return;
+    if (!place || !place.section) return;
     if (at.touch) mouse = null;
-    Sky.enter(con.section);
+    Sky.enter(place.section);
   });
 
   canvas.addEventListener("pointerup", release);
@@ -402,6 +437,7 @@
     time.date = new Date(skyTime);
     time.reduced = reduced.matches;
     angle = skyAngle(time.date);
+    Sky.placePlanets(time.date); // before the camera, which may be following one
 
     if (progress < 1) progress = Math.min(1, progress + time.dt / FLIGHT);
     const cam = camera();
@@ -409,15 +445,20 @@
     view.scale = cam.scale;
     view.cx = cam.cx;
     view.cy = cam.cy;
+    view.near = cam.near;
+    view.zoom = zoom;
     view.focus = Sky.clamp(view.focus + (view.section ? time.dt : -time.dt) / FLIGHT, 0, 1);
     if (reduced.matches) view.focus = view.section ? 1 : 0;
 
     Sky.hovered =
       mouse && !view.section && !document.body.classList.contains("dragging")
-        ? constellationAt(mouse.x, mouse.y)
+        ? placeAt(mouse.x, mouse.y)
         : Sky.navHovered || null;
     canvas.style.cursor =
-      Sky.hovered && Sky.hovered.section ? "pointer" : view.section ? "zoom-out" : "grab";
+      Sky.hovered && Sky.hovered.section ? "pointer"
+      : !view.section ? "grab"
+      : mouse && onOpenPlanet(mouse) ? "default"
+      : "zoom-out";
     Sky.mouse = mouse; // CSS pixels, or null when the pointer is elsewhere
 
     for (const layer of Sky.layers) {

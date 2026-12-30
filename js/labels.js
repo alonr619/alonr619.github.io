@@ -40,7 +40,7 @@
     e.append(...inside);
     return e;
   };
-  const anchor = (className, href, ...inside) => {
+  const anchor = (Sky.anchor = (className, href, ...inside) => {
     const a = el("a", className, ...inside);
     a.href = href;
     a.draggable = false;
@@ -49,7 +49,7 @@
       a.rel = "noopener";
     }
     return a;
-  };
+  });
 
   // Text with every :iconname: swapped for that icon.
   const isIcon = (part) => /^:[\w-]+:$/.test(part) && Sky.icon(part.slice(1, -1));
@@ -58,17 +58,20 @@
   const pictured = (text) => swapIcons(text, (name) => Sky.iconImage(name, 2));
   const spoken = (text) => swapIcons(text, (name) => name).join("");
 
+  // Words with the little arrow after them, tied to the last one so it never wraps
+  // onto a line alone.
+  const withArrow = (Sky.withArrow = (words) => {
+    const last = words.at(-1);
+    const cut = typeof last === "string" ? last.search(/\S*$/) : 0;
+    const start = cut ? [last.slice(0, cut)] : [];
+    const end = el("span", "together", cut ? last.slice(cut) : last, Sky.iconImage("arrow", 2));
+    return [...words.slice(0, -1), ...start, end];
+  });
+
   // One line of a label. With an href the words are a link too, so they can be
   // clicked as well as the star.
   function line(className, text, href, arrow) {
-    const words = pictured(text);
-    if (href && arrow) {
-      // Tie the arrow to the last word, so it never wraps onto a line alone.
-      const last = words.pop();
-      const cut = typeof last === "string" ? last.search(/\S*$/) : 0;
-      if (cut) words.push(last.slice(0, cut));
-      words.push(el("span", "together", cut ? last.slice(cut) : last, Sky.iconImage("arrow", 2)));
-    }
+    const words = href && arrow ? withArrow(pictured(text)) : pictured(text);
     const inside = href ? anchor(arrow ? "go" : "", href, ...words) : el("span", "", ...words);
     return el("div", className, inside);
   }

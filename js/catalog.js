@@ -52,12 +52,30 @@
   const same = (a, b) =>
     a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
   const warn = (section, msg) => {
-    Sky.problems.push(`${section.constellation}: ${msg}`);
-    console.warn(`[sky] ${section.constellation}: ${msg}`);
+    const where = section.planet || section.constellation;
+    Sky.problems.push(`${where}: ${msg}`);
+    console.warn(`[sky] ${where}: ${msg}`);
   };
+  const slugOf = (name) => name.toLowerCase().replace(/\s+/g, "-");
   Sky.problems = [];
 
+  // A section on a planet has words instead of items (js/words.js shows them).
+  function onPlanet(section) {
+    const body = Sky.bodies.find((b) => same(b.name, section.planet));
+    if (!body) {
+      warn(section, `is not one of ${Sky.bodies.map((b) => b.name).join(", ")}`);
+      return null;
+    }
+    if (body.section) {
+      warn(section, "is used by two sections");
+      return null;
+    }
+    return (body.section = { ...section, slug: slugOf(body.name), body, place: body, spots: [] });
+  }
+
+  // Every section ends up with a `place`: the constellation or planet it is on.
   Sky.sections = window.SECTIONS.map((section) => {
+    if (section.planet) return onPlanet(section);
     const con = Object.values(constellations).find(
       (c) => same(c.name, section.constellation) || same(c.id, section.constellation)
     );
@@ -116,8 +134,8 @@
       s.star.item = s.item;
     });
 
-    const slug = section.constellation.toLowerCase().replace(/\s+/g, "-");
-    return (con.section = { ...section, slug, con, spots });
+    const slug = slugOf(section.constellation);
+    return (con.section = { ...section, slug, con, place: con, spots });
   }).filter(Boolean);
 
   Object.assign(Sky, { stars, byHip, constellations });
