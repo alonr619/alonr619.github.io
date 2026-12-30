@@ -1,20 +1,24 @@
-// The dark blue night behind the stars, in both scenes: soft patches of haze, as
-// flat colours dithered together, and some faint stars in the field scene.
+// The dark blue night behind the stars, in both scenes: soft patches of haze and the
+// pale band of the Milky Way where it really is, as flat colours dithered together,
+// and some faint stars in the field scene.
 //
-// How it works: the haze of the whole sky is worked out once, at startup, on the
+// How it works: the light of the whole sky is worked out once, at startup, on the
 // six sides of a box around us. Every frame then looks up which bit of that box is
 // behind each pixel and picks one of the colours below.
 (function () {
   // ---- things worth tuning -----------------------------------------------
-  const COLORS = Sky.palette.night.slice(0, 5); // the only colours used, dark to bright
-  const HAZE = 2; // how bright the haze gets, in steps of the colours above
+  // The only colours used, dark to bright. The last three are for the Milky Way: its
+  // light is a slightly blue white, laid thinly over the night.
+  const COLORS = [...Sky.palette.night.slice(0, 4), "#22305c", "#2d3c69", "#3b4a75"];
+  const HAZE = 1.6; // how bright the haze gets, in steps of the colours above
+  const MILKY_WAY = 4.2; // how many steps the brightest part of the Milky Way adds
   const ZOOMED = 0.6; // how much of it is left when zoomed in
 
   const FAINT_STARS = 700; // tiny extra stars over the whole sky
   const FAINT_STARS_ZOOMED = 6000; // the same when zoomed in, where only a few fit on screen
   const FAINT_STAR_COLORS = ["#36467a", "#44548c", "#5b5c90"];
 
-  const SIDE = 48; // detail of the haze, per side of the box
+  const SIDE = 64; // detail of the sky, per side of the box
   const CELL = 4; // look up the sky every this many pixels, and blend between
   const BANDS = 8; // while the sky only turns slowly, repaint 1/8 of it per frame
 
@@ -52,11 +56,28 @@
     return Sky.lerp(up(0), up(1), smooth(z));
   }
 
-  // How bright the haze is in a direction, in colour steps.
-  const hazeAt = ([x, y, z]) => {
+  // ---- how bright the sky is in a direction, in colour steps -------------
+  const GALAXY_NORTH = Sky.vec(192.86, 27.13);
+  const GALAXY_CENTRE = Sky.vec(266.4, -28.94);
+  const GALAXY_EAST = Sky.cross(GALAXY_NORTH, GALAXY_CENTRE);
+  const bump = (x, width) => Math.exp(-(x * x) / (width * width));
+
+  function lightAt(v) {
+    const [x, y, z] = v;
     const lumps = noise(x * 1.5, y * 1.5, z * 1.5) + 0.55 * noise(x * 3.15 + 9, y * 3.15, z * 3.15);
-    return HAZE * Sky.clamp(0.55 + 0.85 * lumps, 0.1, 1.2);
-  };
+    const haze = Sky.clamp(0.55 + 0.85 * lumps, 0.1, 1.2);
+
+    // Degrees along the Milky Way from its centre, and away from its middle line,
+    // which wanders a little.
+    const along = Math.atan2(Sky.dot(v, GALAXY_EAST), Sky.dot(v, GALAXY_CENTRE)) / Sky.RAD;
+    const away = Math.asin(Sky.clamp(Sky.dot(v, GALAXY_NORTH), -1, 1)) / Sky.RAD
+      + 3 * noise(x * 3, y * 3, z * 3 + 5);
+    // Widest and brightest at the centre, with bright stretches in Cygnus and Carina.
+    const width = 9 + 7 * bump(along, 40);
+    const bright =
+      0.42 + 0.58 * bump(along, 60) + 0.14 * bump(along - 75, 16) + 0.2 * bump(along + 73, 18);
+    return HAZE * haze + MILKY_WAY * bright * bump(away, width);
+  }
 
   // ---- painting it onto the box ------------------------------------------
   // Each side holds (SIDE + 1)² points, so neighbouring sides share their edges.
@@ -70,7 +91,7 @@
         for (let i = 0; i <= SIDE; i++, o++) {
           const a = (i / SIDE) * 2 - 1;
           const b = (j / SIDE) * 2 - 1;
-          box[o] = hazeAt(Sky.unit(side < 2 ? [s, a, b] : side < 4 ? [a, s, b] : [a, b, s]));
+          box[o] = lightAt(Sky.unit(side < 2 ? [s, a, b] : side < 4 ? [a, s, b] : [a, b, s]));
         }
       }
     }

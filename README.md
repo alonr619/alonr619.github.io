@@ -120,7 +120,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/core.js` | camera, layers and helpers. Start here, the top of the file explains the rest |
 | `js/catalog.js` | matches your items to real stars |
 | `js/load.js` | loads everything, in order |
-| `js/background.js` | the dark blue behind the stars |
+| `js/background.js` | the dark blue behind the stars, with the Milky Way |
 | `js/rim.js` | the ring around the circle in the `chart` version |
 | `js/shooting-stars.js` | shooting stars |
 | `js/planets.js` | the Moon and planets, where they really are |
