@@ -342,7 +342,24 @@
   const onOpenPlanet = ({ x, y }) =>
     !!view.section && !!view.section.body && Sky.onPlanet(view.section.body, x, y);
 
+  // The end of a press does not always reach us, for example when it is let go outside the
+  // window or a menu pops up. One that is never forgotten would block every later drag.
+  const forget = (id) => {
+    if (id === undefined) pointers.clear();
+    else pointers.delete(id);
+    if (!pointers.size) document.body.classList.remove("dragging");
+  };
+  addEventListener("blur", () => forget());
+  addEventListener("pointerdown", (e) => e.isPrimary && forget(), true); // the first finger
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" && !e.buttons && pointers.size) forget();
+  }, true);
+  for (const type of ["pointerup", "pointercancel"]) {
+    addEventListener(type, (e) => forget(e.pointerId));
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) dragged = 0;
@@ -367,9 +384,6 @@
       canvas.setPointerCapture(e.pointerId);
     });
     element.addEventListener("dragstart", (e) => e.preventDefault());
-    for (const type of ["pointerup", "pointercancel"]) {
-      element.addEventListener(type, (e) => pointers.delete(e.pointerId));
-    }
   };
   Sky.letDrag(document.getElementById("labels"));
 
