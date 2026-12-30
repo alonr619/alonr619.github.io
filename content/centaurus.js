@@ -2,7 +2,7 @@
 // neighbours. Nu Centauri is left out because it almost touches Mu.
 SECTIONS.push({
   constellation: "Centaurus",
-  title: "movies and tv shows",
+  title: "media",
   description: "I watch a lot of movies and tv shows! here are some of my best recs. I tried to keep it to roughly one per genre but unfortunately sometimes there are multiple great ones to choose from!",
   stars: [
     "Rigil Kentaurus", "Hadar", "Epsilon Centauri", "Gamma Centauri", "Xi 2 Centauri",
@@ -40,5 +40,11 @@ SECTIONS.push({
     },
     { above: "Bolívar", link: "https://www.imdb.com/title/tt9327242/" },
     { above: "The Boys", link: "https://www.imdb.com/title/tt1190634/" },
+    {
+      above: "Rejected",
+      below: "Don Hertzfeldt",
+      link: "https://www.youtube.com/watch?v=UU_m_NYXCek",
+    },
+    { above: "3:36", below: "Poppy", link: "https://www.youtube.com/watch?v=6lXvrQzUhj4" },
   ],
 });

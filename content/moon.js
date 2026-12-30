@@ -2,6 +2,8 @@ SECTIONS.push({
   planet: "Moon",
   title: "about me",
   text: `
+# alon ragoler
+
 hello! my name is alon and I am a student at berkeley majoring in eecs.
 I was formerly a math instructor at [expii](https://live.poshenloh.com/),
 a camper at [sparc](https://sparc.camp/) (twice!),
