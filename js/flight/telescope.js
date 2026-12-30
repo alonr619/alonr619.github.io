@@ -26,7 +26,7 @@
     [3.55, 0.75, LEFT - AHEAD], [5.15, 1.0, RIGHT - LEFT], [7.05, 0.7, AHEAD + 3 - RIGHT],
   ];
   const JUMP = 8.5;
-  const GONE = 3.2; // seconds from there to the end
+  const GONE = 3; // seconds from there to the end
 
   const FLOAT = 3.75; // when you touch the ground again
   const LIE = 7.5; // when you start to lie down
@@ -238,7 +238,7 @@
   ]);
   const TILT = through([
     [0, 16], [0.12, 10], [0.5, -16], [0.85, -34], [1.3, -50], [1.75, -43], [2.2, 4], [2.6, 56],
-    [2.95, 86], [GONE - 0.05, 90], [GONE, 90],
+    [2.88, 86], [GONE, 90],
   ]);
 
   function blinking(t) {
