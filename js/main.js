@@ -173,9 +173,9 @@
     const { x, y, radius, lines, blocks } = Sky.fitWords();
     body.big = radius;
     body.words = lines; // for js/astronauts.js
-    // For js/moon.js: the same boxes, measured from the middle of the planet.
+    // For js/moon.js: the same boxes with a pixel to spare, measured from its middle.
     body.quiet = blocks.map((b) =>
-      [b.left - x, b.top - y, b.right - x, b.bottom - y].map((n) => n / radius)
+      [b.left - 1 - x, b.top - 1 - y, b.right + 1 - x, b.bottom + 1 - y].map((n) => n / radius)
     );
     return () => {
       const northUp = Sky.lookAt(body.v, Sky.eclipticNorth, 0);
@@ -192,10 +192,12 @@
 
   // The camera for a section, as a function because planets move, and because the
   // visitor can drag the sky around a constellation.
-  let drag = null; // turns the view of the open constellation by a drag: (dx, dy)
+  let drag = null; // turns whatever is open: (dx, dy, x, y), in CSS pixels
   const shoot = (section) => {
-    drag = null;
-    if (section.body) return follow(section);
+    if (section.body) {
+      drag = Sky.dragPlanet; // js/orbit.js
+      return follow(section);
+    }
 
     let shot = frame(section);
     const out = { x: 0, y: 0 };
@@ -350,21 +352,26 @@
     mouse = { x: e.clientX, y: e.clientY };
   });
 
-  // A drag may also begin on a star or its words, which lie on top of the canvas. Once
-  // it is clear that it is a drag, the canvas takes over, so nothing gets clicked.
-  const labels = document.getElementById("labels");
-  labels.addEventListener("pointerdown", (e) => {
-    if (e.button || !drag) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 1) dragged = 0;
-  });
-  labels.addEventListener("pointermove", (e) => {
-    const last = pointers.get(e.pointerId);
-    if (!last) return;
-    if (Math.abs(e.clientX - last.x) + Math.abs(e.clientY - last.y) < 6) return;
-    canvas.setPointerCapture(e.pointerId);
-  });
-  labels.addEventListener("dragstart", (e) => e.preventDefault());
+  // A drag may also begin on stars, labels and words, which lie on top of the canvas.
+  // Once it is clear that it is a drag, the canvas takes over, so nothing gets clicked.
+  Sky.letDrag = (element) => {
+    element.addEventListener("pointerdown", (e) => {
+      if (e.button || !drag) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) dragged = 0;
+    });
+    element.addEventListener("pointermove", (e) => {
+      const last = pointers.get(e.pointerId);
+      if (!last) return;
+      if (Math.abs(e.clientX - last.x) + Math.abs(e.clientY - last.y) < 6) return;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    element.addEventListener("dragstart", (e) => e.preventDefault());
+    for (const type of ["pointerup", "pointercancel"]) {
+      element.addEventListener(type, (e) => pointers.delete(e.pointerId));
+    }
+  };
+  Sky.letDrag(document.getElementById("labels"));
 
   canvas.addEventListener("pointermove", (e) => {
     mouse = { x: e.clientX, y: e.clientY };
@@ -380,7 +387,8 @@
     if (view.section) {
       if (!drag || pointers.size > 1) return;
       // At the edge it can still slide along.
-      drag(dx, dy) || drag(dx, 0) || drag(0, dy);
+      const { clientX: x, clientY: y } = e;
+      drag(dx, dy, x, y) || drag(dx, 0, x, y) || drag(0, dy, x, y);
       document.body.classList.add("dragging");
       return;
     }
@@ -431,10 +439,8 @@
     Sky.enter(place.section);
   });
 
-  for (const type of ["pointerup", "pointercancel"]) {
-    canvas.addEventListener(type, release);
-    labels.addEventListener(type, (e) => pointers.delete(e.pointerId));
-  }
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "mouse" && !pointers.size) mouse = null;
   });
@@ -502,7 +508,8 @@
   function tick(stamp) {
     requestAnimationFrame(tick);
     // 30 fps is plenty when nothing moves fast.
-    const busy = progress < 1 || shift !== sceneAt() || pointers.size || Sky.birdFlying;
+    const busy =
+      progress < 1 || shift !== sceneAt() || pointers.size || Sky.birdFlying || Sky.gliding;
     if (stamp - last < (busy ? 12 : 30)) return;
 
     time.dt = Math.min(0.1, (stamp - last) / 1000);
@@ -535,9 +542,10 @@
     canvas.style.cursor =
       Sky.hovered && Sky.hovered.section ? "pointer"
       : !view.section ? "grab"
-      : mouse && onOpenPlanet(mouse) ? "default"
+      : mouse && onOpenPlanet(mouse) ? "grab"
       : "zoom-out";
     Sky.mouse = mouse; // CSS pixels, or null when the pointer is elsewhere
+    Sky.held = pointers.size > 0;
 
     const showing = { field: view.chart < 1, chart: view.chart > 0 };
     for (const layer of Sky.layers) {

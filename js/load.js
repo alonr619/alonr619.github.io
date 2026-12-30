@@ -31,6 +31,7 @@
       "js/satellites.js",
       "js/faint-stars.js",
       "js/figures.js",
+      "js/orbit.js", // flying around the open Moon
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",
       "js/words.js",

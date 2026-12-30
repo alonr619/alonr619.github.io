@@ -501,9 +501,21 @@
 
         if (body.section && !near) drawRing(g, body, time);
         if (isMoon) {
-          const roll = snap(screenAngle(view, body.v, Sky.eclipticNorth), step);
-          const quiet = near ? body.quiet : [];
-          drawMoon(g, view, body, { radius: body.radius, light, roll, near, quiet, outline });
+          // How it is turned: first the way it looks in the sky, then as you fly around it.
+          const roll = snap(screenAngle(view, body.v, Sky.eclipticNorth), step) * RAD;
+          const [c, s] = [Math.cos(roll), Math.sin(roll)];
+          const inSky = [c, s, 0, -s, c, 0, 0, 0, 1];
+          body.facing = (ahead) => Sky.mul(Sky.orbit(near, ahead), inSky);
+          const orbit = Sky.orbit(near);
+          drawMoon(g, view, body, {
+            radius: body.radius,
+            light: [0, 3, 6].map((i) => Sky.dot(orbit.slice(i, i + 3), light)),
+            ground: body.facing(0),
+            earth: 1 - towards,
+            quiet: near ? body.quiet : [],
+            near,
+            outline,
+          });
           continue;
         }
 

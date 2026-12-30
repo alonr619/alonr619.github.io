@@ -105,6 +105,7 @@
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const lines = [];
     while (walker.nextNode()) {
+      if (walker.currentNode.parentElement.closest(".spoken")) continue; // not to be seen
       range.selectNodeContents(walker.currentNode);
       for (const r of range.getClientRects()) {
         lines.push({
@@ -190,7 +191,12 @@
       top: (r.top + dy) / Sky.px,
       bottom: (r.bottom + dy) / Sky.px,
     });
-    const all = { left: 0, right: box.width, top: 0, bottom: box.height };
+    const all = {
+      left: 0,
+      right: box.width,
+      top: Math.min(0, ...lines.map((l) => l.top)), // big letters can stick out
+      bottom: Math.max(box.height, ...lines.map((l) => l.bottom)),
+    };
     const bullets = [...root.querySelectorAll(".bullet")].map((e) => e.getBoundingClientRect());
     return {
       x,
@@ -232,6 +238,7 @@
       root.tabIndex = -1;
       root.hidden = true;
       document.getElementById("heading").after(root);
+      Sky.letDrag(root); // so the planet turns under the words too
     },
     draw(g, view) {
       if (!body || !root.classList.contains("waiting") || !(view.near[body.name] > 0.98)) return;
