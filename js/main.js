@@ -47,6 +47,8 @@
     };
   };
 
+  Sky.homeCamera = home; // for js/flight/
+
   // Aim the field's home view again, as things have moved since the last time. Says
   // whether that changed anything.
   function aimHome() {
@@ -506,7 +508,8 @@
     requestAnimationFrame(tick);
     // 30 fps is plenty when nothing moves fast.
     const busy =
-      progress < 1 || shift !== sceneAt() || pointers.size || Sky.birdFlying || Sky.gliding;
+      progress < 1 || shift !== sceneAt() || pointers.size || Sky.birdFlying || Sky.gliding ||
+      Sky.film;
     if (stamp - last < (busy ? 12 : 30)) return;
 
     time.dt = Math.min(0.1, (stamp - last) / 1000);
@@ -532,6 +535,14 @@
     view.zoom = zoom;
     view.focus = Sky.clamp(view.focus + (view.section ? time.dt : -time.dt) / FLIGHT, 0, 1);
     if (reduced.matches) view.focus = view.section ? 1 : 0;
+
+    // While the flight is on (js/flight/flight.js), it points the camera and draws.
+    if (Sky.film) {
+      Sky.hovered = null;
+      view.chart = 0;
+      Sky.film(g, time);
+      return;
+    }
 
     Sky.hovered =
       mouse && !view.section && !document.body.classList.contains("dragging")

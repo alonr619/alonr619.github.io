@@ -11,6 +11,27 @@
     return s;
   };
 
+  // The flight (js/flight/flight.js) is only fetched once you might go on it.
+  let fetched = null;
+  window.fetchFlight = () =>
+    (fetched ??= new Promise((done) => {
+      const last = [
+        "data/distances.js", // of the stars
+        "data/planet-maps.js",
+        "data/bay.js", // the coast around Berkeley
+        "js/flight/gl.js", // drawing in 3D
+        "js/flight/path.js", // where the camera is, far away from the Sun
+        "js/flight/flight.js", // the scenes, one after the other
+        "js/flight/hills.js", // the hills above Berkeley: taking off and landing
+        "js/flight/planets.js",
+        "js/flight/stars.js", // the stars from outside, and the Milky Way
+        "js/flight/universe.js", // the other galaxies
+      ]
+        .map(add)
+        .at(-1);
+      last.onload = last.onerror = done;
+    }));
+
   add("content/site.js").onload = () =>
     [
       "content/icons.js",

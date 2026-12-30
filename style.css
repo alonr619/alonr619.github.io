@@ -123,6 +123,13 @@ canvas, .icon {
 #intro a:hover, #index button:hover, #foot > button:hover { color: var(--gold); }
 .zoomed #intro, .zoomed #index, .zoomed #foot { visibility: hidden; }
 
+/* ---- while flying (js/flight/): nothing but the view, and a way out ---- */
+.flying :is(#intro, #index, #foot, #heading, #name-tag, #labels) { visibility: hidden; }
+.flying #sky { pointer-events: none; }
+.flying { cursor: default; }
+#skip { position: fixed; right: var(--side); bottom: var(--bottom); color: var(--dim); }
+#skip:hover { color: var(--gold); }
+
 /* ---- the crickets' button and volume, which also stay while a section is open ---- */
 #sound { position: relative; margin-top: 8px; visibility: visible; }
 #sound button { padding: 7px; margin: -7px; outline-offset: -3px; } /* easier to tap */

@@ -36,6 +36,7 @@
   // ---- on and off -----------------------------------------------------------
   let on = false;
   let near = 1; // 1 in the grass, less when you are away from it
+  let fixed = null; // the same, but decided by js/flight/ while you are flying
   let ctx = null;
   let field = null; // for coming and going
   let volume = null; // for the slider
@@ -82,13 +83,17 @@
     z: 0,
     draw(g, view) {
       const far = Math.max(view.chart, view.focus);
-      const next = Sky.lerp(1, AWAY, far);
-      const moving = far > 0 && far < 1; // then a few small steps are enough
+      const next = fixed ?? Sky.lerp(1, AWAY, far);
+      const moving = next % 1 && far % 1; // then a few small steps are enough
       if (next === near || (moving && Math.abs(next - near) < 0.03)) return;
       near = next;
       if (on) fade(1);
     },
   });
+  Sky.cricketsNear = (much) => {
+    fixed = much;
+    Sky.layers.find((l) => l.name === "sound").draw(null, Sky.view);
+  };
 
   // ---- remembering it for the next visit ------------------------------------
   // Browsers can forbid this. Then every visit starts afresh.
