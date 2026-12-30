@@ -1,13 +1,13 @@
 SECTIONS.push({
-  constellation: "Scorpius",
+  constellation: "Ophiuchus",
   title: "shortform",
   description: "I read way too much shortform content,\nbut here are some of the best bangers I know of.",
   stars: [
-    "Acrab", "Dschubba", "Antares", "Larawag", "Xamidimura", "Eta Scorpii", "Sargas",
-    "Shaula", "Fang", "Paikauhale", "Zeta 2 Scorpii", "Alniyat", "Iota 1 Scorpii",
-    "Kappa Scorpii", "Fuyue", "Iklil", "H Scorpii", "13 Scorpii", "Jabbah",
-    "Omicron Scorpii", "22 Scorpii", "Q Scorpii", "2 Scorpii", "N Scorpii", "d Scorpii",
-    "1 Scorpii",
+    "Rasalhague", "Kappa Ophiuchi", "Marfik", "Yed Prior", "Zeta Ophiuchi", "Sabik",
+    "Nu Ophiuchi", "Cebalrai", "Theta Ophiuchi", "Phi Ophiuchi", "Yed Posterior", "Bake-eo",
+    "Rho Ophiuchi", "45 Ophiuchi", "Chi Ophiuchi", "Psi Ophiuchi", "Guniibuu", "67 Ophiuchi",
+    "72 Ophiuchi", "Sigma Ophiuchi", "Xi Ophiuchi", "Mu Ophiuchi", "44 Ophiuchi",
+    "70 Ophiuchi", "Omega Ophiuchi", "Upsilon Ophiuchi", "68 Ophiuchi", "47 Ophiuchi",
   ],
   items: [
     {

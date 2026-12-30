@@ -5,7 +5,7 @@ A pixel art night sky. Every constellation is real, and some of them are parts o
 There are two versions of the sky, showing the same sections on the same page. The button in the bottom right corner switches between them:
 
 - `field`: lying in the grass, looking up
-- `chart`: the whole sky in one circle, made from real photographs
+- `chart`: the whole sky in one circle
 
 It is plain HTML, CSS and JavaScript, with no build step and nothing to install. Open `index.html` in a browser to see it, and push to publish.
 
@@ -120,8 +120,8 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/core.js` | camera, layers and helpers. Start here, the top of the file explains the rest |
 | `js/catalog.js` | matches your items to real stars |
 | `js/load.js` | loads everything, in order |
-| `js/background.js` | sky colour and the Milky Way in the `field` version |
-| `js/photo-sky.js` | the photo sky and its ring in the `chart` version |
+| `js/background.js` | the dark blue behind the stars |
+| `js/rim.js` | the ring around the circle in the `chart` version |
 | `js/shooting-stars.js` | shooting stars |
 | `js/planets.js` | the Moon and planets, where they really are |
 | `js/moon.js` | paints the Moon, small and up close |
@@ -134,14 +134,11 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/speed-slider.js` | temporary slider for trying out how fast the sky turns. The top of the file says how to remove it |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
-| `tools/build-sky-photo.py` | rebuilds `data/sky-photo.js` from the original photo |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.
 
 ## Credits
-
-The photo in the `chart` version is by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) (CC BY 4.0, stars removed and colours changed).
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 

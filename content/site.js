@@ -16,7 +16,7 @@ window.SITE = {
 
   // The sections, in the order they are listed on the page. Each one is a file in
   // this folder.
-  sections: ["moon", "cetus", "orion", "sagittarius", "scorpius", "centaurus"],
+  sections: ["moon", "cetus", "orion", "sagittarius", "ophiuchus", "centaurus"],
 
   // The two versions of the sky. Visitors start in the first one and switch with
   // the button in the bottom right corner, which says the other one's text.

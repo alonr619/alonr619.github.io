@@ -19,13 +19,16 @@
     return { ramp, stars: P.stars.map(ramp), gold: ramp(P.gold), custom: {} };
   };
   const fieldInks = inks([0.22, 0.42, 0.64, 0.84, 1]);
-  const chartInks = inks([0.45, 0.6, 0.76, 0.9, 1]); // brighter, to stand out against the photo
+  const chartInks = inks([0.45, 0.6, 0.76, 0.9, 1]); // brighter, as there is more to see
 
   // Line colours. Where there are two, the first is for ordinary constellations
   // and the second for the ones with a section.
   const chosenColor = mix(P.night[1], P.line, 0.8); // zoomed in
-  const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.night[1], P.gold, 0.9)];
-  const restColors = [mix(P.night[1], P.line, 0.48), mix(P.night[1], P.gold, 0.5)]; // always on
+  const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.gold, "#ffffff", 0.45)];
+  const glowColor = mix(P.night[1], P.gold, 0.42); // either side of a hovered gold line
+  // Always on. The gold ones step back while you are zoomed in on something else.
+  const restColor = mix(P.night[1], P.line, 0.48);
+  const restGold = [0.95, 0.75, 0.55, 0.4].map((t) => mix(P.night[1], P.gold, t));
 
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
@@ -65,9 +68,10 @@
     if (!con || con.pop < 0.01) return;
 
     const c = con.screen;
-    const k = 0.07 * con.pop * (1 - view.focus);
-    out.x += Sky.clamp((out.x - c.x) * k, -6, 6);
-    out.y += Sky.clamp((out.y - c.y) * k, -6, 6);
+    const most = con.section ? 10 : 6;
+    const k = (con.section ? 0.13 : 0.07) * con.pop * (1 - view.focus);
+    out.x += Sky.clamp((out.x - c.x) * k, -most, most);
+    out.y += Sky.clamp((out.y - c.y) * k, -most, most);
     if (!Sky.whole) return;
 
     // On the chart, never past the rim.
@@ -88,8 +92,9 @@
   };
 
   // Dots along a path of screen points, drawn as far as `amount` (0 to 1). Each
-  // one is `dash` pixels long, and a new one starts every `gap` pixels.
-  function dotted(g, path, amount, offset, dash, gap) {
+  // one is `dash` pixels long, and a new one starts every `gap` pixels. `fat` is
+  // how many extra pixels to paint on every side.
+  function dotted(g, path, amount, offset, dash, gap, fat = 0) {
     let total = 0;
     for (let i = 1; i < path.length; i++) {
       total += Math.max(
@@ -110,10 +115,10 @@
         if (at < 3 || at > total * amount - 2) continue;
         if (Math.floor(at + offset) % gap >= dash) continue;
         g.fillRect(
-          Math.round(Sky.lerp(a.x, b.x, j / n)),
-          Math.round(Sky.lerp(a.y, b.y, j / n)),
-          1,
-          1
+          Math.round(Sky.lerp(a.x, b.x, j / n)) - fat,
+          Math.round(Sky.lerp(a.y, b.y, j / n)) - fat,
+          1 + 2 * fat,
+          1 + 2 * fat
         );
       }
       walked += n;
@@ -127,7 +132,10 @@
       for (const con of Object.values(Sky.constellations)) {
         con.screen = { x: 0, y: 0, visible: false };
         con.figure.forEach((s) => owner.set(s.hip, con));
-        if (con.section) con.section.spots.forEach((s) => owner.set(s.star.hip, con));
+      }
+      // Some stars are in two figures. A section's own stars always go with it.
+      for (const { con, spots } of Sky.sections) {
+        spots.forEach((s) => owner.set(s.star.hip, con));
       }
       Sky.stars.forEach((s) => (s.pop = 0));
     },
@@ -147,11 +155,17 @@
         const { lines } = Sky.sceneOptions;
         const always = lines === "all" || (lines === "mine" && con.section);
         if (always && con !== active && con.pop < 1) {
-          g.fillStyle = restColors[con.section ? 1 : 0];
+          g.fillStyle = con.section ? restGold[Math.round(focus * 3)] : restColor;
           trace(g, con, view, 1, 0, con.section ? 2 : 1, 3);
         }
-        if (con.pop > 0) {
-          g.fillStyle = con === active ? chosenColor : hoverColors[con.section ? 1 : 0];
+        if (con.pop > 0 && con.section && con !== active) {
+          // A solid bright line with a glow around it.
+          g.fillStyle = glowColor;
+          trace(g, con, view, Sky.ease(con.pop), 0, 1, 1, 1);
+          g.fillStyle = hoverColors[1];
+          trace(g, con, view, Sky.ease(con.pop), 0, 1, 1);
+        } else if (con.pop > 0) {
+          g.fillStyle = con === active ? chosenColor : hoverColors[0];
           trace(
             g,
             con,
@@ -182,7 +196,7 @@
         if (chosen) size = Math.round(Sky.lerp(size, sizeUpClose(star.mag), focus));
         if (gold) size = Math.max(size, 2);
         if (con && con === Sky.hovered && !chosen) {
-          size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0);
+          size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0) + (gold && con.pop > 0.8 ? 1 : 0);
         }
 
         star.pop = Sky.clamp(
@@ -199,6 +213,7 @@
           (star.mag < 3.5 ? 4 : star.mag < 5 ? 3 : 2) -
           (wave < -0.55 ? 1 : 0) -
           (wave < -0.9 ? 1 : 0);
+        if (gold) b = Math.max(b, 3);
         if (con && con.pop > 0.3) b = 4;
         if (view.section && !chosen && focus > 0.5) b = Math.min(b, 2); // let it stand out
 
@@ -211,7 +226,7 @@
   });
 
   // All the lines of one constellation.
-  function trace(g, con, view, amount, offset, dash, gap) {
+  function trace(g, con, view, ...dots) {
     for (const [a, b] of con.segments) {
       if (!view.project(a.v, out)) continue;
       popOut(a, con, view);
@@ -227,7 +242,7 @@
       if (!view.project(b.v, out)) continue;
       popOut(b, con, view);
       path.push({ ...out });
-      dotted(g, path, amount, offset, dash, gap);
+      dotted(g, path, ...dots);
     }
   }
 })();
