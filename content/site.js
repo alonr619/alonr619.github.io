@@ -7,9 +7,9 @@ window.SITE = {
   // icons.js, and its text when you point at it. Without an icon it is just the text.
   links: [
     { text: "email", icon: "email", link: "mailto:alon.ragoler@berkeley.edu" },
-    { text: "github", icon: "github", link: "https://github.com/alonr619" },
-    { text: "linkedin", icon: "linkedin", link: "https://www.linkedin.com/in/alon-ragoler/" },
     { text: "twitter", icon: "twitter", link: "https://x.com/alon_rag" },
+    { text: "linkedin", icon: "linkedin", link: "https://www.linkedin.com/in/alon-ragoler/" },
+    { text: "github", icon: "github", link: "https://github.com/alonr619" },
     { text: "instagram", icon: "instagram", link: "https://www.instagram.com/alon.ragoler" },
   ],
 
