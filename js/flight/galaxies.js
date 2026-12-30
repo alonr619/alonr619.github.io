@@ -9,16 +9,64 @@
   const { view, RAD } = Sky;
   const MILLION = 1e6;
 
+  // ---- things worth tuning -----------------------------------------------
+  // At their true size galaxies would be dots with a lot of nothing in between, so they are
+  // drawn larger than life: the Magellanic Clouds a little, Andromeda and Triangulum more, and
+  // the others a lot. Close by none gets larger than a part of the view, so they glide past.
+  const CLOUDS_GROW = 1.4;
+  const OURS_GROW = 2.4;
+  const GROW = 12; // the others, and more once we are this many light years away, up to...
+  const GROW_FROM = 1.5e7;
+  const GROW_TO = 7e7;
+  // js/flight/milky-way.js draws our own galaxy until it is small. Between these zooms it becomes
+  // one of the galaxies here, and then grows (that is, shrinks more slowly) like Andromeda.
+  const HOME_COMES = [5.5, 5.78];
+  const HOME_GROWS = [5.7, 6.6];
+  const LARGEST = { ours: 0.25, others: 0.13 }; // radius, as a part of the lens
+  // Zooms at which the others come, at which those that are not on the threads of the web go,
+  // and then all of them.
+  const COME = [5.08, 5.75];
+  const NEAR_GO = [7.7, 8.15];
+  const GO = [8.35, 8.85];
+
+  const HOME = F.MIDDLE.map((n) => n / MILLION);
+  const NEAR = 32; // millions of light years: up to here they follow a finer web of their own
+
   // ---- the shader --------------------------------------------------------
   // Every galaxy is a square of two triangles, always facing us, with these numbers:
   //   aPlace   where it is, in millions of light years from the Sun, and its radius
-  //   aNorth   the axis it turns around, and what it is: 0 a spiral, 1 a ball, 2 a mess
+  //   aNorth   the axis it turns around, and what it is: 0 a spiral, 1 a ball, 2 a mess,
+  //            3 the Milky Way
   //   aEast    a direction in its disc, and a random number
   //   aLook    how many arms, how tightly wound they are, the size of its core, how blue it is
-  const squares = F.program(`
-    in vec4 aPlace, aNorth, aEast, aLook;
+  const num = (x) => x.toFixed(4); // for inside shaders
+  const SIZE = `
+    uniform float uGrow, uLight, uFaint, uNear;
     uniform vec3 uFrom;
-    uniform float uLight, uGrow, uFaint;
+    uniform vec2 uHome; // of the Milky Way: how much it grows, and how much of it is there
+    const vec3 HOME = vec3(${HOME.map(num)}); // its middle
+    // The radius of a galaxy in art pixels, in the middle of the picture.
+    float sizeOf(vec4 place, float far) {
+      float away = length(place.xyz); // from the Sun
+      float grow = away < 0.03 ? uHome.x : away < 1.0 ? ${num(CLOUDS_GROW)}
+        : away < 4.0 ? ${num(OURS_GROW)} : uGrow;
+      float most = uLens.x * (away < 4.0 ? ${num(LARGEST.ours)} : ${num(LARGEST.others)});
+      return most * (1.0 - exp(-place.w * grow / far * uLens.x / most));
+    }
+    float lightOf(vec4 place) {
+      float away = length(place.xyz);
+      if (away < 0.03) return uLight * uHome.y;
+      if (away < 1.0) return uLight;
+      // The Milky Way hides what is behind it.
+      vec3 d = place.xyz - uFrom, home = HOME - uFrom;
+      float wide = 0.055 * uHome.x / length(home);
+      float seen = length(d) < length(home) ? 1.0
+        : smoothstep(0.5 * wide, 1.3 * wide, distance(normalize(d), normalize(home)));
+      return uLight * seen * (away < 4.0 ? 1.0 : away < ${num(NEAR)} ? uFaint * uNear : uFaint);
+    }`;
+  const squares = F.program(`
+    ${SIZE}
+    in vec4 aPlace, aNorth, aEast, aLook;
     out vec2 vAt;
     const vec2 CORNERS[6] =
       vec2[](vec2(-1), vec2(1, -1), vec2(-1, 1), vec2(-1, 1), vec2(1, -1), vec2(1));
@@ -30,9 +78,7 @@
       vec3 d = aPlace.xyz - uFrom;
       float far = length(d);
       vec3 c = uTurn * d / far;
-      // Those of our own group keep their true size. The others would only be dots.
-      bool ours = length(aPlace.xyz) < 4.0;
-      float pixels = aPlace.w * (ours ? 1.25 : uGrow) / far * uLens.x * 2.0 / (1.0 + c.z);
+      float pixels = sizeOf(aPlace, far) * 2.0 / (1.0 + c.z);
       if (c.z < -0.5 || pixels < 1.6) {
         gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
         return;
@@ -47,9 +93,7 @@
       vAxes = mat3(own * x, own * y, own * d / far);
       vLook = aLook;
       vMore = vec3(aNorth.w, aEast.w, pixels);
-      // None of the others comes right in front of us.
-      vLight = uLight * smoothstep(1.6, 2.4, pixels) *
-        (ours ? 1.0 : uFaint * smoothstep(uLens.x * 0.2, uLens.x * 0.1, pixels));
+      vLight = lightOf(aPlace) * smoothstep(1.6, 2.4, pixels);
     }`, `
     in vec2 vAt;
     flat in mat3 vAxes;
@@ -70,7 +114,8 @@
                  mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
     }
 
-    const vec3 OLD = vec3(1.0, 0.74, 0.44), YOUNG = vec3(0.36, 0.56, 1.0), GAS = vec3(1.0, 0.28, 0.5);
+    const vec3 OLD = vec3(1.0, 0.74, 0.44), YOUNG = vec3(0.36, 0.56, 1.0);
+    const vec3 GAS = vec3(1.0, 0.28, 0.5);
     const float THICK = 0.09;
     const int STEPS = 9;
 
@@ -111,19 +156,23 @@
 
       if (to > from) {
         float step = (to - from) / float(STEPS);
-        float bright = (vMore.x == 2.0 ? 11.0 : 15.0) * (0.3 + 0.7 * smoothstep(0.0, 0.6, abs(ahead.z)));
+        float bright = (vMore.x == 2.0 ? 11.0 : 15.0) *
+          (0.3 + 0.7 * smoothstep(0.0, 0.6, abs(ahead.z)));
         for (int i = 0; i < STEPS; i++) {
           vec3 p = at + ahead * (from + (float(i) + 0.5) * step);
           float r = length(p.xy), high = abs(p.z);
           if (r > 1.0) continue;
-          float lumps = mix(0.5, 0.5 * noise(p.xy * 8.0 + seed) + 0.5 * noise(p.xy * 26.0 + seed), fine);
+          float lumps = 0.5 * noise(p.xy * 8.0 + seed) + 0.5 * noise(p.xy * 26.0 + seed);
+          lumps = mix(0.5, lumps, fine);
           lumps += (noise(p.xy * 55.0 - seed) - 0.5) * 0.7 * finest;
-          float knots = noise(p.xy * 13.0 - seed) + (noise(p.xy * 47.0 + seed) - 0.5) * 0.5 * finest;
+          float knots = noise(p.xy * 13.0 - seed) +
+            (noise(p.xy * 47.0 + seed) - 0.5) * 0.5 * finest;
           float young, dust, old;
           if (vMore.x == 2.0) {
             // No order in it, except sometimes a bar and the start of an arm.
             vec2 q = p.xy + (vec2(noise(p.xy * 2.5 + seed), noise(p.xy * 2.5 - seed)) - 0.5) * 0.7;
-            float patches = noise(q * 5.0 + seed);
+            vec2 aslant = mat2(0.8, 0.6, -0.6, 0.8) * q; // or the patches would form a cross
+            float patches = 0.6 * noise(aslant * 4.0 + seed) + 0.4 * noise(q * 9.0 - seed);
             float bar = vLook.x * exp(-pow(p.y / 0.13, 2.0) - pow(p.x / 0.36, 2.0));
             float arm = 1.0 + 0.7 * vLook.x * cos(atan(q.y, q.x) + 3.5 * r + 1.0);
             young = exp(-dot(q, q) * 4.5) * arm * (0.15 + 0.7 * patches * patches + 0.5 * lumps);
@@ -142,29 +191,27 @@
           }
           float rim = smoothstep(1.0, 0.75, r);
           vec3 glow = OLD * old + mix(OLD, YOUNG, vLook.w) * young;
-          glow += GAS * young * smoothstep(0.62, 0.78, knots) * 2.2 * fine;
+          glow += GAS * young * smoothstep(0.62, 0.78, knots) * (vMore.x == 3.0 ? 0.9 : 2.2) *
+            fine;
           glow *= exp(-high / 0.032) * rim;
           light += clear * glow * step * bright;
           clear *= exp(-vec3(0.8, 1.15, 1.6) * dust * exp(-pow(high / 0.022, 2.0)) * step * 75.0);
         }
       }
-      light += OLD * mix(vec3(1.0), vec3(1.1, 1.15, 1.2), exp(-near * 9.0)) * core * 0.5 * (1.0 + clear);
+      vec3 warm = OLD * mix(vec3(1.0), vec3(1.1, 1.15, 1.2), exp(-near * 9.0));
+      light += warm * core * 0.5 * (1.0 + clear);
       color = vec4(light * vLight, 0.0);
     }`);
 
   // Each of them also has a dot of light in its middle, which is all there is from far away.
   const dots = F.program(`
+    ${SIZE}
     in vec4 aPlace, aColor; // the colour, and 1 for the ones with a core that shows close by
-    uniform vec3 uFrom;
-    uniform float uLight, uGrow, uFaint, uNear;
     out vec3 vColor;
     void main() {
       vec3 d = aPlace.xyz - uFrom;
-      float away = length(aPlace.xyz);
-      bool ours = away < 4.0;
-      float pixels = aPlace.w * (ours ? 1.25 : uGrow) / length(d) * uLens.x;
-      vColor = aColor.rgb * min(0.85 * pow(pixels, 0.55), 0.9) * uLight * (ours ? 1.0 : uFaint) *
-        (away < 65.0 ? uNear : 1.0) *
+      float pixels = sizeOf(aPlace, length(d));
+      vColor = aColor.rgb * min(0.85 * pow(pixels, 0.55), 0.9) * lightOf(aPlace) *
         mix(smoothstep(4.0, 2.0, pixels), 1.0, aColor.a);
       gl_Position = place(d);
       gl_PointSize = 1.0;
@@ -174,11 +221,12 @@
     void main() { color = vec4(vColor, 0.0); }`);
 
   // ---- the ones we know --------------------------------------------------
-  const [SPIRAL, BALL, MESS] = [0, 1, 2];
+  const [SPIRAL, BALL, MESS, OURS] = [0, 1, 2, 3];
   // Galactic longitude and latitude, distance in millions of light years, radius in thousands,
   // and then what it is and looks like (as in aLook above). `lean` is how far it leans away
   // from us and to which side its long axis points, as measured from here.
   const KNOWN = [
+    { at: [0, 0, 0.0267], size: 72, kind: OURS, look: [4, 9, 1.4, 1] }, // the Milky Way
     // Around the Milky Way.
     { at: [280.5, -32.9, 0.163], size: 18, kind: MESS, look: [1, 0, 1, 0.85], lean: [35, 130] },
     { at: [302.8, -44.3, 0.2], size: 10, kind: MESS, look: [0, 0, 1, 0.95], lean: [62, 45] },
@@ -188,7 +236,10 @@
     { at: [226, 49.1, 0.82], size: 2.4, kind: BALL, look: [0.3, 0, 0, 0.4] }, // Leo I
     { at: [220.2, 67.2, 0.69], size: 1.8, kind: BALL, look: [0.1, 0, 0, 0.35] }, // Leo II
     // Andromeda and its two companions, Triangulum, and the small ones about them.
-    { at: [121.17, -21.57, 2.54], size: 110, kind: SPIRAL, look: [2, 8.5, 1.5, 0.8], lean: [77, 37.7] },
+    {
+      at: [121.17, -21.57, 2.54], size: 110, kind: SPIRAL,
+      look: [2, 8.5, 1.5, 0.8], lean: [77, 37.7],
+    },
     { at: [121.15, -21.98, 2.49], size: 5, kind: BALL, look: [0.2, 0, 0, 1] },
     { at: [120.72, -21.14, 2.69], size: 10, kind: BALL, look: [0.9, 0, 0, 0.6] },
     { at: [133.61, -31.33, 2.73], size: 32, kind: SPIRAL, look: [2, 4.6, 0.4, 1], lean: [55, 23] },
@@ -203,7 +254,7 @@
     { at: [135.86, -0.55, 10], size: 34, kind: BALL, look: [0.5, 0, 0, 1] }, // Maffei 1
     { at: [136.5, -0.33, 10.5], size: 28, kind: SPIRAL, look: [2, 5, 0.8, 0.8], lean: [66, 26] },
     { at: [142.09, 40.9, 11.8], size: 46, kind: SPIRAL, look: [2, 6, 1.5, 0.85], lean: [59, 157] },
-    { at: [141.41, 40.57, 11.5], size: 20, kind: MESS, look: [1, 0, 1, 0.3], lean: [80, 65] },
+    { at: [138.2, 39.4, 11.5], size: 20, kind: MESS, look: [1, 0, 1, 0.3], lean: [80, 65] },
     { at: [150.57, 29.19, 9.6], size: 28, kind: SPIRAL, look: [2, 5, 0.5, 1], lean: [60, 126] },
     { at: [97.36, -87.96, 11.4], size: 45, kind: SPIRAL, look: [2, 6, 0.9, 0.7], lean: [78, 52] },
     { at: [309.52, 19.42, 12], size: 48, kind: BALL, look: [0.2, 0, 0, 1] }, // Centaurus A
@@ -212,19 +263,19 @@
     { at: [102.04, 59.77, 21], size: 85, kind: SPIRAL, look: [4, 4.5, 0.5, 1], lean: [18, 39] },
     { at: [95.72, 11.67, 22], size: 42, kind: SPIRAL, look: [4, 4.6, 0.6, 1], lean: [33, 60] },
     { at: [104.85, 68.56, 27], size: 45, kind: SPIRAL, look: [2, 5, 0.9, 1], lean: [22, 170] },
-    { at: [104.88, 68.47, 27.2], size: 17, kind: BALL, look: [0.1, 0, 0, 1] },
+    { at: [106.4, 69.4, 27.2], size: 17, kind: BALL, look: [0.1, 0, 0, 1] },
     { at: [140.38, -17.41, 30], size: 58, kind: SPIRAL, look: [2, 7, 1.2, 0.7], lean: [89, 22] },
     { at: [298.46, 51.15, 31], size: 45, kind: SPIRAL, look: [3, 12, 2.6, 0.3], lean: [84, 90] },
     { at: [138.62, -45.71, 32], size: 48, kind: SPIRAL, look: [2, 5, 0.7, 1], lean: [6, 25] },
   ];
-  // Clusters, at the crossings of the web: how many galaxies, and how wide it is in millions of
-  // light years.
+  // Clusters: how many galaxies, and how wide it is in millions of light years. Each moves to
+  // the crossing of threads in our web that is closest to where it really is.
   const CLUSTERS = [
-    { at: [283.8, 74.5, 54], many: 130, wide: 5 }, // Virgo
-    { at: [236.7, -53.6, 62], many: 50, wide: 2.5 }, // Fornax
-    { at: [302.4, 21.6, 170], many: 90, wide: 6 }, // Centaurus
-    { at: [325.3, -7.2, 220], many: 130, wide: 8 }, // Norma, in the Great Attractor
-    { at: [150.6, -13.3, 240], many: 130, wide: 8 }, // Perseus
+    { at: [283.8, 74.5, 54], many: 80, wide: 6 }, // Virgo
+    { at: [236.7, -53.6, 62], many: 35, wide: 4 }, // Fornax
+    { at: [302.4, 21.6, 170], many: 55, wide: 10 }, // Centaurus
+    { at: [325.3, -7.2, 220], many: 75, wide: 13 }, // Norma, in the Great Attractor
+    { at: [150.6, -13.3, 240], many: 75, wide: 13 }, // Perseus
   ];
 
   // Which way a galaxy points that leans `tilt` degrees away from facing us, with its long axis
@@ -244,9 +295,9 @@
   // From how many million light years away to how many, how many of them, and how large the web
   // is that they are strung along (1 is as js/flight/universe.js has it). The nearer, the finer.
   const AROUND = [
-    { from: 4.5, to: 14, many: 220, web: 0.05 },
-    { from: 12, to: 65, many: 1300, web: 0.23 },
-    { from: 50, to: 300, many: 5000, web: 1 },
+    { from: 5, to: 14, many: 130, web: 0.05 },
+    { from: 12, to: NEAR, many: 450, web: 0.18 },
+    { from: NEAR, to: 300, many: 6000, web: 1 },
   ];
   const random = Sky.random(11);
   const bell = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
@@ -274,26 +325,42 @@
   let shapes, lights;
   F.galaxies = {
     // Called by js/flight/universe.js. web(size) gives a function that gives points in the web
-    // around us, one after the other: [x, y, z, crowded], in light years.
+    // around us, one after the other: [x, y, z, crowded], in light years. There are web.many.
     *scatter(web) {
       for (const { at: [l, b, away], size, kind, look, lean } of KNOWN) {
         const at = F.galactic(l, b).map((n) => n * away);
-        list.push({ at, size, kind, look, seed: random(), ...(lean ? leaning(at, lean) : anyWay()) });
+        const way = kind === OURS ? { north: F.galactic(0, 90), east: F.galactic(0, 0) }
+          : lean ? leaning(at, lean) : anyWay();
+        list.push({ at, size, kind, look, seed: random(), ...way });
       }
-      for (const { at: [l, b, away], many, wide } of CLUSTERS) {
-        const middle = F.galactic(l, b).map((n) => n * away);
+      const knots = CLUSTERS.map(({ at: [l, b, away] }) => ({
+        real: F.galactic(l, b).map((n) => n * away * MILLION),
+        best: 1 / 0,
+      }));
+      const point = web(1);
+      for (let i = 0; i < web.many; i++) {
+        const at = point();
+        if (i % 4096 === 0) yield;
+        if (at[3] < 0.72 || Math.hypot(at[0], at[1], at[2]) < NEAR * MILLION) continue;
+        for (const knot of knots) {
+          const off = Math.hypot(...knot.real.map((n, k) => n - at[k]));
+          if (off < knot.best) Object.assign(knot, { best: off, at });
+        }
+      }
+      for (const [i, { many, wide }] of CLUSTERS.entries()) {
+        const middle = knots[i].at.slice(0, 3).map((n) => n / MILLION);
         const shape = [0, 1, 2].map(() => 0.5 + random());
         for (let i = 0; i < many; i++) {
           const spread = i ? wide * random() : 0;
           const one = invent(middle.map((n, k) => n + spread * shape[k] * bell()), i ? 0.8 : 1);
-          if (!i) Object.assign(one, { size: 150, kind: BALL, look: [0.2, 0, 0, 1] });
+          if (!i) Object.assign(one, { size: 85, kind: BALL, look: [0.2, 0, 0, 1] });
           list.push(one);
         }
       }
       yield;
       for (const { from, to, many, web: size } of AROUND) {
         const next = web(size);
-        for (let left = many, tries = 0; left > 0 && tries < 200000; tries++) {
+        for (let left = many, tries = 0; left > 0 && tries < web.many; tries++) {
           const point = next();
           const at = point.slice(0, 3).map((n) => n / MILLION);
           const away = Math.hypot(...at);
@@ -329,13 +396,17 @@
   }
 
   function draw(p) {
-    if (p.zoom <= 5 || p.zoom >= 8.9 || !shapes) return;
+    if (p.zoom <= 5 || p.zoom >= GO[1] || !shapes) return;
     const values = {
       uFrom: p.at.map((n) => n / MILLION),
-      uLight: F.part(p.zoom, 5, 5.25) * (1 - F.part(p.zoom, 8.3, 8.9)),
-      uGrow: Math.max(2.4, (Math.min(p.far, 4e7) / 2.2e6) ** 0.9),
-      uFaint: F.part(p.zoom, 5.05, 5.9),
-      uNear: 1 - F.part(p.zoom, 7.9, 8.35), // those are not on the threads that show by then
+      uLight: F.part(p.zoom, 5, 5.25) * (1 - F.part(p.zoom, ...GO)),
+      uGrow: GROW * Math.max(1, Math.min(p.far, GROW_TO) / GROW_FROM) ** 0.45,
+      uFaint: F.part(p.zoom, ...COME),
+      uNear: 1 - F.part(p.zoom, ...NEAR_GO),
+      uHome: [
+        Sky.lerp(1, OURS_GROW, F.part(p.zoom, ...HOME_GROWS)),
+        F.part(p.zoom, ...HOME_COMES),
+      ],
     };
     dots.use(values);
     lights.draw(gl.POINTS);

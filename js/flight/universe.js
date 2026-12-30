@@ -23,7 +23,7 @@
   const VOIDS = 5; // how many empty places fit along a side of the box, roughly
   const SOFT = 2.6; // how little small detail there is
 
-  const small = view.w * view.h < 70000; // the window, as on a phone
+  const small = view.w * view.h < 70000; // a small window, as on a phone
   const POINTS = small ? 100000 : 220000; // of light in the box
   const BALL_POINTS = small ? 190000 : 420000; // and in the last ball
   const RADIUS = 4.65e10; // of that ball, in light years
@@ -31,18 +31,17 @@
   // The sizes of the web: the length of a side of the box in light years, and at which zooms it
   // appears, is there completely, begins to fade and is gone.
   const WEBS = [
-    { side: 5.6e8, shown: [7.65, 8.25, 8.35, 8.8], turned: [0.3, 1.1, 0.4] },
+    { side: 5.6e8, shown: [7.35, 8.35, 8.35, 8.8], turned: [0.3, 1.1, 0.4] },
     { side: 2.5e9, shown: [8.35, 8.75, 8.95, 9.4], turned: [1.7, 0.4, 2.2] },
     { side: 1.1e10, shown: [8.9, 9.3, 9.55, 10.05], turned: [2.9, 0.8, 1.3] },
   ];
+  const BALL = { side: 5e10, shown: [9.55, 10.0], turned: [0.7, 0.5, 0.2] };
   const FOG = 6; // how much the gas along the threads glows
   const FOG_BALL = 8;
-  const BALL = { side: 5e10, shown: [9.55, 10.0], turned: [0.7, 0.5, 0.2] };
+  const FOG_STEPS = 40; // more = smoother gas, but slower
   const HOME = 0.3; // where in the box we are ourselves, on all three axes
   const SPIN = 2; // degrees a second that the ball turns
   const AXIS = F.galactic(20, 78); // around this
-
-  const FOG_STEPS = 40;
 
   // From the empty places to the knots.
   const COLORS = ["#1a2a8c", "#3440e0", "#8a50ff", "#ff70c8", "#ffc870", "#fff4e0"];
@@ -185,9 +184,8 @@
     // It begins with noise in which every size of lump has its share.
     for (let i = 0; i < ALL; i++) {
       re[i] = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
-      if (i % 32768 === 0) yield;
+      if (i % 16384 === 0) yield;
     }
-    yield;
     yield* transform(re, im, -1);
     let sum = 0;
     for (let a = 0, o = 0; a < N; a++) {
@@ -202,19 +200,21 @@
       }
       if (a % 8 === 7) yield;
     }
+    const lumpy = LUMPY / Math.sqrt(sum);
     for (let i = 0; i < ALL; i++) {
-      re[i] *= LUMPY / Math.sqrt(sum);
-      im[i] *= LUMPY / Math.sqrt(sum);
+      re[i] *= lumpy;
+      im[i] *= lumpy;
     }
     yield;
     yield* pull(false);
     let age = 0.12; // 1 = now
+    const fast = age ** 1.5;
     for (const [axis, pulled] of [re, im, re2].entries()) {
       for (let i = 0; i < ALL; i++) {
         place[axis][i] = pulled[i] * age;
-        speed[axis][i] = pulled[i] * age ** 1.5;
+        speed[axis][i] = pulled[i] * fast;
+        if (i % 65536 === 0) yield;
       }
-      yield;
     }
 
     // Then again and again: see where everything is, pull, and move.
@@ -262,6 +262,7 @@
   // Points anywhere on the sheet of matter, which was flat once and is now folded into the web.
   // Most of them where the threads are: there is little to see in the empty places, and too
   // much in the knots.
+  const keep = (t) => 0.1 + 0.9 * F.part(t, 0.15, 0.5) - 0.6 * F.part(t, 0.6, 0.9);
   const box = new Float32Array(POINTS * 4);
   function* sprinkle() {
     for (let i = 0, tries = 0; i < POINTS; tries++) {
@@ -275,7 +276,7 @@
       z += read(place[2]) * N;
       look(x, y, z);
       const t = crowded(read(crowd));
-      if (random() > KEEP(t)) continue;
+      if (random() > keep(t)) continue;
       box[i * 4] = (x / N + 2) % 1;
       box[i * 4 + 1] = (y / N + 2) % 1;
       box[i * 4 + 2] = (z / N + 2) % 1;
@@ -283,8 +284,6 @@
       i++;
     }
   }
-  const KEEP = (t) => 0.1 + 0.9 * F.part(t, 0.15, 0.5) - 0.6 * F.part(t, 0.6, 0.9);
-
   // The gas that glows between the points: how crowded it is, on a grid twice as fine. For that,
   // each lump is split into eight, spread out over the sheet.
   const FINE = 2 * N;
@@ -343,30 +342,30 @@
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, FINE, FINE, FINE, 0, gl.RED, gl.UNSIGNED_BYTE, levels);
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    console.log("fog", performance.now() - t0);
   }
 
   // Points of the web in the box around us, one after the other: the same ones on every screen.
+  const SAME = 100000;
   function around(grow, { side, axes }) {
     let i = 0;
     const back = undo(axes);
     return () => {
-      i = (i + 1) % 100000;
+      i = (i + 1) % SAME;
       const at = [0, 1, 2].map((k) => (((box[i * 4 + k] - HOME + 1.5) % 1) - 0.5) * side * grow);
       return [...along(back, at), box[i * 4 + 3]];
     };
   }
 
-  let t0;
+  let web, whole, fog;
   F.prepare(function* () {
-    t0 = performance.now();
     yield* gravity();
-    console.log("gravity", performance.now() - t0);
     yield* sprinkle();
     yield* condense();
     web = F.mesh(webShader, { aPoint: { data: box, size: 4 } });
-    yield* F.galaxies.scatter((size) => around(size, WEBS[0]));
-    // The ball is a few boxes wide.
+    const points = (size) => around(size, WEBS[0]);
+    points.many = SAME;
+    yield* F.galaxies.scatter(points);
+    // The ball is a few boxes wide: the same points again and again, as far as it reaches.
     const ball = new Float32Array(BALL_POINTS * 4);
     const size = BALL.side / RADIUS;
     const reach = Math.ceil(1 / size);
@@ -386,12 +385,9 @@
       }
     }
     whole = F.mesh(ballShader, { aPoint: { data: ball.subarray(0, i * 4), size: 4 } });
-    console.log("points", performance.now() - t0, i);
   });
 
   // ---- drawing -----------------------------------------------------------
-  let web, whole, fog;
-
   const RAMP = COLORS.map((hex) => {
     const n = parseInt(hex.slice(1), 16);
     return `vec3(${[n >> 16, (n >> 8) & 255, n & 255].map((c) => (c / 255).toFixed(3))})`;
@@ -542,13 +538,21 @@
       z * x * k - y * s, z * y * k + x * s, c + z * z * k,
     ];
   };
-  for (const w of [...WEBS, BALL]) w.axes = turnAround(Sky.unit(w.turned), Math.hypot(...w.turned));
+  const ALL_WEBS = [...WEBS, BALL];
+  for (const web of ALL_WEBS) {
+    web.axes = turnAround(Sky.unit(web.turned), Math.hypot(...web.turned));
+  }
+  const still = BALL.axes; // before it turns
 
+  const FOG_UNIT = 4; // out of the way of the flat pictures, which count from 0
+  for (const shader of [webShader, fogShader]) {
+    gl.useProgram(shader.id);
+    gl.uniform1i(gl.getUniformLocation(shader.id, "uFog"), FOG_UNIT);
+  }
   function withFog(shader, values) {
     shader.use(values);
-    gl.activeTexture(gl.TEXTURE4);
+    gl.activeTexture(gl.TEXTURE0 + FOG_UNIT);
     gl.bindTexture(gl.TEXTURE_3D, fog);
-    gl.uniform1i(gl.getUniformLocation(shader.id, "uFog"), 4);
   }
 
   // The gas is soft anyway, so it is drawn at half the size.
@@ -583,24 +587,27 @@
     F.screen();
   }
 
+  let turn = 0;
   function drawUniverse(p, time) {
-    // The ball turns slowly while you look at it.
+    // The ball turns slowly while we look at it.
     if (p.zoom < 9) turn = 0;
     else turn += time.dt * SPIN * Sky.RAD * F.part(p.zoom, 10.2, 10.9);
-    BALL.axes = Sky.mul(turnAround(Sky.unit(BALL.turned), Math.hypot(...BALL.turned)),
-      turnAround(AXIS, -turn));
+    BALL.axes = Sky.mul(still, turnAround(AXIS, -turn));
 
-    const all = [...WEBS, BALL];
     const shown = [];
-    all.forEach((web, i) => {
+    ALL_WEBS.forEach((web, i) => {
       const [a, b, c, d] = web.shown;
       // Two half webs look dimmer than a whole one, so they overlap for longer than halfway.
-      const much = F.part(p.zoom, a, b) ** 0.6 * (c ? 1 - F.part(p.zoom, c, d) : 1) ** 0.6;
+      // The first one has no other to take over from, and comes slowly behind the galaxies.
+      const much = F.part(p.zoom, a, b) ** (i ? 0.6 : 1) *
+        (c ? 1 - F.part(p.zoom, c, d) : 1) ** 0.6;
       if (much <= 0) return;
       const side = web === BALL ? RADIUS : web.side;
       shown.push({
-        web, much, gather: c ? F.part(p.zoom, c - 0.15, d - 0.1) : 0,
-        next: all[i + 1],
+        web,
+        much,
+        gather: c ? F.part(p.zoom, c - 0.15, d - 0.1) : 0, // along the threads of the next
+        next: ALL_WEBS[i + 1],
         from: along(web.axes, p.at).map((x) => (web === BALL ? x / side : (x / side + HOME) % 1)),
         focus: along(web.axes, view.R.slice(6)).map((x) => x * 0.42),
       });
@@ -648,7 +655,6 @@
     }
   }
 
-  let turn = 0;
   F.parts.universe = {
     draw(p, time) {
       F.glow();

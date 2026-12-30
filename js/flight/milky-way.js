@@ -38,11 +38,12 @@
   const BAND_GOES = [2.6, 3];
   const VOLUME_COMES = [2.4, 2.9];
   const DOTS_COME = [2.7, 3.7];
-  const DOTS_GO = [5.3, 6];
+  const DOTS_GO = [5.4, 5.78];
+  const GOES = [5.5, 5.78]; // js/flight/galaxies.js draws it from then on
   const TURN = 0.014; // how fast it turns once you see all of it, in radians per second
   // How much light our eyes take in: [zoom, light]. A lot in the dark among the stars, less once
   // the bright disc lies in front of us, and more again when all of it is far away.
-  const EYES = [[2.4, 0.6], [3, 0.32], [4.5, 0.85], [5.2, 0.85], [6.6, 1.7]];
+  const EYES = [[2.4, 0.6], [3, 0.32], [4.5, 0.85], [5.2, 0.85], [5.7, 1.3]];
   const SLOW = 1 / 36; // when frames take longer than this, draw the clouds twice as coarse
 
   // Axes: from the middle to the Sun, the way the disc turns there, and up (galactic north).
@@ -663,7 +664,7 @@
     const look = {
       uMap: map, uGrain: grain, uFrom: from, uAxes: axes, uSpin,
       uLight: eyes(p.zoom),
-      uMuch: part(p.zoom, ...VOLUME_COMES),
+      uMuch: part(p.zoom, ...VOLUME_COMES) * (1 - part(p.zoom, ...GOES)),
       uCover: part(p.zoom, 2.7, 3.4), // until then it lies over the site's own night
     };
     if (!coarse) {
@@ -685,7 +686,7 @@
 
   F.milkyWay = {
     draw(p, time) {
-      if (!near || p.zoom > 7.6) return;
+      if (!near || p.zoom > GOES[1]) return;
       for (let i = 0; i < 3; i++) from[i] = Sky.dot(AXES[i], p.at) / 1000;
       from[0] += SUN;
       // It turns while we look at all of it, and is back in its place when we are inside it.

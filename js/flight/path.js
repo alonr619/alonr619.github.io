@@ -46,6 +46,8 @@
   // and then up over its disc.
   F.WAY_OUT = F.ecliptic(105, 22);
   F.OVER = F.galactic(235, 58);
+  // Then, once it is small, around to its side and out past Andromeda and Triangulum.
+  const BEYOND = F.galactic(112, -17);
   F.AIM = F.galactic(0, -13).map((n) => n * 27000);
   F.MIDDLE = F.galactic(0, 0).map((n) => n * 26700); // of the Milky Way
   // Neptune is on that side of the Sun, and so is the Earth, which we then see from the side
@@ -65,7 +67,10 @@
     const { view } = Sky;
     const zoom = Math.log10(far);
     const over = part(zoom, 0.8, 4.7);
-    const out = Sky.unit(F.WAY_OUT.map((n, i) => Sky.lerp(n, F.OVER[i], over)));
+    const beyond = part(zoom, 5.05, 6.4);
+    const out = Sky.unit(
+      F.WAY_OUT.map((n, i) => Sky.lerp(Sky.lerp(n, F.OVER[i], over), BEYOND[i], beyond))
+    );
 
     // It sets off from Neptune or ends at the Earth, and has the Sun in the middle in between.
     const from = homing ? F.EARTH_AT : F.NEPTUNE_AT;
