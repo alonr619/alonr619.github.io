@@ -24,7 +24,7 @@
     const beside = (x, y) =>
       onLine(x - 1, y) || onLine(x + 1, y) || onLine(x, y - 1) || onLine(x, y + 1);
     return rows.map((row, y) =>
-      [...row].map((ch, x) => (onLine(x, y) ? "x" : beside(x, y) ? "." : ch)).join("")
+      [...row].map((ch, x) => (onLine(x, y) ? "/" : beside(x, y) ? "." : ch)).join("")
     );
   };
 
@@ -33,13 +33,16 @@
   Sky.shape = (name, crossed) => {
     const rows = crossed ? crossOut(ICONS[name].rows) : ICONS[name].rows;
     const [w, h] = [rows[0].length, rows.length];
-    const squares = rows.flatMap((row, y) =>
-      [...row].map((ch, x) => (ch === "." || ch === " " ? "" : `M${x} ${y}h1v1h-1z`))
-    );
+    const squares = (wanted) =>
+      rows
+        .flatMap((row, y) => [...row].map((ch, x) => (wanted(ch) ? `M${x} ${y}h1v1h-1z` : "")))
+        .join("");
     const box = el("span", "");
     box.innerHTML =
       `<svg viewBox="0 0 ${w} ${h}" style="--w: ${w}; --h: ${h}" aria-hidden="true">` +
-      `<path d="${squares.join("")}"/></svg>`;
+      `<path d="${squares((ch) => !". /".includes(ch))}"/>` +
+      (crossed ? `<path class="line" d="${squares((ch) => ch === "/")}"/>` : "") +
+      "</svg>";
     return box.firstChild;
   };
 

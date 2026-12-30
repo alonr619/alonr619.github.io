@@ -1,19 +1,20 @@
-// Everything you hear: the music (js/music.js) and the crickets (js/crickets.js). Each has
-// a button in the bottom right corner, and it is remembered which ones you turned off.
+// The sound of the site: crickets (js/crickets.js), with a button in the bottom right
+// corner and a volume slider next to it while they sing. Whether you turned them off, and
+// the volume, are remembered for the next visit.
 //
 // Browsers do not let a site make any sound before the first click or key press, so that
-// is when it begins (see `autoplay` in content/music.js).
+// is when it begins (see `crickets` in content/site.js).
 (function () {
-  const MUSIC = window.MUSIC;
-  if (!MUSIC || !window.AudioContext) return;
+  if (!window.AudioContext) return;
 
   // ---- things worth tuning -----------------------------------------------
-  const COME = 4; // seconds a sound takes to come in
+  const LOUD = 0.2; // with the slider in the middle, where every first visit starts
+  const LOUDEST = 0.8; // and all the way up
+  const COME = 4; // seconds they take to come in
   const GO = 0.5; // and to go
   const ECHO = 4.5; // seconds the echo lasts
-  const AWAY = 0.45; // how loud the crickets are when you are not lying in the grass
+  const AWAY = 0.45; // how loud they are when you are not lying in the grass
 
-  // ---- putting it together --------------------------------------------------
   // The echo of a wide open field: noise that dies down, and gets duller while it does.
   function echo(ctx) {
     const rate = ctx.sampleRate;
@@ -32,81 +33,45 @@
     return convolver;
   }
 
-  // Works on a real AudioContext, and on an OfflineAudioContext to make a recording.
-  // all, music and crickets are how loud they are, from 0 to 1, to be faded.
-  Sky.orchestra = (ctx) => {
-    const { all = 1, crickets = 1 } = MUSIC.volume || {};
-    const volume = ctx.createGain();
-    volume.gain.value = all;
-    const out = ctx.createGain();
-    volume.connect(out).connect(ctx.destination);
-    const hall = echo(ctx); // one for both, because it is by far the most work
-    hall.connect(volume);
-
-    const room = (most) => {
-      const fader = ctx.createConstantSource();
-      fader.offset.value = 0;
-      fader.start();
-      const [dry, wet] = [volume, hall].map((target) => {
-        const [into, fixed] = [ctx.createGain(), ctx.createGain()];
-        into.gain.value = 0;
-        fader.connect(into.gain);
-        fixed.gain.value = most;
-        into.connect(fixed).connect(target);
-        return into;
-      });
-      return { ctx, dry, wet, loud: fader.offset };
-    };
-    const rooms = { music: room(1), crickets: room(crickets) };
-    const PLAYERS = { music: Sky.musicPlayer, crickets: Sky.cricketPlayer };
-    const players = {}; // each begins when it is first turned on
-    return {
-      all: out.gain,
-      music: rooms.music.loud,
-      crickets: rooms.crickets.loud,
-      plan(name, now, ahead) {
-        if (!players[name]) players[name] = PLAYERS[name](rooms[name]);
-        players[name](now, ahead);
-      },
-    };
-  };
-
   // ---- on and off -----------------------------------------------------------
-  const on = { music: false, crickets: false };
-  const loud = { music: 1, crickets: 1 }; // how loud each is while it is on
+  let on = false;
+  let near = 1; // 1 in the grass, less when you are away from it
   let ctx = null;
-  let orchestra = null;
+  let field = null; // for coming and going
+  let volume = null; // for the slider
   let sleep = 0;
 
-  function fade(name, to, seconds) {
-    if (orchestra) orchestra[name].setTargetAtTime(to, ctx.currentTime, seconds / 3);
+  function start() {
+    ctx = new AudioContext({ latencyHint: "playback" });
+    field = ctx.createGain();
+    volume = ctx.createGain();
+    field.gain.value = 0;
+    field.connect(volume).connect(ctx.destination);
+    const wet = echo(ctx);
+    wet.connect(field);
+    const plan = Sky.cricketPlayer({ ctx, dry: field, wet });
+    setInterval(() => ctx.state === "running" && plan(ctx.currentTime), 400);
+    setVolume();
   }
 
-  function plan() {
-    if (ctx.state !== "running") return;
-    for (const name in on) if (on[name]) orchestra.plan(name, ctx.currentTime);
+  function fade(seconds) {
+    if (ctx) field.gain.setTargetAtTime(on ? near : 0, ctx.currentTime, seconds / 3);
   }
 
-  function set(name, value) {
-    if (on[name] === value) return;
-    on[name] = value;
-    show(name);
+  function set(value) {
+    if (on === value) return;
+    on = value;
+    show();
     clearTimeout(sleep);
-    if (value && !ctx) {
-      ctx = new AudioContext({ latencyHint: "playback" });
-      orchestra = Sky.orchestra(ctx);
-      setInterval(plan, 400);
-    }
-    if (value && !document.hidden) ctx.resume();
-    fade(name, value ? loud[name] : 0, value ? COME : GO);
-    const any = on.music || on.crickets;
-    fade("all", any ? 1 : 0, GO); // or the echo would ring on for a while
-    if (!any) sleep = setTimeout(() => ctx.suspend(), GO * 3000);
+    if (on && !ctx) start();
+    if (on && !document.hidden) ctx.resume();
+    fade(on ? COME : GO);
+    if (!on) sleep = setTimeout(() => ctx.suspend(), GO * 3000);
   }
 
   // Quiet while the page is in the background.
   document.addEventListener("visibilitychange", () => {
-    if (!on.music && !on.crickets) return;
+    if (!on) return;
     if (document.hidden) ctx.suspend();
     else ctx.resume();
   });
@@ -119,9 +84,9 @@
       const far = Math.max(view.chart, view.focus);
       const next = Sky.lerp(1, AWAY, far);
       const moving = far > 0 && far < 1; // then a few small steps are enough
-      if (next === loud.crickets || (moving && Math.abs(next - loud.crickets) < 0.03)) return;
-      loud.crickets = next;
-      if (on.crickets) fade("crickets", next, 1);
+      if (next === near || (moving && Math.abs(next - near) < 0.03)) return;
+      near = next;
+      if (on) fade(1);
     },
   });
 
@@ -129,60 +94,73 @@
   // Browsers can forbid this. Then every visit starts afresh.
   const remember = (name, value) => {
     try {
-      localStorage.setItem(name, value ? "on" : "off");
+      localStorage.setItem(name, value);
     } catch {
       // never mind
     }
   };
-  const turnedOff = (name) => {
+  const remembered = (name) => {
     try {
-      return localStorage.getItem(name) === "off";
+      return localStorage.getItem(name);
     } catch {
-      return false;
+      return null;
     }
   };
 
-  // ---- the buttons ----------------------------------------------------------
-  // They look like the links under your name: an icon, crossed out when it is off, and
-  // what a click does when you point at it.
-  const ICON = { music: "speaker", crickets: "cricket" };
+  // ---- the button and the slider --------------------------------------------
+  // The button looks like the links under your name: an icon, crossed out when it is off,
+  // and what a click does when you point at it.
   const corner = document.createElement("div");
+  const button = document.createElement("button");
+  const slider = document.createElement("label");
+  const range = document.createElement("input");
   corner.id = "sound";
-  const buttons = {};
-  for (const name of Object.keys(ICON)) {
-    const button = (buttons[name] = document.createElement("button"));
-    button.type = "button";
-    button.setAttribute("aria-label", name);
-    button.addEventListener("click", () => {
-      set(name, !on[name]);
-      remember(name, on[name]);
-    });
-    show(name);
-  }
-  corner.append(...Object.values(buttons));
-  document.getElementById("foot").append(corner);
+  slider.id = "volume";
+  button.type = "button";
+  button.setAttribute("aria-label", "crickets");
+  button.addEventListener("click", () => {
+    set(!on);
+    remember("crickets", on ? "on" : "off");
+  });
 
-  function show(name) {
+  range.type = "range";
+  range.min = 0;
+  range.max = 1;
+  range.step = 0.01;
+  range.value = remembered("volume") ?? 0.5;
+  range.addEventListener("input", () => {
+    setVolume();
+    remember("volume", range.value);
+  });
+  function setVolume() {
+    const loud = LOUDEST * range.value ** Math.log2(LOUDEST / LOUD);
+    if (ctx) volume.gain.setTargetAtTime(loud, ctx.currentTime, 0.03);
+  }
+
+  function show() {
     const hint = document.createElement("span");
     hint.className = "name";
-    hint.setAttribute("aria-hidden", "true"); // what is spoken is "music, pressed"
-    hint.textContent = `turn ${name} ${on[name] ? "off" : "on"}`;
-    buttons[name].replaceChildren(Sky.shape(ICON[name], !on[name]), hint);
-    buttons[name].setAttribute("aria-pressed", on[name]);
+    hint.setAttribute("aria-hidden", "true"); // what is spoken is "crickets, pressed"
+    hint.textContent = `turn crickets ${on ? "off" : "on"}`;
+    button.replaceChildren(Sky.shape("cricket", !on), hint);
+    button.setAttribute("aria-pressed", on);
+    slider.hidden = !on;
   }
+  show();
+  slider.append("volume", range);
+  corner.append(slider, button);
+  document.getElementById("foot").append(corner);
 
   // ---- the first click anywhere ---------------------------------------------
-  // It starts everything that was not turned off before. If it is on one of the buttons,
-  // it does only what that button says.
+  // It starts the crickets, unless they were turned off before.
   const NOT_YET = ["Escape", "Tab", "Shift", "Control", "Alt", "Meta"];
   const first = (e) => {
     if (e.type === "keydown" && (NOT_YET.includes(e.key) || e.metaKey || e.ctrlKey)) return;
     removeEventListener("click", first, true);
     removeEventListener("keydown", first, true);
-    if (corner.contains(e.target)) return;
-    for (const name of Object.keys(ICON)) if (!turnedOff(name)) set(name, true);
+    if (!corner.contains(e.target) && remembered("crickets") !== "off") set(true);
   };
-  if (MUSIC.autoplay) {
+  if (SITE.crickets !== false) {
     addEventListener("click", first, true);
     addEventListener("keydown", first, true);
   }

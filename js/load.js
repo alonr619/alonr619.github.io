@@ -14,7 +14,6 @@
   add("content/site.js").onload = () =>
     [
       "content/icons.js",
-      "content/music.js",
       ...window.SITE.sections.map((name) => `content/${name}.js`),
       "data/stars.js",
       "data/constellations.js",
@@ -39,7 +38,6 @@
       "js/start-view.js", // where to look, so everything that opens is in view
       "js/hud.js",
       "js/speed-slider.js",
-      "js/music.js",
       "js/crickets.js",
       "js/sound.js",
       "js/main.js",

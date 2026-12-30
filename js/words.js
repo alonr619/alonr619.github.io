@@ -119,8 +119,9 @@
     return lines;
   }
 
-  // The sound buttons (js/sound.js) stay in the bottom right corner. Would the words get to
-  // them, if they were all the way down? When they scroll, any line can be the last one.
+  // The cricket and its slider (js/sound.js) stay in the bottom right corner. Would the
+  // words get to them, if they were all the way down? When they scroll, any line can be
+  // the last one.
   const soundButtons = () => document.getElementById("sound")?.getBoundingClientRect();
   function reachSounds(scrolling) {
     const sounds = soundButtons();

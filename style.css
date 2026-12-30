@@ -77,7 +77,7 @@ canvas, .icon {
 #intro { top: var(--top); }
 #intro h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
 #intro .quote { color: var(--dim); }
-/* Icons of links and sound buttons are drawn --px screen pixels to a square, as chunky as
+/* Icons of links and the cricket are drawn --px screen pixels to a square, as chunky as
    the sky, with a dark edge one square wide that does what the shadow around the words
    does. */
 #intro .links, #sound { display: flex; align-items: center; gap: 14px; --px: 3px; }
@@ -123,7 +123,7 @@ canvas, .icon {
 #intro a:hover, #index button:hover, #foot > button:hover { color: var(--gold); }
 .zoomed #intro, .zoomed #index, .zoomed #foot { visibility: hidden; }
 
-/* ---- the sound buttons, which also stay while a section is open ---- */
+/* ---- the crickets' button and volume, which also stay while a section is open ---- */
 #sound { position: relative; margin-top: 8px; visibility: visible; }
 #sound button { padding: 7px; margin: -7px; outline-offset: -3px; } /* easier to tap */
 #sound [aria-pressed="false"] { color: #7782b4; }
@@ -131,7 +131,39 @@ canvas, .icon {
 #sound button:focus-visible { color: var(--gold); }
 @media (hover: hover) { /* on a phone it would stay gold after a tap */
   #sound button:hover { color: var(--gold); }
-  #sound:has(button:hover) button:not(:hover) .name { opacity: 0; } /* one name at a time */
+}
+#sound .line { fill: #d96a78; }
+#volume { display: flex; align-items: center; gap: 12px; margin-right: 6px; }
+#volume[hidden] { display: none; }
+
+/* ---- the sliders: how fast the sky turns, and the volume ---- */
+#foot input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 1 132px;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+#foot input::-webkit-slider-runnable-track { height: 3px; background: #5d6cae; }
+#foot input::-moz-range-track { height: 3px; background: #5d6cae; }
+#foot input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 9px;
+  height: 21px;
+  margin-top: -9px;
+  background: var(--gold);
+  border: 0;
+  border-radius: 0;
+}
+#foot input::-moz-range-thumb {
+  width: 9px;
+  height: 21px;
+  background: var(--gold);
+  border: 0;
+  border-radius: 0;
 }
 noscript { position: fixed; inset: var(--top) var(--side) auto; max-width: 480px; }
 
@@ -368,14 +400,14 @@ a.hotspot { cursor: pointer; }
   #intro h1 { font-size: 33px; line-height: 36px; }
   #intro .links, #sound { --px: 2px; }
   #heading .description { margin-top: 4px; line-height: 24px; } /* leaves the stars more room */
-  /* the buttons share a row: re-centre on the left, the other sky on the right. The sound
-     buttons are under them, next to the speed of the sky (js/speed-slider.js) */
+  /* the buttons share a row: re-centre on the left, the other sky on the right. The
+     cricket is under them, next to the speed of the sky (js/speed-slider.js) */
   #foot { left: var(--side); flex-flow: row wrap; gap: 4px 18px; }
   #foot > button + button { margin-left: auto; }
   #sound { order: 1; margin: 0 0 0 auto; }
   #sound button { padding: 4px 7px 10px; margin: -4px -7px -10px; }
   #sound .name { right: 0; bottom: calc(100% + 7px); }
-  /* what a sound button does is written over the other buttons, so they step aside */
+  /* what the cricket does is written over the other buttons, so they step aside */
   #foot:has(#sound button:focus-visible) > button { opacity: 0; }
   #index { bottom: 62px; }
   #words h2 { font-size: 55px; line-height: 50px; }
@@ -390,13 +422,24 @@ a.hotspot { cursor: pointer; }
   #foot:has(#sound button:hover) > button { opacity: 0; } /* in a small window with a mouse */
 }
 
+/* ---- phones held upright: the volume has a row of its own, over the speed of the sky ---- */
+@media (max-width: 699px) and (min-height: 480px) {
+  #volume { position: absolute; right: 0; bottom: calc(100% + 8px); margin: 0; gap: 8px; }
+  #volume { width: calc(100vw - 2 * var(--side)); }
+  #volume input { flex: 1; }
+  .zoomed #volume { display: none; } /* it would be in the way of the words */
+  #foot:has(#volume:not([hidden])) :is(#speed, #sound) { margin-top: 34px; }
+  body:has(#volume:not([hidden])) #index { bottom: 126px; } /* everything moves up */
+}
+
 /* ---- phones held sideways: words on the left, stars on the right ---- */
 @media (max-height: 479px) and (min-width: 480px) {
   #index { bottom: var(--bottom); gap: 0; line-height: 24px; }
-  /* as wide as the list of sections leaves room for, with the sound buttons last */
+  /* as wide as the list of sections leaves room for, with the cricket last */
   #foot { left: auto; max-width: calc(100vw - 290px); justify-content: flex-end; }
   #foot > button + button, #sound { margin-left: 0; }
   #sound .name { right: calc(100% + 14px); bottom: 3px; }
+  #volume { display: none; } /* no room */
   #heading { max-width: 46vw; }
   #heading h2 { font-size: 22px; line-height: 26px; }
   #words { gap: 12px; }

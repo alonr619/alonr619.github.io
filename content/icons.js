@@ -378,30 +378,9 @@ window.ICONS = {
     ],
   },
 
-  // The two sound buttons in the bottom right corner, in one colour like the links. When
-  // the sound is off js/hud.js draws a line across them, so there is no second icon.
-
-  // the music: a loudspeaker
-  speaker: {
-    colors: { w: "#e8ecff" },
-    rows: [
-      ".............",
-      "......w...w..",
-      ".....ww....w.",
-      "....www.w..w.",
-      "wwwwwww..w..w",
-      "wwwwwww..w..w",
-      "wwwwwww..w..w",
-      "wwwwwww..w..w",
-      "wwwwwww..w..w",
-      "....www.w..w.",
-      ".....ww....w.",
-      "......w...w..",
-      ".............",
-    ],
-  },
-
-  // the crickets: one of them from the side, with its big hind leg up behind it
+  // The button for the crickets in the bottom right corner, in one colour like the links:
+  // a cricket from the side, with its big hind leg up behind it. When they are off,
+  // js/hud.js draws a red line across it, so there is no second icon.
   cricket: {
     colors: { w: "#e8ecff" },
     rows: [

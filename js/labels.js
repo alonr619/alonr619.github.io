@@ -169,7 +169,7 @@
 
   // Words go above and below the star. If they do not fit there, or would land
   // on the heading or right under it, all of them go to one side. Words that come down to
-  // the sound buttons (js/sound.js) stay to the left of them.
+  // the crickets' button and slider (js/sound.js) stay to the left of them.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;

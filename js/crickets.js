@@ -7,8 +7,8 @@
 // the faint shimmer of a whole field of crickets, too far away to tell apart.
 (function () {
   // ---- things worth tuning -----------------------------------------------
-  // pitch    how high it sings. F#, B and D, to fit the music, and far enough apart that
-  //          two of them at once do not sound rough
+  // pitch    how high it sings. They are far enough apart that two of them at once do not
+  //          sound rough
   // chirps   the chirps it knows: how many beats of the wings, in groups
   // beat     seconds a beat lasts, and step until the next one
   // fall     how much lower it gets during a beat
