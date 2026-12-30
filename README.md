@@ -152,6 +152,8 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/photos.js` | photos on stars, small in big pixels, and the pop-up that shows them |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
 | `js/speed-slider.js` | the slider for how fast the sky turns |
+| `js/sound.js` | turns the crickets on and off, with their button and the volume slider |
+| `js/crickets.js` | how the crickets sing |
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |

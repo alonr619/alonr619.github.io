@@ -14,32 +14,53 @@
     return e;
   };
 
-  // ---- top left corner: your name and links ------------------------------
-  intro.append(el("h1", "", SITE.name));
-  if (SITE.quote) intro.append(el("p", "quote", SITE.quote));
-  // An icon as one shape in the colour of the text, so it can turn gold like words do.
-  const drawing = ({ rows }) => {
-    const [w, h] = [rows[0].length, rows.length];
-    const squares = rows.flatMap((row, y) =>
-      [...row].map((ch, x) => (ch === "." || ch === " " ? "" : `M${x} ${y}h1v1h-1z`))
+  // ---- icons in the colour of the text ------------------------------------
+  // The same icon with a line across it, from the top left corner to the bottom right one.
+  // The squares next to the line are left empty, so that both stay easy to see.
+  const crossOut = (rows) => {
+    const slope = (rows[0].length - 1) / (rows.length - 1);
+    const start = (y) => Math.round(y * slope);
+    const onLine = (x, y) => x >= start(y) && x <= start(y + 1);
+    const beside = (x, y) =>
+      onLine(x - 1, y) || onLine(x + 1, y) || onLine(x, y - 1) || onLine(x, y + 1);
+    return rows.map((row, y) =>
+      [...row].map((ch, x) => (onLine(x, y) ? "/" : beside(x, y) ? "." : ch)).join("")
     );
+  };
+
+  // An icon as one shape in the colour of the text, so it can turn gold like words do.
+  // js/sound.js uses it too, and crosses out what is off.
+  Sky.shape = (name, crossed) => {
+    const rows = crossed ? crossOut(ICONS[name].rows) : ICONS[name].rows;
+    const [w, h] = [rows[0].length, rows.length];
+    const squares = (wanted) =>
+      rows
+        .flatMap((row, y) => [...row].map((ch, x) => (wanted(ch) ? `M${x} ${y}h1v1h-1z` : "")))
+        .join("");
     const box = el("span", "");
     box.innerHTML =
       `<svg viewBox="0 0 ${w} ${h}" style="--w: ${w}; --h: ${h}" aria-hidden="true">` +
-      `<path d="${squares.join("")}"/></svg>`;
+      `<path d="${squares((ch) => !". /".includes(ch))}"/>` +
+      (crossed ? `<path class="line" d="${squares((ch) => ch === "/")}"/>` : "") +
+      "</svg>";
     return box.firstChild;
   };
+
+  // ---- top left corner: your name and links ------------------------------
+  intro.append(el("h1", "", SITE.name));
+  if (SITE.quote) intro.append(el("p", "quote", SITE.quote));
   const links = el("p", "links");
   (SITE.links || []).forEach(({ text, icon, link }) => {
     const a = el("a", "", text);
     a.href = link;
-    if (ICONS[icon]) a.replaceChildren(drawing(ICONS[icon]), el("span", "name", text));
+    if (ICONS[icon]) a.replaceChildren(Sky.shape(icon), el("span", "name", text));
     else if (icon) console.warn(`[sky] links: no icon called "${icon}"`);
     links.append(a);
   });
   intro.append(links);
 
   // ---- bottom right corner: re-centre, and a button for the other scene ---
+  // js/speed-slider.js and js/sound.js add theirs before and after these.
   const foot = el("div", "");
   foot.id = "foot";
   const button = (className, text, onClick) => {
@@ -56,7 +77,7 @@
   }));
   foot.append(recentre, ...switches.map((s) => s.element));
   const updateSwitches = () => {
-    const focused = foot.contains(document.activeElement);
+    const focused = switches.some((s) => s.element === document.activeElement);
     switches.forEach((s) => (s.element.hidden = s.name === Sky.scene));
     // The button just pressed is gone now, so hand its focus to the next one.
     if (focused) switches.find((s) => !s.element.hidden).element.focus({ focusVisible: false });

@@ -173,16 +173,21 @@
   document.fonts.addEventListener("loadingdone", refit);
 
   // Words go above and below the star. If they do not fit there, or would land
-  // on the heading or right under it, all of them go to one side. Photos are so big that
-  // they also try not to cover each other's stars.
+  // on the heading or right under it, all of them go to one side. Words that come down to
+  // the crickets' button and slider (js/sound.js) stay to the left of them. Photos are so
+  // big that they also try not to cover each other's stars.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;
     const a = over.offsetHeight;
     const b = under.offsetHeight;
     const title = heading.getBoundingClientRect();
-    const across = (block) => {
-      const most = Math.max(MARGIN, innerWidth - MARGIN - block.offsetWidth);
+    const sounds = document.getElementById("sound")?.getBoundingClientRect();
+    const low = (block, y) =>
+      sounds && spot.y + y + block.offsetHeight > sounds.top - MARGIN / 2;
+    const across = (block, y) => {
+      const end = low(block, y) ? sounds.left : innerWidth;
+      const most = Math.max(MARGIN, end - MARGIN - block.offsetWidth);
       // On a phone held sideways the words stay to the right of the heading.
       const least = Sky.sideways.matches ? Math.min(title.right + MARGIN, most) : MARGIN;
       return Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, least, most));
@@ -193,13 +198,16 @@
       const top = spot.y + y;
       const bottom = top + block.offsetHeight;
       const outside = Math.max(0, MARGIN - top) + Math.max(0, bottom - (innerHeight - MARGIN));
-      const left = across(block);
+      const left = across(block, y);
+      const right = left + block.offsetWidth;
+      const aside = Math.abs((left + right) / 2 - spot.x);
+      const covers = low(block, y) && right > sounds.left; // too wide
       const beside = left >= title.right + MARGIN;
       const covered = Math.min(bottom, title.bottom + MARGIN) - Math.max(top, title.top);
-      const hides = ({ x, y, photo }) =>
-        photo && x > left && x < left + block.offsetWidth && y > top && y < bottom;
+      const hides = ({ x, y, photo }) => photo && x > left && x < right && y > top && y < bottom;
       const hidden = spot.photo ? spots.filter(hides).length : 0;
-      return outside * 100 + (beside ? 0 : Math.max(0, covered)) + hidden * 4;
+      const words = (covers ? 1000 : 0) + (beside ? 0 : Math.max(0, covered));
+      return outside * 100 + words + aside + hidden * 4;
     };
     const [best] = [
       [-reach - a, reach], // around the star
@@ -210,7 +218,7 @@
       .sort((p, q) => p.cost - q.cost);
 
     [over, under].forEach((block, i) => {
-      block.style.left = across(block) - spot.x + "px";
+      block.style.left = across(block, best.ys[i]) - spot.x + "px";
       block.style.top = best.ys[i] + "px";
     });
   }

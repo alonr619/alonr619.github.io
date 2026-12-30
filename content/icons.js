@@ -377,4 +377,26 @@ window.ICONS = {
       ".wwwwwwwwwww.",
     ],
   },
+
+  // The button for the crickets in the bottom right corner, in one colour like the links:
+  // a cricket from the side, with its big hind leg up behind it. When they are off,
+  // js/hud.js draws a red line across it, so there is no second icon.
+  cricket: {
+    colors: { w: "#e8ecff" },
+    rows: [
+      "ww.................",
+      "..ww..........ww...",
+      "....w........wwww..",
+      "ww...w......wwwww..",
+      "..w...w....wwww.w..",
+      "...w..w...wwww..w..",
+      "....www..wwww...w..",
+      "..wwww..wwww.....w.",
+      ".wwwwwwwwwwwwww..w.",
+      ".w.wwwwwwwwwwwww.w.",
+      ".wwwwwwwwwwwww....w",
+      "...w..w..w........w",
+      "..w..w..w........ww",
+    ],
+  },
 };

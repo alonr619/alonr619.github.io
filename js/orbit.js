@@ -113,6 +113,7 @@
     const { open } = Sky.view;
     const push = (open && open.con ? SPINS : KEYS)[e.key];
     if (!push || !open || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.type === "range") return; // the arrows move the volume slider
     e.preventDefault();
     take(open);
     if (open.body) way = push;

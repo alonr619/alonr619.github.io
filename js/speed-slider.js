@@ -7,23 +7,10 @@
   style.textContent = `
     #speed { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
     #speed output { min-width: 3.2ch; text-align: right; color: var(--ink); }
-    #speed input {
-      appearance: none; -webkit-appearance: none;
-      flex: 0 1 132px; min-width: 0; height: 24px; margin: 0; background: none; cursor: pointer;
-    }
-    #speed input::-webkit-slider-runnable-track { height: 3px; background: #5d6cae; }
-    #speed input::-moz-range-track { height: 3px; background: #5d6cae; }
-    #speed input::-webkit-slider-thumb {
-      -webkit-appearance: none; width: 9px; height: 21px; margin-top: -9px;
-      background: var(--gold); border: 0; border-radius: 0;
-    }
-    #speed input::-moz-range-thumb {
-      width: 9px; height: 21px; background: var(--gold); border: 0; border-radius: 0;
-    }
     @media (max-width: 699px) and (min-height: 480px) {
-      /* a row of its own, with the list of sections moved up to fit */
-      #foot { left: 18px; flex-flow: row wrap; }
-      #speed { flex: 1 1 100%; min-width: 0; }
+      /* on the lower row, next to the cricket, which is less than 60px wide. The
+         list of sections is moved up to fit. */
+      #speed { order: 1; flex: 1 1 calc(100% - 60px); min-width: 0; gap: 8px; }
       #index { bottom: 92px; }
     }
     @media (max-height: 479px) { #speed { display: none; } } /* no room on a sideways phone */

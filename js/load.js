@@ -39,6 +39,8 @@
       "js/start-view.js", // where to look, so everything that opens is in view
       "js/hud.js",
       "js/speed-slider.js",
+      "js/crickets.js",
+      "js/sound.js",
       "js/main.js",
     ]
       .map(add)
