@@ -136,7 +136,9 @@
     [17, 4.25], [20, 4.93], [22.2, 4.98], [25, 6.3], [29, 8.3], [33, 10.3], [36, 10.96],
     [38.5, 11.01],
   ];
-  const BACK = [[0, 11.01], [0.5, 10.9], [3.6, -2.6], [4.6, -4.6], [6.2, -8.4], [7, -9.3]];
+  const BACK = [
+    [0, 11.01], [0.5, 10.9], [3.6, -2.6], [4.4, -4.8], [5.2, -7.4], [6.3, -8.6], [7.4, -9.3],
+  ];
 
   // Smooth and never overshooting (Fritsch and Carlson's way of joining dots).
   function curve(points) {
@@ -193,7 +195,7 @@
     start: () => Sky.recentre(), // the sky has turned, so aim the grass view again for landing
     draw(g, t, time) {
       space(g, now.zoom ?? backAt(t), true, time);
-      const low = F.part(t, this.seconds - 1, this.seconds - 0.1);
+      const low = F.part(t, this.seconds - 0.7, this.seconds - 0.05);
       if (now.zoom === undefined) F.drawClouds(low, t - this.seconds);
       F.end(g);
     },

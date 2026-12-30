@@ -154,17 +154,42 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/speed-slider.js` | the slider for how fast the sky turns |
 | `js/sound.js` | turns the crickets on and off, with their button and the volume slider |
 | `js/crickets.js` | how the crickets sing |
-| `js/stargaze.js` | what clicking "looking at the stars" does |
+| `js/stargaze.js` | what clicking "looking at the stars" does: the flight below, or straight to the grass |
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
+| `tools/build-bay.py` | rebuilds `data/bay.js`, the land and the lights around Berkeley |
+| `tools/build-planet-maps.py` | rebuilds `data/planet-maps.js`, what the planets look like up close |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
 | `tools/build-distances.py` | rebuilds `data/distances.js`, how far away the stars are |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, sped up by `timeLapse`. Every visit starts at the same moment, `startAt` in `content/site.js`, with the Moon and planets where they really are then.
 
+### The flight
+
+Clicking "looking at the stars" takes you from the Berkeley hills past the planets, out of the Milky Way, to the edge of the universe and back. It is only downloaded once someone opens the section it starts from. Escape or the skip button ends it, and visitors who asked their device for less motion, or have no 3D graphics, land on the grass right away.
+
+| File in `js/flight/` | What it does |
+| --- | --- |
+| `flight.js` | the scenes in order, and how fast you go. Start here |
+| `path.js` | where the camera is, once you are past the planets |
+| `gl.js` | drawing in 3D, in pixels as big as the rest of the site's |
+| `hills.js`, `telescope.js` | the hills above Berkeley, and taking off and landing there |
+| `globes.js`, `planets.js` | the planets, and the way past them |
+| `stars.js`, `milky-way.js` | the solar system, stars and constellations from outside, and the Milky Way |
+| `galaxies.js`, `universe.js` | the other galaxies, and everything there is |
+| `earth.js` | the Earth, as you come back to it |
+
+To look at one part while changing it, open the section, and then type this in the browser's console. Leave out `hold` to let it play on from there:
+
+```js
+Sky.flight.play({ scene: "planets", at: 6, hold: true }); // the scenes: telescope, planets, away, back, landing
+```
+
 ## Credits
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
+
+The planets up close in the flight are maps from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov) and NASA, except for Saturn, which is by Björn Jónsson. The Earth is NASA's Blue Marble and Black Marble with clouds from NOAA. The hills around Berkeley are from the U.S. Geological Survey and [Natural Earth](https://www.naturalearthdata.com). `tools/build-planet-maps.py` and `tools/build-bay.py` have the details. How far away the stars are comes from the Hipparcos catalogue, by way of Stellarium.
 
 Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). The constellation figures are those of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, taken from [Stellarium](https://stellarium.org) (CC BY-SA 4.0) and joined into chains in `data/constellations.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).

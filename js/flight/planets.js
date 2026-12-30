@@ -1,5 +1,5 @@
 // The second scene of the flight (js/flight/flight.js): from the Moon to Neptune, swinging
-// around one after the other, and then out and away from all of them, looking back.
+// around one after the other, then past Pluto and away, looking back.
 //
 // THE PATH around each one is the path a real spacecraft takes: a hyperbola, which comes in
 // along one straight line, bends around the planet and leaves along another. The line out of

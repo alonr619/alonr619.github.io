@@ -22,10 +22,15 @@
         "js/flight/gl.js", // drawing in 3D
         "js/flight/path.js", // where the camera is, far away from the Sun
         "js/flight/flight.js", // the scenes, one after the other
-        "js/flight/hills.js", // the hills above Berkeley: taking off and landing
-        "js/flight/planets.js",
-        "js/flight/stars.js", // the stars from outside, and the Milky Way
-        "js/flight/universe.js", // the other galaxies
+        "js/flight/hills.js", // the hills above Berkeley
+        "js/flight/telescope.js", // taking off from them, and landing there again
+        "js/flight/globes.js", // drawing planets
+        "js/flight/planets.js", // the way past them
+        "js/flight/earth.js", // coming back to it
+        "js/flight/stars.js", // the stars from outside
+        "js/flight/milky-way.js",
+        "js/flight/galaxies.js", // the other ones
+        "js/flight/universe.js",
       ]
         .map(add)
         .at(-1);
