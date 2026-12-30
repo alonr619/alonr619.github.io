@@ -1,12 +1,13 @@
 SECTIONS.push({
-  constellation: "Lupus",
+  constellation: "Scorpius",
   title: "shortform",
   description: "I read way too much shortform content,\nbut here are some of the best bangers I know of.",
   stars: [
-    "Alpha Lupi", "Beta Lupi", "Delta Lupi", "Gamma Lupi", "Epsilon Lupi", "Zeta Lupi",
-    "Eta Lupi", "Chi Lupi", "Phi 1 Lupi", "Mu Lupi", "Psi 1 Lupi", "Theta Lupi", "2 Lupi",
-    "Iota Lupi", "Sigma Lupi", "Lambda Lupi", "d Lupi", "Pi Lupi", "Omega Lupi",
-    "Tau 1 Lupi", "Kappa 1 Lupi", "Rho Lupi", "Omicron Lupi",
+    "Acrab", "Dschubba", "Antares", "Larawag", "Xamidimura", "Eta Scorpii", "Sargas",
+    "Shaula", "Fang", "Paikauhale", "Zeta 2 Scorpii", "Alniyat", "Iota 1 Scorpii",
+    "Kappa Scorpii", "Fuyue", "Iklil", "H Scorpii", "13 Scorpii", "Jabbah",
+    "Omicron Scorpii", "22 Scorpii", "Q Scorpii", "2 Scorpii", "N Scorpii", "d Scorpii",
+    "1 Scorpii",
   ],
   items: [
     {
