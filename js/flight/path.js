@@ -45,7 +45,8 @@
   // The way out, as seen from the Sun: away from Sagittarius and the middle of the Milky Way,
   // and then up over its disc.
   F.WAY_OUT = F.ecliptic(105, 22);
-  const OVER = F.galactic(150, 48);
+  F.OVER = F.galactic(235, 58);
+  F.AIM = F.galactic(0, -13).map((n) => n * 27000);
   F.MIDDLE = F.galactic(0, 0).map((n) => n * 26700); // of the Milky Way
   // Neptune is on that side of the Sun, and so is the Earth, which we then see from the side
   // where it is night.
@@ -64,7 +65,7 @@
     const { view } = Sky;
     const zoom = Math.log10(far);
     const over = part(zoom, 0.8, 4.7);
-    const out = Sky.unit(F.WAY_OUT.map((n, i) => Sky.lerp(n, OVER[i], over)));
+    const out = Sky.unit(F.WAY_OUT.map((n, i) => Sky.lerp(n, F.OVER[i], over)));
 
     // It sets off from Neptune or ends at the Earth, and has the Sun in the middle in between.
     const from = homing ? F.EARTH_AT : F.NEPTUNE_AT;
@@ -72,10 +73,13 @@
     const stay = 1 / (1 + (far / (size * 1.5)) ** 2);
     const at = out.map((n, i) => from[i] * stay + n * far);
 
-    // Look back the way we came, and later at the middle of the Milky Way.
-    const middle = part(zoom, 3.9, 4.9);
-    const ahead = Sky.unit(out.map((n, i) => (F.MIDDLE[i] * middle) / far - n));
-    const up = Sky.unit(north.map((n, i) => Sky.lerp(n, POLE[i], part(zoom, -0.5, 3.6))));
+    // Look back the way we came, then level along the disc of the Milky Way to its middle, and
+    // from above a little lower than that, so that all of it is in the picture.
+    const turn = part(zoom, 0.9, 2.7);
+    const down = part(zoom, 3, 4.1);
+    const middle = Sky.unit(out.map((n, i) => Sky.lerp(F.MIDDLE[i], F.AIM[i], down) - n * far));
+    const ahead = Sky.unit(out.map((n, i) => Sky.lerp(-n, middle[i], turn)));
+    const up = Sky.unit(north.map((n, i) => Sky.lerp(n, POLE[i], part(zoom, -0.5, 2.9))));
     view.R = Sky.lookAt(ahead, up, 0);
     view.scale = F.lens();
     view.cx = view.w / 2;
