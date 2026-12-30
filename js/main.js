@@ -28,14 +28,18 @@
   let look = homeLook; // where the visitor has dragged the home view to
   let zoom = 1;
   let angle = 0;
-  let centre = { x: 0, y: 0 }; // where the centre of the home view is on screen
-  const home = () => ({
-    q: Sky.toQuat(Sky.mul(look, turn(angle))),
-    scale: view.homeScale * zoom,
-    cx: centre.x,
-    cy: centre.y,
-    near: {}, // how close it is to each planet, as in view.near
-  });
+  // Where the centre of the home view is on screen, and its scale, in each scene.
+  const homes = { field: { x: 0, y: 0, scale: 1 }, chart: { x: 0, y: 0, scale: 1 } };
+  const home = () => {
+    const { field, chart } = homes;
+    return {
+      q: Sky.toQuat(Sky.mul(look, turn(angle))),
+      scale: field.scale * (chart.scale / field.scale) ** view.chart * zoom,
+      cx: Sky.lerp(field.x, chart.x, view.chart),
+      cy: Sky.lerp(field.y, chart.y, view.chart),
+      near: {}, // how close it is to each planet, as in view.near
+    };
+  };
 
   // The camera flies from `from` to `target`. Each is a function that returns a
   // camera, because the home view keeps turning.
@@ -100,7 +104,7 @@
         R = Sky.lookAt(f, [0, 0, 1], tilt);
         box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
         for (const v of pts) {
-          const k = Sky.stretch(Sky.dot(R.slice(6), v));
+          const k = Sky.stretch(Sky.dot(R.slice(6), v), sceneAt());
           const x = Sky.dot(R.slice(0, 3), v) * k;
           const y = Sky.dot(R.slice(3, 6), v) * k;
           box = {
@@ -217,53 +221,29 @@
   addEventListener("hashchange", followHash);
 
   // ---- switching between the field and the chart -------------------------
-  // The old picture stays on top and dissolves in blocks, 1/16 at a time, while
-  // the camera flies from where it was to the new home view.
-  const DISSOLVE = 0.7; // seconds
-  const old = document.createElement("canvas");
-  let dissolved = 16; // steps done
-  let dissolving = 0; // seconds since it started
-  const blocks = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((_, i, order) => {
-    const tile = document.createElement("canvas");
-    tile.width = tile.height = 8;
-    const at = order.indexOf(i);
-    tile.getContext("2d").fillRect((at % 4) * 2, (at >> 2) * 2, 2, 2);
-    return tile;
-  });
+  // Both show the same sky, only spread out differently. So everything slides from
+  // its place in one to its place in the other, while the grass moves out of the
+  // window and the circle's edge closes in. Pressing the button again on the way
+  // turns it around from where it is.
+  const SHIFT = 1.5; // seconds
+  const RIM_START = 4; // how much wider the circle's edge starts out than it ends up
+  const sceneAt = () => (Sky.scene === "chart" ? 1 : 0); // where view.chart belongs
+  let shift = sceneAt(); // the same, but moving at a steady speed
 
   Sky.show = (name) => {
     if (name === Sky.scene) return;
-
-    old.width = view.w;
-    old.height = view.h;
-    old.getContext("2d").drawImage(canvas, 0, 0);
-    dissolved = dissolving = 0;
-
-    const now = camera();
-    Sky.setScene(name);
+    Sky.scene = name;
+    measureHomes();
+    if (zoom !== 1) fly(home); // from where it is now
     zoom = 1;
-    resize();
-    from = () => now;
-    target = home;
-    progress = 0;
-    if (reduced.matches) {
-      progress = 1;
-      dissolved = 16;
-    }
+    if (view.section) view.section.reframe();
     Sky.emit("scene", name);
   };
 
-  function dissolve(dt) {
-    if (dissolved >= 16) return;
-
-    dissolving += dt;
-    const o = old.getContext("2d");
-    o.globalCompositeOperation = "destination-out";
-    for (; dissolved < Math.min(16, (dissolving / DISSOLVE) * 16); dissolved++) {
-      o.fillStyle = o.createPattern(blocks[dissolved], "repeat");
-      o.fillRect(0, 0, old.width, old.height);
-    }
-    g.drawImage(old, 0, 0);
+  function slide(dt) {
+    const step = reduced.matches ? 1 : dt / SHIFT;
+    shift = Sky.clamp(shift + (sceneAt() ? step : -step), 0, 1);
+    view.chart = Sky.ease(shift);
   }
 
   // ---- which planet or constellation is under the pointer ----------------
@@ -411,31 +391,38 @@
     view.h = canvas.height = Math.ceil(innerHeight / Sky.px);
     canvas.style.width = view.w * Sky.px + "px";
     canvas.style.height = view.h * Sky.px + "px";
-
-    // Field: from the pole out to just past the celestial equator.
-    centre = { x: view.w / 2, y: view.h / 2 };
-    view.homeScale = Math.max(view.h, view.w * 0.55) / 2 / 2.2;
-    // Chart: the whole circle just fits.
-    if (Sky.whole) {
-      let room = Math.min(view.h, view.w);
-      const list = document.getElementById("index").getBoundingClientRect();
-      if (Sky.sideways.matches) {
-        // On a phone held sideways it goes to the right of the list of sections.
-        const left = list.right / Sky.px;
-        centre.x = (left + view.w) / 2;
-        room = Math.min(room, view.w - left);
-      } else if (phone.matches) {
-        // On phones it goes between your name and the list of sections.
-        const links = document.querySelector("#intro .links").getBoundingClientRect();
-        const [top, bottom] = [links.bottom / Sky.px, list.top / Sky.px];
-        centre.y = (top + bottom) / 2;
-        room = Math.min(room, bottom - top);
-      }
-      view.homeScale = (Math.max(60, room) / 2 - 6) / 2;
-    }
+    measureHomes();
 
     if (view.section) view.section.reframe();
     Sky.emit("resize");
+  }
+
+  function measureHomes() {
+    const { field, chart } = homes;
+    field.x = chart.x = view.w / 2;
+    field.y = chart.y = view.h / 2;
+
+    // Field: from the pole out to just past the celestial equator.
+    field.scale = Math.max(view.h, view.w * 0.55) / 2 / 2.2;
+
+    // Chart: the whole circle just fits.
+    let room = Math.min(view.h, view.w);
+    const list = document.getElementById("index").getBoundingClientRect();
+    if (Sky.sideways.matches) {
+      // On a phone held sideways it goes to the right of the list of sections.
+      const left = list.right / Sky.px;
+      chart.x = (left + view.w) / 2;
+      room = Math.min(room, view.w - left);
+    } else if (phone.matches) {
+      // On phones it goes between your name and the list of sections.
+      const links = document.querySelector("#intro .links").getBoundingClientRect();
+      const [top, bottom] = [links.bottom / Sky.px, list.top / Sky.px];
+      chart.y = (top + bottom) / 2;
+      room = Math.min(room, bottom - top);
+    }
+    chart.scale = (Math.max(60, room) / 2 - 6) / 2;
+
+    view.homeScale = homes[Sky.scene].scale;
   }
   addEventListener("resize", resize);
   // Text changes size when the pixel fonts arrive, and the framing depends on it.
@@ -449,7 +436,7 @@
   function tick(stamp) {
     requestAnimationFrame(tick);
     // 30 fps is plenty when nothing moves fast.
-    const busy = progress < 1 || pointers.size || Sky.birdFlying;
+    const busy = progress < 1 || shift !== sceneAt() || pointers.size || Sky.birdFlying;
     if (stamp - last < (busy ? 12 : 30)) return;
 
     time.dt = Math.min(0.1, (stamp - last) / 1000);
@@ -462,12 +449,14 @@
     angle = skyAngle(time.date);
     Sky.placePlanets(time.date); // before the camera, which may be following one
 
+    slide(time.dt);
     if (progress < 1) progress = Math.min(1, progress + time.dt / FLIGHT);
     const cam = camera();
     view.R = Sky.fromQuat(cam.q);
     view.scale = cam.scale;
     view.cx = cam.cx;
     view.cy = cam.cy;
+    view.rim = 2 * view.scale * RIM_START ** (1 - view.chart);
     view.near = cam.near;
     view.zoom = zoom;
     view.focus = Sky.clamp(view.focus + (view.section ? time.dt : -time.dt) / FLIGHT, 0, 1);
@@ -484,10 +473,10 @@
       : "zoom-out";
     Sky.mouse = mouse; // CSS pixels, or null when the pointer is elsewhere
 
+    const showing = { field: view.chart < 1, chart: view.chart > 0 };
     for (const layer of Sky.layers) {
-      if (layer.draw && (!layer.scene || layer.scene === Sky.scene)) layer.draw(g, view, time);
+      if (layer.draw && (!layer.scene || showing[layer.scene])) layer.draw(g, view, time);
     }
-    dissolve(time.dt);
   }
 
   Sky.start = () => {

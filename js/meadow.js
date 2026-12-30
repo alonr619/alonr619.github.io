@@ -1,6 +1,7 @@
 // The field you are lying in, in the field scene: dark grass, leaves and small
 // flowers around the edge of the sky, all leaning towards the middle the way they
-// do when you look straight up. Zooming into a constellation lifts you out of it.
+// do when you look straight up. Zooming into a constellation lifts you out of it,
+// and so does switching to the chart.
 // (The idea comes from agniv.me.)
 (function () {
   // ---- things worth tuning -----------------------------------------------
@@ -49,6 +50,7 @@
   let flowers = [];
   let size = "";
   let painted = -1; // when the grass last moved
+  const OUT = -2; // or this, when there was none left to paint
 
   // A point on the screen's edge, a distance `d` along it, and the way inwards.
   function edge(d, w, h) {
@@ -162,7 +164,9 @@
     scene: "field",
     z: 35, // over the stars, but behind the planets so grass does not chop them up
     draw(g, view, time) {
-      if (view.focus >= 1) return;
+      // How far we have risen out of it. At 1 all of it is outside the window.
+      const risen = Math.min(1, Math.max(view.focus, view.chart) * 1.6);
+      if (risen === 1 && painted === OUT) return;
       if (size !== view.w + "x" + view.h) {
         size = view.w + "x" + view.h;
         W = sheet.width = view.w;
@@ -175,17 +179,17 @@
       }
       // Sway ten times a second, like hand-drawn frames.
       const step = Math.floor(time.now / 100);
-      if (view.focus > 0 || step !== painted) paint(view, time);
-      painted = view.focus > 0 ? -1 : step;
+      if (risen > 0 || step !== painted) paint(view, time, risen);
+      painted = risen === 1 ? OUT : risen > 0 ? -1 : step;
       g.drawImage(sheet, 0, 0);
     },
   });
 
-  function paint(view, time) {
+  function paint(view, time, risen) {
     pixels.fill(0);
 
     // Rising out of the grass: everything slides back past the edge it grows from.
-    const away = Sky.ease(Math.min(1, view.focus * 1.6)) * Math.min(view.w, view.h) * 0.45;
+    const away = Sky.ease(risen) * Math.min(view.w, view.h) * 0.45;
     const beat = time.reduced ? 0 : time.now / 1000;
     const breeze = (b) =>
       SWAY * (

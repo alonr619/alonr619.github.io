@@ -264,16 +264,16 @@
     return (flight = plan(Sky.view.w, Sky.view.h));
   };
   Sky.birdFlying = false;
-  Sky.on("scene", land);
 
   Sky.addLayer({
     name: "bird",
     z: 45, // in front of the planets
-    scene: "field",
     draw(g, view, time) {
       if (!flight) {
         const every = window.SITE.birdEvery;
-        if (!(every > 0) || time.reduced || view.focus > 0) return;
+        // One that is out when the scenes switch finishes its flight, but new ones
+        // only come over the grass.
+        if (!(every > 0) || time.reduced || view.focus > 0 || view.chart > 0) return;
         wait -= time.dt / every;
         if (wait > 0) return;
         wait = 0.5 + Math.random();
@@ -288,7 +288,7 @@
       const x = Math.round((step.x * view.w) / flight.w) - SIZE / 2;
       const y = Math.round((step.y * view.h) / flight.h) - SIZE / 2;
       // Grass is nearer than the bird, so cut out whatever is behind a blade.
-      if (Sky.grass && view.focus < 1) {
+      if (Sky.grass) {
         c.globalCompositeOperation = "destination-out";
         c.drawImage(Sky.grass, x, y, SIZE, SIZE, 0, 0, SIZE, SIZE);
         c.globalCompositeOperation = "source-over";

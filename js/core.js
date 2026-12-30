@@ -13,20 +13,25 @@
 //   smoothing, gradients, arcs or partial alpha on edges.
 //
 //   There are two scenes: "field" (lying in the grass) and "chart" (the whole
-//   sky in a circle). A layer with a `scene` is only drawn in that one.
-//   Sky.scene is the current one, and Sky.show(name) switches.
+//   sky in a circle). Sky.scene is the current one, and Sky.show(name) switches.
+//   Everything then slides from its place in one to its place in the other, and
+//   view.chart says how far along that is. A layer with a `scene` is only drawn
+//   while some of that scene is showing, so during a switch both kinds are.
 //
 //   view.w, view.h         canvas size in art pixels
 //   view.cx, view.cy       where the camera is pointing, in art pixels
 //   view.scale             art pixels per radian at the centre
 //   view.homeScale         the same, when fully zoomed out
+//   view.chart             0 = the field, 1 = the chart, in between while switching
+//   view.rim               radius of the circle's edge, in art pixels. It closes in
+//                          from outside the window as view.chart goes to 1
 //   view.focus             0 = home view, 1 = zoomed into a section
 //   view.section           the section being zoomed into, or null
 //   view.zoom              how far the visitor has zoomed in on the home view, 1 = not
 //   view.near              how close we are to each planet that opens, such as
 //                          { Moon: 0.5 }. 0 = home view, 1 = close enough to read it
 //   view.project(v, out)   direction -> out.x, out.y (floats). false = behind us
-//   view.unproject(x, y)   art pixel -> direction, or null outside the chart
+//   view.unproject(x, y)   art pixel -> direction, or null outside the circle
 //
 //   Directions are unit vectors [x, y, z] in equatorial coordinates; make them
 //   with Sky.vec(raDegrees, decDegrees).
@@ -161,19 +166,43 @@ window.Sky = (function () {
   };
 
   // ---- camera ------------------------------------------------------------
-  // How far things spread out as they get further from where the camera points,
-  // where z is 1 straight ahead and -1 right behind.
-  //   field   stereographic: shapes stay true, but only about half the sky fits
-  //   chart   equal-area: the whole sky fits in a circle of radius 2, and things
-  //           get squashed towards its edge
-  Sky.stretch = (z) => (Sky.whole ? Math.sqrt(2 / (1 + z)) : 2 / (1 + z));
+  Sky.scene = Object.keys(window.SITE.scenes || { field: {} })[0];
 
-  Sky.setScene = (name) => {
-    Sky.scene = name;
-    Sky.whole = name === "chart";
-    Sky.sceneOptions = (window.SITE.scenes || {})[name] || {};
+  // How far things spread out as they get further from where the camera points,
+  // where z is 1 straight ahead and -1 right behind. `chart` is as in view.chart.
+  //   0   stereographic: shapes stay true, but only about half the sky fits
+  //   1   equal-area: the whole sky fits in a circle of radius 2, and things get
+  //       squashed towards its edge
+  // Anything in between is a mix, which is how the one slides into the other.
+  Sky.stretch = (z, chart) => {
+    const k = 2 / (1 + z);
+    return chart === 0 ? k : chart === 1 ? Math.sqrt(k) : k ** (1 - chart / 2);
   };
-  Sky.setScene(Object.keys(window.SITE.scenes || { field: {} })[0]);
+
+  // The way back. `d` is the square of how far from the centre something is, where
+  // the circle of the chart has radius 1, and the answer is (1 + z) / 2. There is no
+  // formula for the mixes, so those come from a table, made again when `chart` changes.
+  const table = new Float64Array(514); // at d / (1 + d) = 0, 1/512, 2/512, ...
+  let tableFor = -1;
+  Sky.unstretch = (d, chart) => {
+    if (chart === 0) return 1 / (1 + d);
+    if (chart === 1) return Math.max(0, 1 - d);
+    if (tableFor !== chart) {
+      tableFor = chart;
+      for (let i = 0, c = 1; i < 512; i++) {
+        const at = i / (512 - i);
+        // Newton's method, starting from the answer before.
+        for (let n = 0; n < 4; n++) {
+          const p = at * c ** -chart;
+          c = Math.max(c / 4, c - (c + p * c - 1) / (1 + p * (1 - chart)));
+        }
+        table[i] = c;
+      }
+    }
+    const at = (d / (1 + d)) * 512;
+    const i = at | 0;
+    return table[i] + (table[i + 1] - table[i]) * (at - i);
+  };
 
   const view = (Sky.view = {
     w: 0,
@@ -182,6 +211,8 @@ window.Sky = (function () {
     cy: 0,
     scale: 100,
     homeScale: 100,
+    chart: Sky.scene === "chart" ? 1 : 0,
+    rim: 200,
     focus: 0,
     section: null,
     zoom: 1,
@@ -191,8 +222,8 @@ window.Sky = (function () {
     project(v, out) {
       const R = view.R;
       const z = R[6] * v[0] + R[7] * v[1] + R[8] * v[2];
-      if (z < (Sky.whole ? -0.9999999 : -0.86)) return false;
-      const k = view.scale * Sky.stretch(z);
+      if (z < (view.chart ? -0.9999999 : -0.86)) return false;
+      const k = view.scale * Sky.stretch(z, view.chart);
       out.x = view.cx + (R[0] * v[0] + R[1] * v[1] + R[2] * v[2]) * k;
       out.y = view.cy - (R[3] * v[0] + R[4] * v[1] + R[5] * v[2]) * k;
       return true;
@@ -203,11 +234,12 @@ window.Sky = (function () {
       const a = (x - view.cx) / (2 * view.scale);
       const b = (view.cy - y) / (2 * view.scale);
       const d = a * a + b * b;
-      if (Sky.whole && d >= 1) return null; // outside the circle
-      const k = Sky.whole ? 2 * Math.sqrt(1 - d) : 2 / (1 + d);
+      if (view.chart && d >= (view.rim / view.scale / 2) ** 2) return null;
+      const near = Sky.unstretch(d, view.chart);
+      const k = 2 * near ** (1 - view.chart / 2);
       const X = a * k;
       const Y = b * k;
-      const Z = Sky.whole ? 1 - 2 * d : k - 1;
+      const Z = 2 * near - 1;
       return [
         R[0] * X + R[3] * Y + R[6] * Z,
         R[1] * X + R[4] * Y + R[7] * Z,
