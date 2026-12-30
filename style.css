@@ -167,7 +167,7 @@ noscript { position: fixed; inset: var(--top) var(--side) auto; max-width: 480px
   pointer-events: auto;
   cursor: default;
   outline: none;
-  touch-action: none; /* a drag that begins here turns the sky */;
+  touch-action: none; /* a drag that begins here turns the sky */
 }
 a.hotspot { cursor: pointer; }
 .over, .under {
@@ -273,6 +273,10 @@ a.hotspot { cursor: pointer; }
   outline: none;
   text-align: center;
   text-wrap: balance;
+  cursor: grab;
+  touch-action: none; /* a drag that begins on the words turns the planet */
+  -webkit-user-select: none;
+  user-select: none;
   --shade: #0c1129; /* the darkest colour of the Moon */
   text-shadow:
     0 2px 0 var(--shade),
@@ -284,7 +288,12 @@ a.hotspot { cursor: pointer; }
 #words > * { animation-delay: calc(var(--turn) * 0.12s); }
 #words.waiting { visibility: hidden; }
 #words.waiting > * { animation: none; }
-#words.long { overflow-y: auto; pointer-events: auto; justify-content: flex-start; }
+#words.long {
+  overflow-y: auto;
+  pointer-events: auto;
+  touch-action: pan-y;
+  justify-content: flex-start;
+}
 #words h2 { font-size: 88px; font-weight: 400; line-height: 76px; }
 #words h3 { font-size: 33px; font-weight: 400; line-height: 36px; }
 #words ul { list-style: none; padding: 0; text-align: left; }
