@@ -14,7 +14,7 @@
   const F = Sky.flight;
   const { gl } = F;
   if (!gl) return;
-  const { view, lerp, RAD } = Sky;
+  const { view, clamp, lerp, RAD } = Sky;
   const { part } = F;
 
   // ---- things worth tuning -----------------------------------------------
@@ -27,7 +27,8 @@
   const MAP = view.w * view.h < 90000 ? 1024 : 2048; // its size in pixels, smaller on phones
   const GRAIN = 256; // size of the picture that gives everything its finer grain
 
-  const DOTS = 90000; // stars in the disc
+  const DOTS = 90000; // stars in the disc. Big screens draw them again, a little shifted, so
+  const DENSE = 0.6; // that there are at least this many for each art pixel
   const HALO = 2600; // lonely stars far above and below it
   const CLUSTERS = 170; // globular clusters, tight balls of old stars all around it
   const NEAR = 7000; // stars in each box around the camera
@@ -35,8 +36,9 @@
   const BAND_DOTS = 16000; // stars in the band, as seen from inside
 
   const BAND_COMES = [0.6, 2.1]; // zooms between which the band comes out, and goes
-  const BAND_GOES = [2.6, 3];
-  const VOLUME_COMES = [2.4, 2.9];
+  const BAND_SINKS = [2.25, 2.95]; // it gets flat as we rise, until it is only a bright line
+  const BAND_GOES = [2.7, 3];
+  const VOLUME_COMES = [2.55, 2.95];
   const DOTS_COME = [2.7, 3.7];
   const DOTS_GO = [5.4, 5.78];
   const GOES = [5.5, 5.78]; // js/flight/galaxies.js draws it from then on
@@ -44,7 +46,10 @@
   // How much light our eyes take in: [zoom, light]. A lot in the dark among the stars, less once
   // the bright disc lies in front of us, and more again when all of it is far away.
   const EYES = [[2.4, 0.6], [3, 0.32], [4.5, 0.85], [5.2, 0.85], [5.7, 1.3]];
-  const SLOW = 1 / 36; // when frames take longer than this, draw the clouds twice as coarse
+  // When frames take this much longer than they did before the clouds of the galaxy came, and
+  // there are fewer than 50 in a second, those are drawn twice as coarse from then on.
+  const SLOWER = 1.4;
+  const SMALL = 5.3; // but not from this zoom on, where they fill little of the screen
 
   // Axes: from the middle to the Sun, the way the disc turns there, and up (galactic north).
   const AXES = [F.galactic(180, 0), F.galactic(90, 0), F.galactic(0, 90)];
@@ -171,7 +176,8 @@
       dust += inDisc * exp(-max(r0 - 14.0, 0.0) / 26.0) *
         (3.0 * pow(web, 2.2) + 3.4 * pow(feathers, 2.2) * (0.3 + 0.8 * glow));
       // Two lanes along the front edges of the bar, into the middle.
-      vec2 b = vec2(p.x * ${COS_BAR} + p.y * ${SIN_BAR}, p.y * ${COS_BAR} - p.x * ${SIN_BAR}) + fine * 1.9 + bent;
+      vec2 b = fine * 1.9 + bent +
+        vec2(p.x * ${COS_BAR} + p.y * ${SIN_BAR}, p.y * ${COS_BAR} - p.x * ${SIN_BAR});
       float way = b.x < 0.0 ? -1.0 : 1.0;
       float bend = 0.35 + 2.0 * smoothstep(0.0, 12.0, abs(b.x));
       dust += 1.5 * bump(b.y * way - bend, 0.42 + 0.06 * abs(b.x)) *
@@ -271,12 +277,13 @@
     }`;
   sources.band = [F.EVERYWHERE, `
     uniform mat3 uAxes;
-    uniform float uMuch;
+    uniform float uMuch, uFlat;
     out vec4 color;
     ${BAND}
     void main() {
       vec3 d = uAxes * ray();
-      color = band(degrees(vec2(atan(d.y, -d.x), asin(clamp(d.z, -1.0, 1.0))))) * uMuch;
+      vec2 p = degrees(vec2(atan(d.y, -d.x), asin(clamp(d.z, -1.0, 1.0))));
+      color = band(vec2(p.x, p.y / uFlat)) * uMuch;
     }`];
 
   // The brightest of all the stars it is made of.
@@ -287,12 +294,12 @@
   sources.bandDots = [`
     in vec4 aSpot; // along and up in degrees, brightness, and how warm its colour is
     uniform mat3 uAxes;
-    uniform float uMuch;
+    uniform float uMuch, uFlat;
     out vec3 vColor;
     ${BAND}
     void main() {
       vec4 here = band(aSpot.xy);
-      vec2 p = radians(aSpot.xy);
+      vec2 p = radians(vec2(aSpot.x, aSpot.y * uFlat));
       gl_Position = place(vec3(-cos(p.x) * cos(p.y), sin(p.x) * cos(p.y), sin(p.y)) * uAxes);
       gl_PointSize = 1.0;
       float light = min(dot(here.rgb, vec3(1.3)), 1.0) * aSpot.z * uMuch;
@@ -301,8 +308,13 @@
     }`, DOT];
 
   // ---- light and dust, seen from anywhere --------------------------------
-  const grainAt = (at, wide) =>
-    `textureLod(uGrain, (${at}) / ${n(wide)}, log2(foot * ${n(GRAIN / wide)}))`;
+  // Each layer of grain is turned another way. Otherwise the same heaps would come back in
+  // rows, one behind the other.
+  const grainAt = (at, wide, turn) => {
+    const [c, s] = [n(Math.cos(turn) / wide), n(Math.sin(turn) / wide)];
+    return `textureLod(uGrain, (${at}) * mat2(${c}, ${s}, -${s}, ${c}),
+            log2(foot * ${n(GRAIN / wide)}))`;
+  };
   sources.volume = [F.EVERYWHERE, `
     uniform sampler2D uMap, uGrain;
     uniform vec3 uFrom; // where the camera is, from the middle
@@ -349,13 +361,14 @@
 
         if (up < 1.6) {
           float foot = far / uLens.x; // how wide a pixel is there
-          vec4 m = textureLod(uMap, p.xy / ${n(REACH * 2)} + 0.5, log2(foot * ${n(MAP / REACH / 2)}));
+          float level = log2(foot * ${n(MAP / REACH / 2)}); // of the small copies of the map
+          vec4 m = textureLod(uMap, p.xy / ${n(REACH * 2)} + 0.5, level);
           // The closer we are, the finer the grain. It also changes with height, so that clouds
           // have a shape. From far away the map has all there is to see.
-          vec4 n1 = ${grainAt("p.xy + p.z * vec2(0.3, -0.2)", 7)};
-          vec4 n2 = ${grainAt("p.xy - p.z * vec2(0.2, 0.3) + 0.63", 1.7)};
+          vec4 n1 = ${grainAt("p.xy + p.z * vec2(0.3, -0.2)", 7, 0.55)};
+          vec4 n2 = ${grainAt("p.xy - p.z * vec2(0.2, 0.3) + 0.63", 1.7, 1.02)};
           vec4 n3 = vec4(0.45, 0.3, 0.45, 0.3);
-          if (far < 9.0) n3 = ${grainAt("p.xy + p.z * vec2(-0.3, 0.2) + 0.31", 0.43)};
+          if (far < 9.0) n3 = ${grainAt("p.xy + p.z * vec2(-0.3, 0.2) + 0.31", 0.43, 2.2)};
           n1 = mix(vec4(0.48, 0.42, 0.48, 0.42), n1, 0.15 + 10.2 / (12.0 + far));
           float cloud = smoothstep(0.3, 0.66, n1.r) *
             (0.3 + 1.6 * smoothstep(0.32, 0.62, n2.r)) *
@@ -416,17 +429,19 @@
   sources.dots = [`
     in vec3 aPlace; // from the middle
     in vec4 aInk;   // its colour, and how bright it is
-    uniform float uLight, uSpin;
+    uniform float uLight, uSpin, uAgain; // uAgain: how many times they were drawn before
     out vec3 vColor;
     ${THROUGH}
     void main() {
       float c = cos(uSpin), s = sin(uSpin);
-      vec3 p = vec3(aPlace.x * c + aPlace.y * s, aPlace.y * c - aPlace.x * s, aPlace.z);
+      vec2 on = aPlace.xy;
+      if (uAgain > 0.0) on += fract(aPlace.yz * 37.7 + aPlace.x * 91.3 * uAgain) * 1.2 - 0.6;
+      vec3 p = vec3(on.x * c + on.y * s, on.y * c - on.x * s, aPlace.z);
       vec3 d = p - uFrom;
       gl_Position = place(d * uAxes);
       gl_PointSize = 1.0;
       float light = uLight * aInk.a * min(4000.0 / dot(d, d), 1.5);
-      vColor = aInk.rgb * light * through(p, mapAt(aPlace.xy, 1.5));
+      vColor = aInk.rgb * light * through(p, mapAt(on, 1.5));
       if (light < 0.01) gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
     }`, DOT];
 
@@ -553,7 +568,8 @@
     gl.deleteFramebuffer(frame);
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
-    while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED) yield;
+    // Not for ever, though: the next lines get it in any case.
+    for (let i = 0; i < 1e5 && gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED; i++) yield;
     gl.deleteSync(done);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, parcel);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all);
@@ -615,7 +631,7 @@
     const spots = new Float32Array(BAND_DOTS * 4);
     for (let i = 0; i < BAND_DOTS; i++) {
       const along = (random() + random() - 1) * 130;
-      const up = Sky.clamp(either() * Math.log(random() + 1e-3) * 6.5, -80, 80);
+      const up = clamp(either() * Math.log(random() + 1e-3) * 6.5, -80, 80);
       const warm = random() < 0.75 - Math.abs(along) / 90 ? random() : random() * 0.4;
       spots.set([along, up, 0.15 + 0.85 * random() ** 3, warm], i * 4);
       if (i % 4000 === 0) yield;
@@ -642,22 +658,29 @@
     return light;
   }
 
-  // Is this computer quick enough? Only asked while we move and the clouds are drawn.
+  // Is this computer quick enough? Its own pace is measured on the way to the clouds.
   let coarse = null; // the half size picture, once it is needed
-  let pace = 1 / 60; // seconds per frame, lately
-  let before = 0;
-  function watchPace(p, time) {
-    if (p.far !== before && before) pace = lerp(pace, Math.min(time.dt, 0.2), 0.08);
-    before = p.far;
+  let usual = 1 / 60; // seconds per frame without the clouds
+  let late = 0; // goes up with every slow frame, and down again with quick ones
+  let last = 0; // zoom, as only moving pictures count
+  function watchPace(zoom, dt) {
+    if (zoom === last || coarse) return;
+    last = zoom;
+    if (zoom < VOLUME_COMES[0]) usual = lerp(usual, dt, 0.08);
+    else late = Math.max(0, late + (dt > Math.max(1 / 50, usual * SLOWER) ? 2 : -1));
+    if (late <= 24) return;
+    coarse = F.target(1, 1); // drawVolume gives it its size
+    F.drawInto(F.picture);
+  }
+
+  function halfSize() {
     const [w, h] = [Math.ceil(view.w / 2), Math.ceil(view.h / 2)];
-    if (!coarse && pace < SLOW) return;
-    if (coarse && coarse.w === w && coarse.h === h) return;
-    if (coarse) {
+    if (coarse.w !== w || coarse.h !== h) {
       gl.deleteTexture(coarse.id);
       gl.deleteFramebuffer(coarse.frame);
+      coarse = F.target(w, h);
     }
-    coarse = F.target(w, h);
-    F.drawInto(F.picture);
+    return coarse;
   }
 
   function drawVolume(p, uSpin) {
@@ -667,13 +690,13 @@
       uMuch: part(p.zoom, ...VOLUME_COMES) * (1 - part(p.zoom, ...GOES)),
       uCover: part(p.zoom, 2.7, 3.4), // until then it lies over the site's own night
     };
-    if (!coarse) {
+    if (!coarse || p.zoom > SMALL) {
       programs.volume.use(look);
       F.screen();
       return;
     }
     gl.disable(gl.BLEND);
-    F.drawInto(coarse);
+    F.drawInto(halfSize());
     look.uSize = [coarse.w, coarse.h];
     look.uLens = [view.scale / 2, view.cx / 2, view.cy / 2];
     programs.volume.use(look);
@@ -696,23 +719,26 @@
       F.over();
       const uMuch = part(p.zoom, ...BAND_COMES) * (1 - part(p.zoom, ...BAND_GOES));
       if (uMuch > 0) {
-        programs.band.use({ uGrain: grain, uAxes: axes, uMuch });
+        const uFlat = 1 - 0.86 * part(p.zoom, ...BAND_SINKS);
+        programs.band.use({ uGrain: grain, uAxes: axes, uMuch, uFlat });
         F.screen();
         F.glow();
-        programs.bandDots.use({ uGrain: grain, uAxes: axes, uMuch });
+        programs.bandDots.use({ uGrain: grain, uAxes: axes, uMuch, uFlat });
         bandDots.draw(gl.POINTS);
         F.over();
       }
-      if (p.zoom > VOLUME_COMES[0]) {
-        watchPace(p, time);
-        drawVolume(p, uSpin);
-      }
+      watchPace(p.zoom, time.dt);
+      if (p.zoom >= VOLUME_COMES[0]) drawVolume(p, uSpin);
 
       F.glow();
       const light = part(p.zoom, ...DOTS_COME) * (1 - part(p.zoom, ...DOTS_GO));
       if (light > 0) {
-        programs.dots.use({ uMap: map, uFrom: from, uAxes: axes, uLight: light * 0.6, uSpin });
-        dots.draw(gl.POINTS);
+        const times = clamp(Math.ceil((view.w * view.h * DENSE) / DOTS), 1, 4);
+        for (let uAgain = 0; uAgain < times; uAgain++) {
+          const uLight = light * 0.6;
+          programs.dots.use({ uMap: map, uFrom: from, uAxes: axes, uLight, uSpin, uAgain });
+          dots.draw(gl.POINTS, uAgain ? DOTS : dots.count);
+        }
       }
       for (const uBox of BOXES) {
         // How much bigger the box is than how far we have come, as a power of ten.

@@ -25,6 +25,7 @@
   const F = Sky.flight;
   const { view } = Sky;
 
+  const TOO_SLOW = 0.13; // with this many seconds per frame for a while, we go back to the grass
   const STORY = ["telescope", "planets", "away", "back", "landing"];
 
   const scenes = {};
@@ -132,12 +133,12 @@
   // How far out the camera is after so many seconds: [seconds, log10 of the light years].
   // It goes through these points without a jolt, and rests where one follows another closely.
   const OUT = [
-    [0, -5], [1.6, -3.7], [4.2, -2.75], [6.2, -1.3], [8, 0.2], [11.5, 1.9], [14, 3.1],
-    [17, 4.25], [20, 4.93], [22.2, 4.98], [24.8, 6.4], [26.3, 6.62], [28.2, 7.3],
-    [30.4, 8.2], [34, 10.3], [37, 10.96], [39.5, 11.01],
+    [0, -5], [1.6, -3.7], [4.1, -2.75], [5, -1.3], [6.2, 0.2], [9.8, 1.9], [12.3, 3.1],
+    [15.3, 4.25], [18.3, 4.88], [20.5, 4.93], [23.2, 6.4], [24.7, 6.62], [26.6, 7.3],
+    [28.8, 8.2], [32.4, 10.3], [35.4, 10.96], [37.9, 11.01],
   ];
   const BACK = [
-    [0, 11.01], [0.5, 10.9], [3.6, -2.6], [4.4, -4.8], [5.2, -7.4], [6.3, -8.6], [7.4, -9.3],
+    [0, 11.01], [0.5, 10.9], [3.6, -2.6], [4.1, -4.6], [4.6, -7.3], [5.8, -8.6], [6.9, -9.3],
   ];
 
   // Smooth and never overshooting (Fritsch and Carlson's way of joining dots).
@@ -205,6 +206,8 @@
   let now = null; // { scene: its place in STORY, t, hold }
   let closing = 0; // while the eyes close and open again after skipping it
 
+  let last = 0; // when the last frame was, and how long they take lately, in seconds
+  let pace = 0;
   let left = null; // the camera as the last frame had it. js/main.js moves its own in between
 
   function next(i) {
@@ -226,6 +229,10 @@
       next(now.i);
       now.t = t;
     }
+    const real = performance.now() / 1000;
+    if (last) pace = Sky.lerp(pace, Math.min(0.3, real - last), 0.05);
+    last = real;
+    if (pace > TOO_SLOW && !now.hold) F.skip();
     let scene = scenes[STORY[now.i]];
     if (!now.hold) now.t += time.dt;
     while (!scene || now.t >= scene.seconds) {
@@ -245,6 +252,7 @@
   F.play = ({ scene = STORY[0], at = 0, zoom, hold = false, then = null } = {}) => {
     done = then;
     left = null;
+    last = pace = 0;
     now = { i: STORY.indexOf(scene), t: at, zoom, hold, started: false };
     hurry = true;
     document.body.classList.add("flying");

@@ -13,7 +13,7 @@
   const HOME = [-122.24, 37.87]; // longitude and latitude of Berkeley
   const SPIN = 34; // how many degrees it turns under you while you come closer
   const LANDED = [-9.3, 0.12]; // at this zoom you are this high up, in radiuses of the Earth
-  const DOT = [-4.4, -5.6]; // it lights up as a dot between these zooms
+  const DOT = [-6.5, -6.8]; // it lights up as a dot between these zooms
   // The Moon, in radiuses of the Earth from its middle: away from it towards you, to the
   // right and up. You just miss it.
   const MOON = [44, -8.5, 3];

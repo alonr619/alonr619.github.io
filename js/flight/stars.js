@@ -51,10 +51,14 @@
       return vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
     }`;
 
+  // Shaders are made ready one by one in F.prepare, as each takes a moment.
+  const sources = {};
+  const programs = {};
+
   // ---- the stars we know -------------------------------------------------
   // The same sizes, colours and twinkling as in js/figures.js. A star gets brighter as we get
   // nearer to it, and fainter when we leave it behind.
-  const starProgram = F.program(`
+  sources.star = [`
     in vec3 aPlace;   // light years from the Sun
     in vec4 aLook;    // magnitude, colour, how many stars are brighter, twinkle
     in float aKind;   // 0 = any star, 1 = joined by a line, 2 = by one of yours, 3 = gold
@@ -117,13 +121,13 @@
       else if (arm < (vSize < 3.0 ? 1.5 : vSize + step(3.5, vStep) + 0.5)) c = shade(vStep - 3.0);
       else discard;
       color = vec4(exact(c), 1.0 - uFree);
-    }`);
+    }`];
 
   // ---- the lines between them --------------------------------------------
   // Dots, as js/figures.js draws them. As long as the figures are flat a line is straight on
   // the screen. Later it is straight in space, and so slightly curved through our lens.
   const PIECES = 10; // of each line
-  const lineProgram = F.program(`
+  sources.line = [`
     in vec3 aFrom, aTo;
     in vec2 aBit; // how many pieces along, and 1 for the lines that are yours
     uniform vec3 uAt;
@@ -157,7 +161,8 @@
       vTotal = all;
       vMine = aBit.y;
       vec2 on = (here + 0.5) / uSize;
-      gl_Position = vHidden > 0.0 ? vec4(9.0, 9.0, 9.0, 1.0) : vec4(on.x * 2.0 - 1.0, 1.0 - on.y * 2.0, 0.0, 1.0);
+      gl_Position = vec4(on.x * 2.0 - 1.0, 1.0 - on.y * 2.0, 0.0, 1.0);
+      if (vHidden > 0.0) gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
     }`, `
     in float vWalk, vHidden;
     flat in float vTotal, vMine;
@@ -173,7 +178,7 @@
         : ${vec3(BLUE.map((n, i) => lerp(NIGHT[i], n, OTHER_LINE)))};
       float a = vMine > 0.5 ? uStrong.x : uStrong.y;
       color = vec4(exact(c * a), a);
-    }`);
+    }`];
 
   // ---- reading the catalogue ---------------------------------------------
   let stars = null; // the ones in data/stars.js
@@ -194,7 +199,7 @@
       look.push(s.mag, s.hue, s.rank, s.phase);
       kind.push(s.kind);
     }
-    return F.mesh(starProgram, {
+    return F.mesh(programs.star, {
       aPlace: { data: new Float32Array(place), size: 3 },
       aLook: { data: new Float32Array(look), size: 4 },
       aKind: { data: new Float32Array(kind), size: 1 },
@@ -244,7 +249,7 @@
         }
       }
     }
-    lines = F.mesh(lineProgram, {
+    lines = F.mesh(programs.line, {
       aFrom: { data: new Float32Array(from), size: 3 },
       aTo: { data: new Float32Array(to), size: 3 },
       aBit: { data: new Float32Array(bit), size: 2 },
@@ -293,7 +298,7 @@
   ];
   const NODES = 220; // corners of each orbit, closer together near the planet
 
-  const orbitProgram = F.program(`
+  sources.orbit = [`
     in vec4 aNode; // AU from its planet, and how far round it is, 0 to 1
     uniform vec3 uFrom; // from the camera to the planet, in AU
     uniform float uLight;
@@ -305,10 +310,10 @@
     }`, `
     in float vLight;
     out vec4 color;
-    void main() { color = vec4(${vec3(ORBIT)}, 1.0) * vLight; }`);
+    void main() { color = vec4(${vec3(ORBIT)}, 1.0) * vLight; }`];
 
   // A few bright pixels: planets, and the Sun with the cross of light around it.
-  const sparkProgram = F.program(`
+  sources.spark = [`
     uniform vec3 uFrom;
     uniform float uArm;
     ${F.SNAP}
@@ -328,25 +333,24 @@
       if (uArm > 1.5) {
         // A crisp little star: a hot middle, and arms that thin out.
         float hot = floor(uArm * 0.34);
-        if (off < 0.5) light = max(light, far <= hot ? 1.0 : 0.78 - 0.62 * (far - hot) / (uArm - hot));
+        float arm = 0.85 - 0.6 * (far - hot) / (uArm - hot);
+        if (off < 0.5) light = max(light, far <= hot ? 1.0 : arm);
         else if (far <= hot && q.x + q.y <= hot * 1.5 + 0.5) light = 0.9;
         else if (q.x + q.y <= hot * 2.0 + 0.5) light = 0.3;
       } else if (uArm > 0.5 && off < 0.5) light = max(light, 0.42);
       if (light <= 0.0) discard;
       vec3 c = mix(uColor, vec3(1.0), smoothstep(0.8, 1.0, light) * step(1.5, uArm));
       color = vec4(exact(c * light), light) * uLight;
-    }`);
-  const spark = F.mesh(sparkProgram, { aNone: { data: new Float32Array(1), size: 1 } });
+    }`];
+  let spark = null;
 
   const planets = [];
   function makeOrbits() {
     for (const [hex, size, e, near, tilt, node, now, given] of PLANETS) {
-      // The orbit as a flat oval, turned the way it lies in space. One that has to go through
-      // a given place starts from there, and there it crosses the plane of the Earth.
-      const [a, b] = given
-        ? [Sky.unit(given), null]
-        : [F.ecliptic(node, 0), null];
-      const c = b || F.ecliptic(0, 90);
+      // The orbit is an oval, tilted around the line where it crosses the plane of the Earth.
+      // A planet with a given place is just crossing it.
+      const a = given ? Sky.unit(given) : F.ecliptic(node, 0);
+      const c = F.ecliptic(0, 90);
       const side = Sky.cross(c, a);
       const [ct, st] = [Math.cos(tilt * Sky.RAD), Math.sin(tilt * Sky.RAD)];
       const up = side.map((n, i) => n * ct + c[i] * st);
@@ -359,27 +363,27 @@
       const home = at(start);
       const nodes = [];
       for (let i = 0; i <= NODES; i++) {
+        // Half a turn back to half a turn ahead, which it passed before all that is behind it.
         const u = (i / NODES) * 2 - 1;
-        const turn = Math.PI * u * Math.abs(u) ** 1.6;
-        const p = at(start + turn);
-        // It has just been where the turn is negative.
-        nodes.push(...p.map((n, k) => n - home[k]), turn > 0 ? 1 : -turn / (2 * Math.PI));
-      }
-      // Behind the planet all the way round: the half ahead of it was passed before that.
-      for (let i = 0; i <= NODES; i++) {
-        const u = (i / NODES) * 2 - 1;
-        if (u > 0) nodes[i * 4 + 3] = 1 - (u * u ** 1.6) / 2;
+        const turn = (Math.sign(u) * Math.abs(u) ** 2.6) / 2;
+        const p = at(start + turn * 2 * Math.PI);
+        nodes.push(...p.map((n, k) => n - home[k]), turn > 0 ? 1 - turn : -turn);
       }
       planets.push({
         color: rgb(hex),
         size,
         at: home,
-        orbit: F.mesh(orbitProgram, { aNode: { data: new Float32Array(nodes), size: 4 } }),
+        orbit: F.mesh(programs.orbit, { aNode: { data: new Float32Array(nodes), size: 4 } }),
       });
     }
   }
 
   F.prepare(function* () {
+    for (const name in sources) {
+      programs[name] = F.program(...sources[name]);
+      yield;
+    }
+    spark = F.mesh(programs.spark, { aNone: { data: new Float32Array(1), size: 1 } });
     yield* readStars();
     yield* readFaintStars();
     makeOrbits();
@@ -396,19 +400,22 @@
       const light = come * part(size, 1.6, 9);
       if (light <= 0) continue;
       for (let i = 0; i < 3; i++) from[i] = planet.at[i] - p.at[i] / AU;
-      orbitProgram.use({ uFrom: from, uLight: light });
+      programs.orbit.use({ uFrom: from, uLight: light });
       planet.orbit.draw(gl.LINE_STRIP);
     }
     for (const planet of planets) {
       const size = planet.size * wide;
       for (let i = 0; i < 3; i++) from[i] = planet.at[i] - p.at[i] / AU;
       const away = Math.hypot(...from);
-      // js/flight/earth.js draws the Earth once it is more than a dot.
       let light = part(size, 1.2, 5);
-      if (planet.size === 1 && p.homing) light *= part(away, 0.01, 0.02);
+      let arm = planet.size > 4 && size > 26 ? 1 : 0;
+      if (planet.size === 1 && p.homing) {
+        // The one we are going to. js/flight/earth.js draws it once it is more than a dot.
+        light *= part(away, 0.004, 0.009);
+        arm = away < 1.5 ? 2 : away < 4 ? 1 : 0;
+      }
       if (light <= 0) continue;
-      const arm = planet.size > 4 && size > 26 ? 1 : 0;
-      sparkProgram.use({ uFrom: from, uArm: arm, uColor: planet.color, uLight: light });
+      programs.spark.use({ uFrom: from, uArm: arm, uColor: planet.color, uLight: light });
       spark.draw(gl.POINTS);
     }
   }
@@ -426,7 +433,7 @@
     const light = 1 - part(zoom, 1.4, 1.9);
     if (light <= 0) return;
     F.over();
-    sparkProgram.use({ uFrom: from, uArm: arm, uColor: SUN, uLight: light });
+    programs.spark.use({ uFrom: from, uArm: arm, uColor: SUN, uLight: light });
     spark.draw(gl.POINTS);
   }
 
@@ -456,12 +463,12 @@
         strong[0] = own ? shown : 0;
         strong[1] = others * shown;
         const uBend = part(p.zoom, OWN_SKY, -0.6);
-        lineProgram.use({ uAt: p.at, uBend, uStrong: strong, uFree: free });
+        programs.line.use({ uAt: p.at, uBend, uStrong: strong, uFree: free });
         if (strong[0] + strong[1] > 0) lines.draw(gl.LINES);
       }
       if (own && p.zoom < STARS_GO[1]) {
         const { shown: most, bright, boost } = Sky.starsShown(view);
-        starProgram.use({
+        programs.star.use({
           uAt: p.at,
           uBeat: time.now / 1000,
           uShown: most,
