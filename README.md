@@ -131,12 +131,13 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
 | `js/bird.js` | the small bird that sometimes flits across the `field` version |
 | `js/figures.js` | stars and constellation lines |
+| `js/faint-stars.js` | how many stars show at each zoom, and the ones too faint to see without zooming in |
 | `js/labels.js` | text around a star, and its links |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
 | `js/speed-slider.js` | temporary slider for trying out how fast the sky turns. The top of the file says how to remove it |
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
-| `tools/build-data.js` | rebuilds `data/stars.js` and `data/constellations.js` |
+| `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, starting from the real sidereal time in Berkeley, sped up by `timeLapse`.

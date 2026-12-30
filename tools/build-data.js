@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Regenerates data/stars.js and data/constellations.js from the d3-celestial
-// catalogue (BSD-3, https://github.com/ofrohn/d3-celestial).
+// Regenerates data/stars.js, data/faint-stars.js and data/constellations.js from the
+// d3-celestial catalogue (BSD-3, https://github.com/ofrohn/d3-celestial).
 // You only need this if you want more/fewer background stars.
 //
 //   npm pack d3-celestial && tar xzf d3-celestial-*.tgz
@@ -14,6 +14,7 @@ const path = require("path");
 const SRC = process.argv[2];
 const OUT = path.join(__dirname, "..", "data");
 const FAINTEST = 6.5; // naked-eye limit
+const FAINTEST_ZOOMED = 8; // for data/faint-stars.js, and as far as stars.8.json goes
 
 if (!SRC) {
   console.error("usage: node tools/build-data.js <path to d3-celestial/data>");
@@ -169,8 +170,38 @@ fs.writeFileSync(
     Object.entries(desig).map(([h, n]) => `  ${h}: ${JSON.stringify(n)}`).join(",\n") +
     "\n};\n"
 );
+// ---- the faintest stars, packed small -------------------------------------
+// They come in steps of 0.1 magnitude, brightest first, and in each step in order of
+// right ascension. Three bytes each: 8 bits for how much further along the right
+// ascension is than the last one's (8192 to a circle), 13 for the declination (0 is the
+// south pole, 8191 the north pole) and 3 for the colour, as `hue` in js/catalog.js.
+const hue = (bv) => [-0.05, 0.2, 0.5, 0.9, 1.4].filter((limit) => bv >= limit).length;
+const steps = [];
+const bytes = [];
+let last = 0;
+for (let m = FAINTEST; m < FAINTEST_ZOOMED - 0.05; m += 0.1) {
+  const step = stars
+    .filter((s) => !used.has(s.hip) && s.mag > m + 1e-9 && s.mag <= m + 0.1 + 1e-9)
+    .sort((a, b) => a.ra - b.ra);
+  steps.push(step.length);
+  for (const s of step) {
+    const ra = Math.round((s.ra / 360) * 8192) % 8192;
+    const ahead = (ra - last + 8192) % 8192;
+    if (ahead > 255) throw new Error(`HIP ${s.hip} is too far from the one before it`);
+    last = ra;
+    const rest = (Math.round(((s.dec + 90) / 180) * 8191) << 3) | hue(s.bv);
+    bytes.push(ahead, rest >> 8, rest & 255);
+  }
+}
+fs.writeFileSync(
+  path.join(OUT, "faint-stars.js"),
+  banner +
+    "// Stars too faint to see without zooming in. The script says how they are packed.\n" +
+    `window.FAINT_STARS = {\n  steps: ${JSON.stringify(steps).replace(/,/g, ", ")},\n` +
+    `  stars: "${Buffer.from(bytes).toString("base64")}",\n};\n`
+);
 console.log(
-  `${keep.length} stars, ${Object.keys(cons).length} constellations, ` +
+  `${keep.length} + ${bytes.length / 3} stars, ${Object.keys(cons).length} constellations, ` +
     `${misses.length} unmatched vertices`,
   misses.slice(0, 10)
 );
