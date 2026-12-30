@@ -1,14 +1,15 @@
+// The lines join the first 17 stars. The rest are bright stars around them, to use last. The
+// spare ones of both go from the most room to the least.
 SECTIONS.push({
   constellation: "Ophiuchus",
   title: "shortform",
   description: "I read way too much shortform content,\nbut here are some of the best bangers I know of.",
   stars: [
     "Rasalhague", "Kappa Ophiuchi", "Marfik", "Yed Prior", "Zeta Ophiuchi", "Sabik",
-    "Nu Ophiuchi", "Cebalrai", "Theta Ophiuchi", "Chi Ophiuchi", "45 Ophiuchi",
-    "72 Ophiuchi", "70 Ophiuchi", "47 Ophiuchi", "Rho Ophiuchi", "Sigma Ophiuchi",
-    "Xi Ophiuchi", "Mu Ophiuchi", "Upsilon Ophiuchi", "Bake-eo", "Omega Ophiuchi",
-    "Phi Ophiuchi", "Guniibuu", "Psi Ophiuchi", "Yed Posterior", "68 Ophiuchi",
-    "67 Ophiuchi", "44 Ophiuchi",
+    "Nu Ophiuchi", "Cebalrai", "45 Ophiuchi", "Rho Ophiuchi", "Phi Ophiuchi",
+    "Theta Ophiuchi", "Psi Ophiuchi", "Upsilon Ophiuchi", "Bake-eo", "Chi Ophiuchi",
+    "Yed Posterior", "47 Ophiuchi", "72 Ophiuchi", "70 Ophiuchi", "Mu Ophiuchi",
+    "Sigma Ophiuchi", "Xi Ophiuchi", "20 Ophiuchi", "Omega Ophiuchi",
   ],
   items: [
     {

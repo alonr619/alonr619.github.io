@@ -83,9 +83,9 @@ window.STAR_NAMES = {
 
   // Camelopardalis
   17959: "Shaowei", // Gamma Camelopardalis
-  17884: "Custos", // HD 23475
-  29997: "Shangwei", // HIP 29997
-  33694: "Tonglingxing", // HIP 33694
+  17884: "Custos", // BE Camelopardalis
+  29997: "Shangwei", // HD 42818
+  33694: "Tonglingxing", // HD 49878
 
   // Cancer
   44066: "Acubens", // Alpha Cancri
@@ -116,6 +116,7 @@ window.STAR_NAMES = {
 
   // Capricornus
   100027: "Sukhurmashu", // Alpha 1 Capricorni
+  100064: "Algedi", // Alpha 2 Capricorni
   100345: "Dabih", // Beta Capricorni
   106985: "Nashira", // Gamma Capricorni
   107556: "Deneb Algedi", // Delta Capricorni
@@ -254,6 +255,7 @@ window.STAR_NAMES = {
   18543: "Zaurak", // Gamma Eridani
   17378: "Rana", // Delta Eridani
   16537: "Ran", // Epsilon Eridani
+  15197: "Zibal", // Zeta Eridani
   13701: "Azha", // Eta Eridani
   13847: "Acamar", // Theta 1 Eridani
   19587: "Beid", // Omicron 1 Eridani
@@ -352,6 +354,7 @@ window.STAR_NAMES = {
   92420: "Sheliak", // Beta Lyrae
   93194: "Sulafat", // Gamma Lyrae
   92791: "Jiantai", // Delta 2 Lyrae
+  91919: "Pongaponga", // Epsilon 1 Lyrae
   91971: "Kautoki", // Zeta 1 Lyrae
   94481: "Aladfar", // Eta Lyrae
   94713: "Ninnisig", // Theta Lyrae
@@ -430,6 +433,7 @@ window.STAR_NAMES = {
   17529: "Aladud", // Nu Persei
   18614: "Menkib", // Xi Persei
   17448: "Atik", // Omicron Persei
+  16335: "Almabid", // Sigma Persei
   8068: "Dajiangjunbei", // Phi Persei
   13254: "Tobo", // 16 Persei
 
@@ -473,6 +477,7 @@ window.STAR_NAMES = {
   // Sagittarius
   95347: "Rukbat", // Alpha Sagittarii
   95241: "Arkab Prior", // Beta 1 Sagittarii
+  95294: "Arkab Posterior", // Beta 2 Sagittarii
   88635: "Alnasl", // Gamma 2 Sagittarii
   89931: "Kaus Media", // Delta Sagittarii
   90185: "Kaus Australis", // Epsilon Sagittarii
@@ -504,6 +509,7 @@ window.STAR_NAMES = {
   78104: "Iklil", // Rho Scorpii
   80112: "Alniyat", // Sigma Scorpii
   81266: "Paikauhale", // Tau Scorpii
+  85696: "Lesath", // Upsilon Scorpii
   87261: "Fuyue", // G Scorpii
 
   // Scutum

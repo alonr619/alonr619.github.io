@@ -155,7 +155,7 @@
         con.screen = { x: 0, y: 0, visible: false };
         con.figure.forEach((s) => owner.set(s.hip, con));
       }
-      // Some stars are in two figures. A section's own stars always go with it.
+      // A section's own stars always go with it.
       for (const { con, spots } of Sky.sections) {
         spots.forEach((s) => owner.set(s.star.hip, con));
       }
@@ -169,6 +169,8 @@
 
       for (const con of Object.values(Sky.constellations)) {
         const on = con === Sky.hovered || con === active;
+        // Some stars are in two figures. They go with the one that lights up.
+        if (on) con.figure.forEach((s) => s.item || owner.set(s.hip, con));
         con.pop = Sky.clamp(con.pop + (on ? time.dt * 3.5 : -time.dt * 3), 0, 1);
         con.screen.visible = view.project(con.center, out);
         con.screen.x = out.x;

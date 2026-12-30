@@ -38,7 +38,7 @@ SECTIONS.push({
 });
 ```
 
-The first item goes on the first star, the second on the second, and so on. The star list is longer than the item list on purpose: **to add something, add an item and leave the stars alone.** Spare stars still show up, with only their name. `null` in the item list skips a star.
+The first item goes on the first star, the second on the second, and so on. The star list is longer than the item list on purpose: **to add something, add an item and leave the stars alone.** Spare stars still show up if the lines join them, with only their name. `null` in the item list skips a star.
 
 Star names are proper names (`"Rigel"`) or catalogue names (`"Beta Pavonis"`). If the list runs out, or you leave `stars` out completely, stars are picked for you.
 
@@ -166,4 +166,4 @@ Both versions are centred on the south celestial pole, because most of the const
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 
-Star positions and figures come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
+Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). The constellation figures are those of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, taken from [Stellarium](https://stellarium.org) (CC BY-SA 4.0) and joined into chains in `data/constellations.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
