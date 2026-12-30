@@ -1,15 +1,17 @@
 // The first item goes on the first star, the second on the second, and so on.
 // To add something, just add an item: the spare stars at the end of the list are
 // waiting for it. See README.md for all the options.
+//
+// The lines join the first 13 stars. The rest are bright stars around them, to use last.
 SECTIONS.push({
   constellation: "Cetus",
   title: "hobbies",
   description: "",
   stars: [
     "Diphda", "Iota Ceti", "Gajahmina", "Tiancang", "Tau Ceti", "Baten Kaitos",
-    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Alnaamaat", "7 Ceti",
-    "Sigma Ceti", "Phi 1 Ceti", "Tianhun", "46 Ceti", "Kappa Ceti", "Lambda Ceti",
-    "Epsilon Ceti", "Bawy", "6 Ceti", "Sawyqed", "Nu Ceti", "Chugao", "Hydor",
+    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Lambda Ceti", "Sawyqed",
+    "Sigma Ceti", "Tianhun", "Hydor", "Alnaamaat", "Phi 1 Ceti", "Kappa Ceti",
+    "Epsilon Ceti", "Bawy", "Chugao", "7 Ceti", "Nu Ceti", "6 Ceti",
   ],
   items: [
     { above: "gym", icon: "weight" },

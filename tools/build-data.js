@@ -1,23 +1,32 @@
 #!/usr/bin/env node
-// Regenerates data/stars.js, data/faint-stars.js and data/constellations.js from the
-// d3-celestial catalogue (BSD-3, https://github.com/ofrohn/d3-celestial).
+// Regenerates data/stars.js, data/faint-stars.js and data/constellations.js.
 // You only need this if you want more/fewer background stars.
 //
 //   npm pack d3-celestial && tar xzf d3-celestial-*.tgz
-//   node tools/build-data.js package/data
+//   node tools/build-data.js package/data path/to/modern_iau/constellationship.fab
+//
+// The stars and their catalogue names come from d3-celestial (BSD-3,
+// https://github.com/ofrohn/d3-celestial).
+//
+// The figures are the ones on the charts of the International Astronomical Union, which
+// it made with Sky & Telescope magazine. They come from Stellarium 23
+// (https://stellarium.org, CC BY-SA 4.0), where the file is in skycultures/modern_iau of
+// its data folder, or in the Ubuntu package stellarium-data.
 //
 // Star names can be corrected by hand in data/star-names.js; this script
 // never touches that file.
 const fs = require("fs");
 const path = require("path");
 
-const SRC = process.argv[2];
+const [SRC, FIGURES] = process.argv.slice(2);
 const OUT = path.join(__dirname, "..", "data");
 const FAINTEST = 6.5; // naked-eye limit
 const FAINTEST_ZOOMED = 8; // for data/faint-stars.js, and as far as stars.8.json goes
 
-if (!SRC) {
-  console.error("usage: node tools/build-data.js <path to d3-celestial/data>");
+if (!SRC || !FIGURES) {
+  console.error(
+    "usage: node tools/build-data.js <path to d3-celestial/data> <path to constellationship.fab>"
+  );
   process.exit(1);
 }
 
@@ -32,33 +41,13 @@ const stars = read("stars.8.json").features.map((f) => ({
   bv: parseFloat(f.properties.bv) || 0,
 }));
 const names = read("starnames.json");
-const lines = read("constellations.lines.json").features;
 const info = read("constellations.json").features;
 
-// ---- matching line ends to stars -----------------------------------------
 const rad = Math.PI / 180;
-const vec = (ra, dec) => [
-  Math.cos(dec * rad) * Math.cos(ra * rad),
-  Math.cos(dec * rad) * Math.sin(ra * rad),
-  Math.sin(dec * rad),
-];
-stars.forEach((s) => (s.v = vec(s.ra, s.dec)));
-
-// A line vertex is only a coordinate, so find the star sitting on it. Brighter
-// stars win ties, otherwise faint optical companions steal the vertex.
-function starAt([ra, dec]) {
-  const v = vec((ra + 360) % 360, dec);
-  let best = null;
-  let bestScore = Infinity;
-  for (const s of stars) {
-    const dot = v[0] * s.v[0] + v[1] * s.v[1] + v[2] * s.v[2];
-    if (dot < 0.99995) continue; // about 0.6 degrees
-    const deg = Math.acos(Math.min(1, dot)) / rad;
-    const score = deg + s.mag * 0.02;
-    if (score < bestScore) [best, bestScore] = [s, score];
-  }
-  return best;
-}
+stars.forEach((s) => {
+  const [ra, dec] = [s.ra * rad, s.dec * rad];
+  s.v = [Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)];
+});
 
 // ---- naming --------------------------------------------------------------
 const GREEK = {
@@ -81,7 +70,20 @@ for (const f of info) {
   };
 }
 
+// Stars that d3-celestial has no name for, or the wrong one, checked against the lists in
+// stars/default of Stellarium's data folder.
+const CORRECTED = {
+  23595: "Gamma 1 Caeli",
+  27890: "HD 40409", // 36 is its number in another catalogue than Flamsteed's
+  29997: "HD 42818",
+  33694: "HD 49878",
+  37229: "k Puppis", // not the Greek letter kappa
+  44700: "HD 77912",
+  109754: "HD 211073",
+};
+
 function designation(hip) {
+  if (CORRECTED[hip]) return CORRECTED[hip];
   const n = names[hip];
   if (!n || !cons[n.c]) return null;
   const gen = cons[n.c].genitive;
@@ -92,27 +94,47 @@ function designation(hip) {
   }
   if (n.flam) return `${n.flam} ${gen}`;
   if (n.bayer) return `${n.bayer} ${gen}`;
+  if (n.var) return `${n.var} ${gen}`; // as a star that changes in brightness
   return n.hd || n.hip || null;
 }
 
 // ---- stick figures -------------------------------------------------------
-const used = new Set(); // stars that are part of a figure
-const misses = []; // line ends with no star on them
-for (const f of lines) {
-  const c = cons[f.id.replace(/\d$/, "")];
-  for (const poly of f.geometry.coordinates) {
-    const hips = [];
-    for (const p of poly) {
-      const s = starAt(p);
-      if (!s) {
-        misses.push(`${f.id} ${p}`);
-        continue;
-      }
-      if (hips[hips.length - 1] !== s.hip) hips.push(s.hip);
-      used.add(s.hip);
-    }
-    if (hips.length > 1) c.lines.push(hips);
+// The lines of a figure as chains of stars, each carrying on from the end of another
+// where it can. The file says some of them twice, and has a few from a star to itself.
+function chainsOf(pairs) {
+  const chains = [];
+  const drawn = new Set();
+  for (const [a, b] of pairs) {
+    const line = [a, b].sort().join();
+    if (a === b || drawn.has(line)) continue;
+    drawn.add(line);
+    const chain = chains.findLast((c) => [c[0], c.at(-1)].some((end) => end === a || end === b));
+    if (!chain) chains.push([a, b]);
+    else if (chain.at(-1) === a) chain.push(b);
+    else if (chain.at(-1) === b) chain.push(a);
+    else chain.unshift(chain[0] === a ? b : a);
   }
+  return chains;
+}
+
+// Each line of the file: a constellation, how many lines it has, and the two stars at the
+// ends of each, by Hipparcos id.
+const known = new Set(stars.map((s) => s.hip));
+const used = new Set(); // stars that are part of a figure
+for (const row of fs.readFileSync(FIGURES, "utf8").split("\n")) {
+  const [id, count, ...hips] = row.trim().split(/\s+/);
+  if (!id || id.startsWith("#")) continue;
+  const pairs = [];
+  for (let i = 0; i < hips.length; i += 2) pairs.push([+hips[i], +hips[i + 1]]);
+  if (!cons[id] || pairs.length !== +count) throw new Error(`cannot read the figure of ${id}`);
+  for (const hip of pairs.flat()) {
+    if (!known.has(hip)) throw new Error(`HIP ${hip} in ${id} is not in the star catalogue`);
+    used.add(hip);
+  }
+  cons[id].lines = chainsOf(pairs);
+}
+for (const [id, c] of Object.entries(cons)) {
+  if (!c.lines.length) throw new Error(`there is no figure for ${id}`);
 }
 
 // ---- bright stars off the figures ----------------------------------------
@@ -148,6 +170,10 @@ for (const hip of labelled) desig[hip] = designation(hip) || `HIP ${hip}`;
 
 const banner =
   "// Generated by tools/build-data.js from d3-celestial (BSD-3). Do not edit by hand.\n";
+const figuresFrom =
+  "// The figures are those of the charts of the International Astronomical Union and Sky &\n" +
+  "// Telescope, taken from Stellarium (https://stellarium.org) and joined into chains. They\n" +
+  "// are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).\n";
 const r2 = (x) => +x.toFixed(2);
 fs.writeFileSync(
   path.join(OUT, "stars.js"),
@@ -161,6 +187,7 @@ fs.writeFileSync(
 fs.writeFileSync(
   path.join(OUT, "constellations.js"),
   banner +
+    figuresFrom +
     "// lines: stick figure as chains of Hipparcos ids. others: bright stars off the figure.\n" +
     "window.SKY_CONSTELLATIONS = {\n" +
     Object.entries(cons).map(([id, c]) => `  ${id}: ${JSON.stringify(c)}`).join(",\n") +
@@ -201,7 +228,5 @@ fs.writeFileSync(
     `  stars: "${Buffer.from(bytes).toString("base64")}",\n};\n`
 );
 console.log(
-  `${keep.length} + ${bytes.length / 3} stars, ${Object.keys(cons).length} constellations, ` +
-    `${misses.length} unmatched vertices`,
-  misses.slice(0, 10)
+  `${keep.length} + ${bytes.length / 3} stars, ${Object.keys(cons).length} constellations`
 );

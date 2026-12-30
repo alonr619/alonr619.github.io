@@ -8,9 +8,9 @@ SECTIONS.push({
   description: "",
   // Stars right next to another one are left out, so that a finger can tell them apart.
   stars: [
-    "Cursa", "Nu Eridani", "Beid", "Zaurak", "Ran", "Azha", "Tau 1 Eridani",
-    "Tau 3 Eridani", "Tau 6 Eridani", "Theemin", "g Eridani", "y Eridani", "82 Eridani",
-    "Acamar", "Iota Eridani", "Kappa Eridani", "Phi Eridani", "Chi Eridani", "Achernar",
+    "Cursa", "Nu Eridani", "Beid", "Zaurak", "Ran", "Azha", "Tau 1 Eridani", "Tau 3 Eridani",
+    "Tau 6 Eridani", "Theemin", "g Eridani", "y Eridani", "82 Eridani", "Acamar",
+    "s Eridani", "Kappa Eridani", "Chi Eridani", "Achernar",
   ],
   items: [
     { photo: "san-luis-reservoir.jpg", caption: "Aug 2024, San Luis Reservoir" },

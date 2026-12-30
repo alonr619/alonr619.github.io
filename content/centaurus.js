@@ -1,16 +1,15 @@
-// The stick figure has fewer stars than this list, so some items sit on bright
-// neighbours. Nu Centauri is left out because it almost touches Mu.
+// The lines join the first 21 stars, one for each item, so there are none left over. The
+// next item would go on a bright star beside them.
 SECTIONS.push({
   constellation: "Centaurus",
   title: "media",
   description: "I watch a lot of movies and tv shows! here are some of my best recs. I tried to keep it to roughly one per genre but unfortunately sometimes there are multiple great ones to choose from!",
   stars: [
-    "Rigil Kentaurus", "Hadar", "Epsilon Centauri", "Gamma Centauri", "Xi 2 Centauri",
-    "Delta Centauri", "n Centauri", "Pi Centauri", "Omicron 1 Centauri", "Lambda Centauri",
-    "Leepwal", "Mu Centauri", "d Centauri", "Kulou", "1 Centauri", "Menkent", "b Centauri",
-    "Eta Centauri", "Kappa Centauri", "Psi Centauri", "Sigma Centauri", "c1 Centauri",
-    "Upsilon 1 Centauri", "Rho Centauri", "j Centauri", "2 Centauri", "Phi Centauri",
-    "Heng",
+    "Rigil Kentaurus", "Hadar", "Epsilon Centauri", "Gamma Centauri", "Upsilon 1 Centauri",
+    "Delta Centauri", "l Centauri", "Pi Centauri", "Omicron 1 Centauri", "Rho Centauri",
+    "Leepwal", "Heng", "d Centauri", "Kulou", "Phi Centauri", "Menkent", "Chi Centauri",
+    "Eta Centauri", "Kappa Centauri", "Psi Centauri", "Sigma Centauri", "1 Centauri",
+    "c1 Centauri", "j Centauri", "v Centauri", "Xi 2 Centauri", "b Centauri", "n Centauri",
   ],
   items: [
     { above: "Everything Everywhere All at Once", link: "https://www.imdb.com/title/tt6710474/" },

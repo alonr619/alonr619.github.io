@@ -1,15 +1,14 @@
-// The first eight stars are the teapot in the middle of the figure.
+// The lines join the first 14 stars: the teapot, and a little loop above its handle. The
+// rest are bright stars around them, to use last. Both go from the most room to the least.
 SECTIONS.push({
   constellation: "Sagittarius",
   title: "books",
   description: "I used to read a lot of books, now I read much fewer but I still try to stay literate.\nhere are some of my best reads.",
   stars: [
-    "Kaus Australis", "Nunki", "Ascella", "Polis", "Kaus Media", "Kaus Borealis",
-    "Albaldah", "Arkab Prior", "Iota Sagittarii", "Upsilon Sagittarii",
-    "Theta 1 Sagittarii", "52 Sagittarii", "Terebellum", "Psi Sagittarii", "3 Sagittarii",
-    "56 Sagittarii", "Tianyue", "Rukbat", "Ainalrami", "Alnasl", "Heryibwia",
-    "43 Sagittarii", "Tau Sagittarii", "21 Sagittarii", "Nandou", "11 Sagittarii",
-    "Chi 1 Sagittarii", "Jian", "Gouguo", "Kenemu", "Alqiladah",
+    "Kaus Australis", "Nunki", "Ascella", "Polis", "Kaus Media", "Kaus Borealis", "Albaldah",
+    "Heryibwia", "Alnasl", "Kenemu", "Jian", "Tau Sagittarii", "Nandou", "Alqiladah",
+    "Iota Sagittarii", "Gouguo", "Theta 1 Sagittarii", "Arkab Posterior", "52 Sagittarii",
+    "3 Sagittarii", "Rukbat", "Tianyue", "Terebellum", "Upsilon Sagittarii",
   ],
   items: [
     {

@@ -1,15 +1,17 @@
+// The lines join the first 22 stars. The spare ones go from the most room to the least, with
+// the rest of the belt (Alnitak and Mintaka) after those. The others are bright stars around
+// him, to use last.
 SECTIONS.push({
   constellation: "Orion",
   title: "favorite things",
   description: "",
   tilt: 0, // keep him standing up
   stars: [
-    "Rigel", "Bellatrix", "Betelgeuse", "Hatysa", "Shenqi", "Tabit", "Omicron 2 Orionis",
-    "Meissa", "Nu Orionis", "Sipazianna", "Saiph", "Alnilam", "56 Orionis", "Rho Orionis",
-    "15 Orionis", "Omega Orionis", "22 Orionis", "Pi 1 Orionis", "Psi Orionis",
-    "Mu Orionis", "Siguai", "Pajjekoe", "29 Orionis", "Pi 2 Orionis", "Mintaka", "Alnitak",
-    "Latarak", "Upsilon Orionis", "Tukeo Tautoru", "11 Orionis", "Remenherysah",
-    "32 Orionis", "49 Orionis", "Xi Orionis", "42 Orionis",
+    "Rigel", "Bellatrix", "Betelgeuse", "Pajjekoe", "Shenqi", "Tabit", "Omicron 2 Orionis",
+    "Meissa", "Nu Orionis", "Sipazianna", "Saiph", "Alnilam", "Pi 1 Orionis", "Mu Orionis",
+    "11 Orionis", "Siguai", "Pi 2 Orionis", "Latarak", "Remenherysah", "Xi Orionis",
+    "Alnitak", "Mintaka", "56 Orionis", "Upsilon Orionis", "Omega Orionis", "Rho Orionis",
+    "Psi Orionis", "42 Orionis", "29 Orionis", "22 Orionis", "49 Orionis", "Tukeo Tautoru",
   ],
   items: [
     { above: "color", below: "sky blue", color: "#87ceeb" },
