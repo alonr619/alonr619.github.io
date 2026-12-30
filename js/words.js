@@ -119,6 +119,18 @@
     return lines;
   }
 
+  // The sound buttons (js/sound.js) stay in the bottom right corner. Would the words get to
+  // them, if they were all the way down? When they scroll, any line can be the last one.
+  const soundButtons = () => document.getElementById("sound")?.getBoundingClientRect();
+  function reachSounds(scrolling) {
+    const sounds = soundButtons();
+    if (!sounds) return false;
+    const box = root.getBoundingClientRect();
+    const beside = scrolling ? 0 : box.height - (innerHeight - sounds.top);
+    const right = Math.max(0, ...measure(box).filter((l) => l.bottom > beside).map((l) => l.right));
+    return (innerWidth - box.width) / 2 + right > sounds.left - MARGIN / 2;
+  }
+
   // Lays the words out and says how big the planet has to be and where its middle
   // goes, { x, y, radius } in art pixels. Also where the words are, as boxes in art
   // pixels: `lines` has every line of them, and `blocks` one box around them all. The
@@ -126,11 +138,13 @@
   Sky.fitWords = () => {
     const heading = document.getElementById("heading");
     const back = heading.getBoundingClientRect();
-    const roomy = innerHeight - back.bottom - 2 * MARGIN;
     root.style.maxHeight = "";
-    const long = root.offsetHeight > roomy; // then they scroll
+    let floor = innerHeight - MARGIN; // the lowest they can go
+    const tooTall = () => root.offsetHeight > floor - back.bottom - MARGIN;
+    if (reachSounds(tooTall())) floor = soundButtons().top - MARGIN / 2;
+    const long = tooTall(); // then they scroll
     root.classList.toggle("long", long);
-    if (long) root.style.maxHeight = Math.floor(roomy) + "px";
+    if (long) root.style.maxHeight = Math.floor(floor - back.bottom - MARGIN) + "px";
     const box = root.getBoundingClientRect();
     const lines = long
       ? [{ left: 0, right: box.width, top: 0, bottom: box.height }]
@@ -157,9 +171,9 @@
     // In the middle of the window. If that puts it on the back button, move it as
     // little as possible to the right and down, while the words stay in the window.
     let x = innerWidth / 2;
-    let y = Sky.clamp(innerHeight / 2, down + MARGIN, innerHeight - MARGIN - box.height + down);
+    let y = Sky.clamp(innerHeight / 2, down + MARGIN, floor - box.height + down);
     const spareX = innerWidth - MARGIN - across - x;
-    const spareY = innerHeight - MARGIN - box.height + down - y;
+    const spareY = floor - box.height + down - y;
     let move = null;
     for (let dx = 0; dx <= Math.max(0, spareX); dx += 2) {
       for (let dy = 0; dy <= Math.max(0, spareY); dy += 2) {

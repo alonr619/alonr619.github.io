@@ -18,6 +18,7 @@ Almost everything you would normally edit is in `content/`.
 | `content/site.js` | name, quote, links, the list of sections, the two versions of the sky, pixel size, the moment every visit starts at, how fast the sky turns, which half of it to look at, how often shooting stars, birds and satellites appear |
 | `content/<constellation>.js` | one section each |
 | `content/moon.js` | the text on the Moon, when you click on it |
+| `content/music.js` | the notes of the music, how loud everything is, and whether sound starts by itself |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
@@ -136,6 +137,9 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/labels.js` | text around a star, and its links |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
 | `js/speed-slider.js` | the slider for how fast the sky turns |
+| `js/sound.js` | turns the music and the crickets on and off, with the two buttons |
+| `js/music.js` | the instruments that play `content/music.js` |
+| `js/crickets.js` | the crickets |
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |

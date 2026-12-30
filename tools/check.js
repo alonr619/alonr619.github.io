@@ -47,7 +47,7 @@ const sections = box.SITE.sections;
 ].forEach(run);
 
 for (const f of fs.readdirSync(path.join(root, "content"))) {
-  if (!["site", "icons", ...sections].includes(f.replace(/\.js$/, ""))) {
+  if (!["site", "icons", "music", ...sections].includes(f.replace(/\.js$/, ""))) {
     problems.push(
       `content/${f} is not in the sections list in content/site.js, so it will not show up`
     );

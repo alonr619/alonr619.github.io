@@ -168,15 +168,20 @@
   document.fonts.addEventListener("loadingdone", refit);
 
   // Words go above and below the star. If they do not fit there, or would land
-  // on the heading or right under it, all of them go to one side.
+  // on the heading or right under it, all of them go to one side. Words that come down to
+  // the sound buttons (js/sound.js) stay to the left of them.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;
     const a = over.offsetHeight;
     const b = under.offsetHeight;
     const title = heading.getBoundingClientRect();
-    const across = (block) => {
-      const most = Math.max(MARGIN, innerWidth - MARGIN - block.offsetWidth);
+    const sounds = document.getElementById("sound")?.getBoundingClientRect();
+    const low = (block, y) =>
+      sounds && spot.y + y + block.offsetHeight > sounds.top - MARGIN / 2;
+    const across = (block, y) => {
+      const end = low(block, y) ? sounds.left : innerWidth;
+      const most = Math.max(MARGIN, end - MARGIN - block.offsetWidth);
       // On a phone held sideways the words stay to the right of the heading.
       const least = Sky.sideways.matches ? Math.min(title.right + MARGIN, most) : MARGIN;
       return Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, least, most));
@@ -187,9 +192,12 @@
       const top = spot.y + y;
       const bottom = top + block.offsetHeight;
       const outside = Math.max(0, MARGIN - top) + Math.max(0, bottom - (innerHeight - MARGIN));
-      const beside = across(block) >= title.right + MARGIN;
+      const x = across(block, y);
+      const aside = Math.abs(x + block.offsetWidth / 2 - spot.x);
+      const covers = low(block, y) && x + block.offsetWidth > sounds.left; // too wide
+      const beside = x >= title.right + MARGIN;
       const covered = Math.min(bottom, title.bottom + MARGIN) - Math.max(top, title.top);
-      return outside * 100 + (beside ? 0 : Math.max(0, covered));
+      return outside * 100 + (covers ? 1000 : 0) + aside + (beside ? 0 : Math.max(0, covered));
     };
     const [best] = [
       [-reach - a, reach], // around the star
@@ -200,7 +208,7 @@
       .sort((p, q) => p.cost - q.cost);
 
     [over, under].forEach((block, i) => {
-      block.style.left = across(block) - spot.x + "px";
+      block.style.left = across(block, best.ys[i]) - spot.x + "px";
       block.style.top = best.ys[i] + "px";
     });
   }
