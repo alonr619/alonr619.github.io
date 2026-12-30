@@ -138,7 +138,7 @@
   // Which side of a planet is lit, seen through a camera we may not be using now.
   function litSide(body, R) {
     const project = (v, out) => {
-      const k = Sky.stretch(Sky.dot(R.slice(6), v));
+      const k = Sky.stretch(Sky.dot(R.slice(6), v), view.chart);
       out.x = Sky.dot(R.slice(0, 3), v) * k;
       out.y = -Sky.dot(R.slice(3, 6), v) * k;
       return true;

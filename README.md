@@ -15,7 +15,7 @@ Almost everything you would normally edit is in `content/`.
 
 | File | What it holds |
 | --- | --- |
-| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars and birds appear |
+| `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars, birds and satellites appear |
 | `content/<constellation>.js` | one section each |
 | `content/moon.js` | the text on the Moon, when you click on it |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
@@ -123,6 +123,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/background.js` | the dark blue behind the stars, with the Milky Way |
 | `js/rim.js` | the ring around the circle in the `chart` version |
 | `js/shooting-stars.js` | shooting stars |
+| `js/satellites.js` | the satellites that cross the sky every once in a while |
 | `js/planets.js` | the Moon and planets, where they really are |
 | `js/moon.js` | paints the Moon, small and up close |
 | `js/words.js` | the text on the Moon, and how big the Moon has to be to fit it |

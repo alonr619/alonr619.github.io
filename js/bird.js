@@ -5,7 +5,7 @@
 // glides out on a second, rising arc. The path comes from the forces on it, and
 // the pictures from a tiny 3D model, so every flight is a little different.
 //
-// SITE.birdEvery is the average number of seconds between birds (0 for none).
+// SITE.birdEvery is the number of seconds between birds (0 for none).
 // Sky.flyBird() starts one right away. Sky.birdFlying is true while one is out.
 (function () {
   // ---- things worth tuning ------------------------------------------------
@@ -252,7 +252,10 @@
 
   // ---- layer --------------------------------------------------------------
   let flight = null;
-  let wait = 0.2 + 0.25 * Math.random(); // in birdEverys; the first one comes fairly soon
+  // Each round of birdEvery has one bird, 0.2 to 0.3 of the way in. js/satellites.js
+  // has its own moment, so the two do not keep coming together.
+  let round = -1; // the last one that had its bird
+  let due = 0.2 + 0.1 * Math.random();
 
   function land() {
     flight = null;
@@ -274,9 +277,11 @@
         // One that is out when the scenes switch finishes its flight, but new ones
         // only come over the grass.
         if (!(every > 0) || time.reduced || view.focus > 0 || view.chart > 0) return;
-        wait -= time.dt / every;
-        if (wait > 0) return;
-        wait = 0.5 + Math.random();
+        const now = time.now / 1000 / every - due;
+        if (now < round + 1) return;
+        round = Math.floor(now);
+        due = 0.2 + 0.1 * Math.random();
+        if (now - round > 0.05) return; // it was due while there was no grass to cross
         Sky.flyBird();
       }
 

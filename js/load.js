@@ -28,6 +28,7 @@
       "js/bird.js",
       "js/rim.js", // the "chart" scene: the whole sky in a circle
       "js/shooting-stars.js",
+      "js/satellites.js",
       "js/figures.js",
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",

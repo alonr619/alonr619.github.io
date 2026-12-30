@@ -32,5 +32,6 @@ window.SITE = {
   homePole: "south", // which celestial pole the home view circles: "south" or "north"
   longitude: -122.27, // where you are, so the sky starts at the right angle (Berkeley)
   shootingStarEvery: 6, // average seconds between shooting stars. 0 = none
-  birdEvery: 40, // average seconds between birds over the grass. 0 = none
+  birdEvery: 20, // seconds between birds over the grass, give or take a little. 0 = none
+  satelliteEvery: 20, // the same for satellites, in both versions of the sky
 };
