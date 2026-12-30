@@ -102,19 +102,10 @@
 
   const owner = new Map(); // star id -> the constellation it is drawn with
 
-  // Works out where on screen a star of this constellation (or of none) is drawn.
-  function put(star, con, view) {
-    const { around } = view;
-    const point = around && around.con === con && around.points.get(star);
-    out.near = 1;
-    if (!(point ? view.projectPoint(point, out) : view.project(star.v, out))) return false;
-    popOut(star, con, view);
-    return true;
-  }
-
   // Screen position of a star in CSS pixels, as it is actually drawn.
   Sky.starAt = (star) => {
-    if (!put(star, owner.get(star.hip), Sky.view)) return null;
+    if (!Sky.view.project(star.v, out)) return null;
+    popOut(star, owner.get(star.hip), Sky.view);
     return { x: (Math.round(out.x) + 0.5) * Sky.px, y: (Math.round(out.y) + 0.5) * Sky.px };
   };
 
@@ -226,7 +217,8 @@
         const joint = con ? JOINT * con.always : 0;
         if (!fade && !joint) continue;
 
-        if (!put(star, con, view)) continue;
+        if (!view.project(star.v, out)) continue;
+        if (con) popOut(star, con, view);
         const x = Math.round(out.x);
         const y = Math.round(out.y);
         if (x < -8 || y < -8 || x > w + 8 || y > h + 8) continue;
@@ -234,11 +226,7 @@
         const chosen = con && con === active;
         const mag = star.mag - boost;
         let size = fade < 1 ? 0 : sizeAtHome(mag);
-        if (chosen) {
-          // Bigger or smaller as it comes closer or goes further away.
-          const nearer = Sky.clamp((out.near - 1) * 3, -1, 2);
-          size = Math.round(Sky.lerp(size, sizeUpClose(star.mag) + nearer, focus));
-        }
+        if (chosen) size = Math.round(Sky.lerp(size, sizeUpClose(star.mag), focus));
         if (gold) size = Math.max(size, boost < CROWDED ? 1 : 2);
         if (con && con === Sky.hovered && !chosen) {
           size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0) + (gold && con.pop > 0.8 ? 1 : 0);
@@ -277,30 +265,32 @@
 
   // Straight lines on the sky are curved on the chart, so these are a few points
   // along each one. They never change, so they are only worked out once.
-  const along = (a, b) =>
-    [1, 2, 3, 4, 5, 6, 7].map((i) => a.map((n, k) => Sky.lerp(n, b[k], i / 8)));
   const between = new Map();
   function pointsOn(line) {
-    if (!between.has(line)) between.set(line, along(line[0].v, line[1].v).map(Sky.unit));
+    if (!between.has(line)) {
+      const [a, b] = line;
+      between.set(line, [1, 2, 3, 4, 5, 6, 7].map((i) =>
+        Sky.unit(a.v.map((n, k) => Sky.lerp(n, b.v[k], i / 8)))
+      ));
+    }
     return between.get(line);
   }
 
   // All the lines of one constellation.
   function trace(g, con, view, ...dots) {
-    const open = view.around && view.around.con === con && view.around.points;
-    const project = open ? view.projectPoint : view.project;
     for (const line of con.segments) {
       const [a, b] = line;
-      if (!put(a, con, view)) continue;
+      if (!view.project(a.v, out)) continue;
+      popOut(a, con, view);
       const path = [{ ...out }];
-      const middle = !view.chart ? [] : open ? along(open.get(a), open.get(b)) : pointsOn(line);
-      for (const v of middle) {
-        if (!project(v, out)) continue;
+      for (const v of view.chart ? pointsOn(line) : []) {
+        if (!view.project(v, out)) continue;
         popOut(a, con, view);
         path.push({ ...out });
       }
 
-      if (!put(b, con, view)) continue;
+      if (!view.project(b.v, out)) continue;
+      popOut(b, con, view);
       path.push({ ...out });
       dotted(g, path, ...dots);
     }

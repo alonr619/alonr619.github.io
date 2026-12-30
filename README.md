@@ -127,7 +127,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/planets.js` | the Moon and planets, where they really are |
 | `js/moon.js` | paints the Moon, small and up close |
 | `js/words.js` | the text on the Moon, and how big the Moon has to be to fit it |
-| `js/orbit.js` | flying around the open Moon or constellation, by dragging or with the arrow keys |
+| `js/orbit.js` | turning the open Moon or constellation, by dragging or with the arrow keys |
 | `js/astronauts.js` | the astronauts hopping about on the Moon |
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
 | `js/bird.js` | the small bird that sometimes flits across the `field` version |
@@ -139,16 +139,11 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
-| `tools/build-distances.py` | rebuilds `data/distances.js`, how far away the constellations' stars are |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, sped up by `timeLapse`. Every visit starts at the same moment, `startAt` in `content/site.js`, with the Moon and planets where they really are then.
 
-An open constellation is in 3D: which of its stars are nearer and which are further away is real, but the differences are squeezed, or it would be far deeper than it is wide.
-
 ## Credits
-
-The distances to the stars were measured by ESA's Hipparcos satellite, taken from [Stellarium](https://stellarium.org).
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 

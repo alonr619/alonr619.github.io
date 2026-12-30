@@ -18,7 +18,6 @@
       "data/stars.js",
       "data/constellations.js",
       "data/star-names.js",
-      "data/distances.js",
       "data/moon.js",
       "js/core.js",
       "js/moon.js",
@@ -32,7 +31,7 @@
       "js/satellites.js",
       "js/faint-stars.js",
       "js/figures.js",
-      "js/orbit.js", // flying around the open Moon or constellation
+      "js/orbit.js", // turning the open Moon or constellation
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",
       "js/words.js",

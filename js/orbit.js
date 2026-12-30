@@ -1,10 +1,12 @@
-// Flying around whatever you have open: a planet or a constellation. You turn it by
-// dragging, or with the arrow keys, any way you like. It is a ball with no top or bottom
-// to get stuck at, and its middle never moves.
+// Turning whatever you have open, by dragging or with the arrow keys. Its middle never
+// moves.
 //
-// A planet also turns slowly by itself. Its light turns with it, because it is you who
-// moves, not the planet. A constellation only moves when you turn it, so its stars are
-// easy to point at.
+// A planet is a ball that you fly around, any way you like, with no top or bottom to get
+// stuck at. It also turns slowly by itself. Its light turns with it, because it is you who
+// moves, not the planet.
+//
+// Around a constellation the whole sky spins like a picture. It only moves when you turn
+// it, so the stars are easy to point at.
 //
 // Everything opens the way it looks in the sky. When you leave, it turns back on the way
 // out, the shortest way.
@@ -14,7 +16,7 @@
   const GLIDE = 0.5; // seconds a push takes to fade
   const FASTEST = 6; // radians per second, for a very hard push
   const GRIP = [0.95, 0.7]; // see onPlanet: from where the ground slips to where it holds
-  const REACH = 0.45; // drag this much of the window to turn a constellation by 1 radian
+  const CLOSE = 60; // CSS pixels. Closer to the middle than this, the sky spins slower
   const KEY_PUSH = 0.8; // radians per second for an arrow key
   const KEY_STEP = 12; // degrees per press, for visitors who asked for less motion
 
@@ -83,13 +85,22 @@
     return plus(times(rolled, 1 - grip), times(held, grip));
   }
 
+  // The sky follows the pointer around the middle of the constellation.
+  function aroundMiddle(dx, dy, x, y) {
+    const { cx, cy } = Sky.view;
+    const [i, j] = [x - cx * Sky.px, y - cy * Sky.px];
+    const [i0, j0] = [i - dx, j - dy];
+    const angle = Math.atan2(i0 * j - j0 * i, i0 * i + j0 * j);
+    const far = (Math.hypot(i, j) * Math.hypot(i0, j0)) / CLOSE ** 2;
+    return [0, 0, -angle * Math.min(1, far)];
+  }
+
   // Called by js/main.js with how far the pointer moved and where it is now, in CSS pixels.
   Sky.turnOpen = (dx, dy, x, y) => {
     const { open } = Sky.view;
     if (!open) return;
     take(open);
-    const k = 1 / (REACH * Math.min(innerWidth, innerHeight));
-    const by = open.body ? onPlanet(open.body, dx, dy, x, y) : [dy * k, dx * k, 0];
+    const by = open.body ? onPlanet(open.body, dx, dy, x, y) : aroundMiddle(dx, dy, x, y);
     turned = turn(turned, by);
     dragged = plus(dragged, by);
   };
@@ -97,13 +108,14 @@
   const KEYS = {
     ArrowLeft: [0, -1, 0], ArrowRight: [0, 1, 0], ArrowUp: [-1, 0, 0], ArrowDown: [1, 0, 0],
   };
+  const SPINS = { ArrowLeft: [0, 0, 1], ArrowRight: [0, 0, -1] }; // for a constellation
   addEventListener("keydown", (e) => {
-    const push = KEYS[e.key];
     const { open } = Sky.view;
+    const push = (open && open.con ? SPINS : KEYS)[e.key];
     if (!push || !open || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     take(open);
-    way = push;
+    if (open.body) way = push;
     if (still) turned = turn(turned, times(push, KEY_STEP * Sky.RAD));
     else speed = times(push, KEY_PUSH);
   });
@@ -128,8 +140,8 @@
         speed = plus(times(speed, 1 - fresh), times(dragged, fresh / time.dt));
         speed = times(speed, Math.min(1, FASTEST / (size(speed) || 1)));
         const flat = [speed[0], speed[1], 0]; // it never spins on the spot by itself
-        if (size(flat) > 0.2) way = Sky.unit(flat);
-        if (open.con) speed = [0, 0, 0];
+        if (open.con) speed = [0, 0, 0]; // stays where you let go
+        else if (size(flat) > 0.2) way = Sky.unit(flat);
       } else {
         speed = plus(drift(), times(plus(speed, times(drift(), -1)), Math.exp(-time.dt / GLIDE)));
         if (open.con && size(speed) < 0.01) speed = [0, 0, 0];
