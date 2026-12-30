@@ -16,7 +16,7 @@
   // jumps rather than smooth fades.
   const inks = (steps) => {
     const ramp = (hex) => steps.map((t) => mix(P.night[1], hex, t));
-    return { ramp, stars: P.stars.map(ramp), gold: ramp(P.gold), custom: {} };
+    return { steps, ramp, stars: P.stars.map(ramp), gold: ramp(P.gold), custom: {} };
   };
   const FIELD = [0.22, 0.42, 0.64, 0.84, 1];
   const CHART = [0.45, 0.6, 0.76, 0.9, 1]; // brighter, as there is more to see
@@ -24,6 +24,14 @@
   const allInks = [0, 0.25, 0.5, 0.75, 1].map((t) =>
     inks(FIELD.map((b, i) => Sky.lerp(b, CHART[i], t)))
   );
+
+  // The smallest stars are one pixel, so they can come and go in finer steps.
+  // `light` is from 0 (as dark as the haze) to 1 (the full colour).
+  const SHADES = 16;
+  const shades = P.stars.map((hex) =>
+    Array.from({ length: SHADES + 1 }, (_, i) => mix(P.night[3], hex, i / SHADES))
+  );
+  Sky.starShade = (hue, light) => shades[hue][Math.round(light * SHADES)];
 
   // Line colours. Where there are two, the first is for ordinary constellations
   // and the second for the ones with a section.
@@ -38,17 +46,18 @@
   const alwaysOn = (con, { lines } = {}) =>
     lines === "all" || (lines === "mine" && con.section) ? 1 : 0;
 
+  // Light of the stars that lines join, when there is no room for them otherwise.
+  const JOINT = 0.5;
+  // Gold stars are at least size 2, or 1 when stars have to look this much fainter.
+  const CROWDED = -1.1;
+
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
     g.fillRect(x, y - r, 1, 2 * r + 1);
   };
 
-  // size 0 is one faint pixel, 6 is a big sparkle. `b` is brightness 0-4.
-  Sky.drawStar = (g, x, y, size, colors, b) => {
-    if (size <= 0) {
-      g.fillStyle = colors[Math.max(0, b - 1)];
-      return g.fillRect(x, y, 1, 1);
-    }
+  // size 1 is one pixel, 6 is a big sparkle. `b` is brightness 0-4.
+  function drawStar(g, x, y, size, colors, b) {
     if (size >= 2) {
       g.fillStyle = colors[Math.max(0, b - 3)];
       cross(g, x, y, size === 2 ? 1 : size + (b > 3 ? 1 : 0));
@@ -66,8 +75,9 @@
     g.fillStyle = size >= 3 ? P.ink : colors[b];
     if (size >= 4) cross(g, x, y, 1);
     else g.fillRect(x, y, 1, 1);
-  };
+  }
 
+  // From the magnitude. 0 is a single pixel that is fainter still.
   const sizeAtHome = (m) => (m < 0.3 ? 4 : m < 1.6 ? 3 : m < 3 ? 2 : m < 4.4 ? 1 : 0);
   const sizeUpClose = (m) => (m < 1 ? 5 : m < 3 ? 4 : 3);
 
@@ -155,7 +165,7 @@
     draw(g, view, time) {
       const { w, h, focus } = view;
       const active = view.section && view.section.con;
-      const { ramp, stars, gold: goldRamp, custom } = allInks[Math.round(view.chart * 4)];
+      const { steps, ramp, stars, gold: goldRamp, custom } = allInks[Math.round(view.chart * 4)];
 
       for (const con of Object.values(Sky.constellations)) {
         const on = con === Sky.hovered || con === active;
@@ -167,6 +177,7 @@
         // How strongly its lines are always there: 0 to 4.
         const [field, chart] = [scenes.field, scenes.chart].map((s) => alwaysOn(con, s));
         const always = Math.round(Sky.lerp(field, chart, view.chart) * 4);
+        con.always = always / 4;
         if (always && con !== active && con.pop < 1) {
           g.fillStyle = con.section ? restGold[Math.round(focus * 3)] : restColors[always - 1];
           trace(g, con, view, 1, 0, con.section ? 2 : 1, 3);
@@ -191,49 +202,63 @@
         }
       }
 
-      // Zooming in brings out fainter stars, as a telescope would.
-      const faintest = Sky.clamp(5.3 + 0.9 * Math.log2(view.scale / 72), 4.3, 6.6);
+      // Zooming in brings out fainter stars, as a telescope would (js/faint-stars.js).
+      const { shown, bright, boost } = Sky.starsShown(view);
       const beat = time.now / 1000;
-      for (const star of Sky.stars) {
-        if (star.hidden || (star.mag > faintest && !star.major)) continue;
-        if (!view.project(star.v, out)) continue;
+      for (let i = 0; i < Sky.stars.length; i++) {
+        const star = Sky.stars[i];
+        if (star.hidden || (i >= shown && !star.major)) continue;
         const con = star.major && owner.get(star.hip);
+        const gold = con && con.section && star.item;
+        // How far it has lit up. Gold ones always are, and so is a whole figure that
+        // is pointed at. Where lines always show, so do the stars they join.
+        let fade = gold || i < bright ? 1 : Sky.starFade(i, shown);
+        if (con && con.pop > fade) fade = con.pop;
+        const joint = con ? JOINT * con.always : 0;
+        if (!fade && !joint) continue;
+
+        if (!view.project(star.v, out)) continue;
         if (con) popOut(star, con, view);
         const x = Math.round(out.x);
         const y = Math.round(out.y);
         if (x < -8 || y < -8 || x > w + 8 || y > h + 8) continue;
 
         const chosen = con && con === active;
-        const gold = con && con.section && star.item;
-        let size = sizeAtHome(star.mag);
+        const mag = star.mag - boost;
+        let size = fade < 1 ? 0 : sizeAtHome(mag);
         if (chosen) size = Math.round(Sky.lerp(size, sizeUpClose(star.mag), focus));
-        if (gold) size = Math.max(size, 2);
+        if (gold) size = Math.max(size, boost < CROWDED ? 1 : 2);
         if (con && con === Sky.hovered && !chosen) {
           size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0) + (gold && con.pop > 0.8 ? 1 : 0);
         }
 
-        star.pop = Sky.clamp(
-          star.pop + (Sky.hoveredStar === star ? time.dt * 6 : -time.dt * 5),
-          0,
-          1
-        );
+        if (star.pop || Sky.hoveredStar === star) {
+          const change = Sky.hoveredStar === star ? time.dt * 6 : -time.dt * 5;
+          star.pop = Sky.clamp(star.pop + change, 0, 1);
+        }
         if (star.pop > 0.3) size += star.pop > 0.7 ? 2 : 1;
 
         const wave = time.reduced
           ? 0.5
           : Math.sin(beat * (1 + star.phase * 1.8) + star.phase * 40);
         let b =
-          (star.mag < 3.5 ? 4 : star.mag < 5 ? 3 : 2) -
+          (mag < 3.5 ? 4 : mag < 5 ? 3 : 2) -
           (wave < -0.55 ? 1 : 0) -
           (wave < -0.9 ? 1 : 0);
         if (gold) b = Math.max(b, 3);
         if (con && con.pop > 0.3) b = 4;
         if (view.section && !chosen && focus > 0.5) b = Math.min(b, 2); // let it stand out
 
+        if (size <= 0) {
+          const light = steps[Math.max(0, b - 1)] * fade;
+          g.fillStyle = Sky.starShade(star.hue, Math.max(light, joint));
+          g.fillRect(x, y, 1, 1);
+          continue;
+        }
         let colors = gold ? goldRamp : stars[star.hue];
         const tint = star.item && star.item.color;
         if (tint && star.pop > 0) colors = custom[tint] = custom[tint] || ramp(tint);
-        Sky.drawStar(g, x, y, size, colors, b);
+        drawStar(g, x, y, size, colors, b);
       }
     },
   });

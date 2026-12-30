@@ -1,6 +1,5 @@
 // The dark blue night behind the stars, in both scenes: soft patches of haze and the
-// pale band of the Milky Way where it really is, as flat colours dithered together,
-// and some faint stars in the field scene.
+// pale band of the Milky Way where it really is, as flat colours dithered together.
 //
 // How it works: the light of the whole sky is worked out once, at startup, on the
 // six sides of a box around us. Every frame then looks up which bit of that box is
@@ -13,10 +12,6 @@
   const HAZE = 1.6; // how bright the haze gets, in steps of the colours above
   const MILKY_WAY = 4.2; // how many steps the brightest part of the Milky Way adds
   const ZOOMED = 0.6; // how much of it is left when zoomed in
-
-  const FAINT_STARS = 700; // tiny extra stars over the whole sky
-  const FAINT_STARS_ZOOMED = 6000; // the same when zoomed in, where only a few fit on screen
-  const FAINT_STAR_COLORS = ["#36467a", "#44548c", "#5b5c90"];
 
   const SIDE = 64; // detail of the sky, per side of the box
   const CELL = 4; // look up the sky every this many pixels, and blend between
@@ -200,28 +195,15 @@
     sg.putImageData(image, 0, 0, 0, j0 * CELL, w, (j1 - j0) * CELL);
   }
 
-  // ---- faint stars -------------------------------------------------------
-  const faint = [];
-  function scatter() {
-    const random = Sky.random(11);
-    while (faint.length < Math.max(FAINT_STARS, FAINT_STARS_ZOOMED)) {
-      faint.push(Sky.vec(random() * 360, Math.asin(random() * 2 - 1) / Sky.RAD));
-    }
-  }
-
   // ---- the layer ---------------------------------------------------------
   let last = ""; // screen size on the last frame
   let band = 0; // which band to repaint next
   let before = null; // where the view was on the last frame
-  const spot = { x: 0, y: 0 };
 
   Sky.addLayer({
     name: "background",
     z: 0,
-    init() {
-      paintBox();
-      scatter();
-    },
+    init: paintBox,
     draw(g, view) {
       const now = [view.w, view.h].join();
       if (now !== last) {
@@ -250,17 +232,6 @@
         band = (band + 1) % BANDS;
       }
       g.drawImage(screen, 0, 0);
-
-      // The chart is full enough without them.
-      const shown = Sky.lerp(FAINT_STARS, FAINT_STARS_ZOOMED, view.focus) * (1 - view.chart);
-      for (let i = 0; i < shown; i++) {
-        if (!view.project(faint[i], spot)) continue;
-        const x = Math.round(spot.x);
-        const y = Math.round(spot.y);
-        if (x < 0 || y < 0 || x >= view.w || y >= view.h) continue;
-        g.fillStyle = FAINT_STAR_COLORS[i % 3];
-        g.fillRect(x, y, 1, 1);
-      }
     },
   });
 })();

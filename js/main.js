@@ -314,7 +314,7 @@
     target = home;
     progress = reduced.matches ? 1 : 0;
   };
-  const setZoom = (z) => (zoom = Sky.clamp(z, 0.6, 5));
+  const setZoom = (z) => (zoom = Sky.clamp(z, 0.6, 10));
 
   // Is this point on the planet we have flown to?
   const onOpenPlanet = ({ x, y }) =>
