@@ -104,6 +104,7 @@
     const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = view.R;
     const k = 1 / (2 * view.scale);
     const keep = Sky.lerp(1, ZOOMED, view.focus);
+    const { chart } = view;
 
     for (let i = 0, o = j * across; i < across; i++, o++) {
       // The direction behind this point: view.unproject, written out. Its length
@@ -112,11 +113,12 @@
       let b = (view.cy - j * CELL) * k;
       const d = a * a + b * b;
       let z = (1 - d) / 2;
-      if (Sky.whole) {
-        const n = 2 * Math.sqrt(Math.max(0, 1 - d));
+      if (chart) {
+        const near = Sky.unstretch(d, chart);
+        const n = 2 * (chart === 1 ? Math.sqrt(near) : near ** (1 - chart / 2));
         a *= n;
         b *= n;
-        z = 1 - 2 * d;
+        z = 2 * near - 1;
       }
       const x0 = r0 * a + r3 * b + r6 * z;
       const x1 = r1 * a + r4 * b + r7 * z;
@@ -187,7 +189,7 @@
   }
 
   // ---- the layer ---------------------------------------------------------
-  let last = ""; // screen size and scene on the last frame
+  let last = ""; // screen size on the last frame
   let band = 0; // which band to repaint next
   let before = null; // where the view was on the last frame
   const spot = { x: 0, y: 0 };
@@ -200,7 +202,7 @@
       scatter();
     },
     draw(g, view) {
-      const now = [view.w, view.h, Sky.scene].join();
+      const now = [view.w, view.h].join();
       if (now !== last) {
         resize(view);
         last = now;
@@ -214,6 +216,7 @@
         view.cx,
         view.cy,
         view.focus * 20,
+        view.chart * view.scale * 4,
       ];
       const moved = before ? Math.max(...place.map((n, i) => Math.abs(n - before[i]))) : 99;
       before = place;
@@ -227,8 +230,8 @@
       }
       g.drawImage(screen, 0, 0);
 
-      if (Sky.whole) return; // the chart is full enough without them
-      const shown = Sky.lerp(FAINT_STARS, FAINT_STARS_ZOOMED, view.focus);
+      // The chart is full enough without them.
+      const shown = Sky.lerp(FAINT_STARS, FAINT_STARS_ZOOMED, view.focus) * (1 - view.chart);
       for (let i = 0; i < shown; i++) {
         if (!view.project(faint[i], spot)) continue;
         const x = Math.round(spot.x);

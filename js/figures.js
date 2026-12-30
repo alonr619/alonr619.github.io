@@ -18,17 +18,25 @@
     const ramp = (hex) => steps.map((t) => mix(P.night[1], hex, t));
     return { ramp, stars: P.stars.map(ramp), gold: ramp(P.gold), custom: {} };
   };
-  const fieldInks = inks([0.22, 0.42, 0.64, 0.84, 1]);
-  const chartInks = inks([0.45, 0.6, 0.76, 0.9, 1]); // brighter, as there is more to see
+  const FIELD = [0.22, 0.42, 0.64, 0.84, 1];
+  const CHART = [0.45, 0.6, 0.76, 0.9, 1]; // brighter, as there is more to see
+  // From the one to the other in a few jumps, for while the scenes switch.
+  const allInks = [0, 0.25, 0.5, 0.75, 1].map((t) =>
+    inks(FIELD.map((b, i) => Sky.lerp(b, CHART[i], t)))
+  );
 
   // Line colours. Where there are two, the first is for ordinary constellations
   // and the second for the ones with a section.
   const chosenColor = mix(P.night[1], P.line, 0.8); // zoomed in
   const hoverColors = [mix(P.line, P.ink, 0.35), mix(P.gold, "#ffffff", 0.45)];
   const glowColor = mix(P.night[1], P.gold, 0.42); // either side of a hovered gold line
-  // Always on. The gold ones step back while you are zoomed in on something else.
-  const restColor = mix(P.night[1], P.line, 0.48);
+  // Always on. The gold ones step back while you are zoomed in on something else, and
+  // the others come up in these steps when the scene they are always on in slides in.
+  const restColors = [0.12, 0.24, 0.36, 0.48].map((t) => mix(P.night[1], P.line, t));
   const restGold = [0.95, 0.75, 0.55, 0.4].map((t) => mix(P.night[1], P.gold, t));
+  const scenes = window.SITE.scenes || {};
+  const alwaysOn = (con, { lines } = {}) =>
+    lines === "all" || (lines === "mine" && con.section) ? 1 : 0;
 
   const cross = (g, x, y, r) => {
     g.fillRect(x - r, y, 2 * r + 1, 1);
@@ -72,10 +80,10 @@
     const k = (con.section ? 0.13 : 0.07) * con.pop * (1 - view.focus);
     out.x += Sky.clamp((out.x - c.x) * k, -most, most);
     out.y += Sky.clamp((out.y - c.y) * k, -most, most);
-    if (!Sky.whole) return;
+    if (!view.chart) return;
 
     // On the chart, never past the rim.
-    const far = Math.hypot(out.x - view.cx, out.y - view.cy) / (view.scale * 2 - 2);
+    const far = Math.hypot(out.x - view.cx, out.y - view.cy) / (view.rim - 2);
     if (far > 1) {
       out.x = view.cx + (out.x - view.cx) / far;
       out.y = view.cy + (out.y - view.cy) / far;
@@ -110,7 +118,11 @@
       const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
       // Near the edge of the chart a line can jump from one side to the other.
       const jump = path.length > 2 && n > 60;
-      for (let j = 0; j < n && !jump; j++) {
+      const { w, h } = Sky.view;
+      const unseen =
+        Math.max(a.x, b.x) < -2 || Math.max(a.y, b.y) < -2 ||
+        Math.min(a.x, b.x) > w + 2 || Math.min(a.y, b.y) > h + 2;
+      for (let j = 0; j < n && !jump && !unseen; j++) {
         const at = walked + j;
         if (at < 3 || at > total * amount - 2) continue;
         if (Math.floor(at + offset) % gap >= dash) continue;
@@ -143,7 +155,7 @@
     draw(g, view, time) {
       const { w, h, focus } = view;
       const active = view.section && view.section.con;
-      const { ramp, stars, gold: goldRamp, custom } = Sky.whole ? chartInks : fieldInks;
+      const { ramp, stars, gold: goldRamp, custom } = allInks[Math.round(view.chart * 4)];
 
       for (const con of Object.values(Sky.constellations)) {
         const on = con === Sky.hovered || con === active;
@@ -152,10 +164,11 @@
         con.screen.x = out.x;
         con.screen.y = out.y;
 
-        const { lines } = Sky.sceneOptions;
-        const always = lines === "all" || (lines === "mine" && con.section);
+        // How strongly its lines are always there: 0 to 4.
+        const [field, chart] = [scenes.field, scenes.chart].map((s) => alwaysOn(con, s));
+        const always = Math.round(Sky.lerp(field, chart, view.chart) * 4);
         if (always && con !== active && con.pop < 1) {
-          g.fillStyle = con.section ? restGold[Math.round(focus * 3)] : restColor;
+          g.fillStyle = con.section ? restGold[Math.round(focus * 3)] : restColors[always - 1];
           trace(g, con, view, 1, 0, con.section ? 2 : 1, 3);
         }
         if (con.pop > 0 && con.section && con !== active) {
@@ -225,16 +238,28 @@
     },
   });
 
+  // Straight lines on the sky are curved on the chart, so these are a few points
+  // along each one. They never change, so they are only worked out once.
+  const between = new Map();
+  function pointsOn(line) {
+    if (!between.has(line)) {
+      const [a, b] = line;
+      between.set(line, [1, 2, 3, 4, 5, 6, 7].map((i) =>
+        Sky.unit(a.v.map((n, k) => Sky.lerp(n, b.v[k], i / 8)))
+      ));
+    }
+    return between.get(line);
+  }
+
   // All the lines of one constellation.
   function trace(g, con, view, ...dots) {
-    for (const [a, b] of con.segments) {
+    for (const line of con.segments) {
+      const [a, b] = line;
       if (!view.project(a.v, out)) continue;
       popOut(a, con, view);
       const path = [{ ...out }];
-
-      // Straight lines on the sky are curved on the chart, so take a few steps.
-      for (let i = 1; Sky.whole && i < 8; i++) {
-        if (!view.project(Sky.unit(a.v.map((n, k) => Sky.lerp(n, b.v[k], i / 8))), out)) continue;
+      for (const v of view.chart ? pointsOn(line) : []) {
+        if (!view.project(v, out)) continue;
         popOut(a, con, view);
         path.push({ ...out });
       }

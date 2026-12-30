@@ -154,7 +154,7 @@
       // A constellation at the very edge of the chart wraps right around it, so
       // its name follows the pointer instead.
       const size = Math.max(right - left, bottom - top);
-      if (Sky.whole && Sky.mouse && size > view.scale * 2 * Sky.px) {
+      if (view.chart && Sky.mouse && size > view.rim * Sky.px) {
         x = Sky.mouse.x - box.width / 2;
         y = Sky.mouse.y + 24;
       }
