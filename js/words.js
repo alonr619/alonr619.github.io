@@ -119,8 +119,9 @@
   }
 
   // Lays the words out and says how big the planet has to be and where its middle
-  // goes, { x, y, radius } in art pixels, and how much of it to keep `quiet` (dim)
-  // because there are words on it, from 0 to 1.
+  // goes, { x, y, radius } in art pixels. Also where the words are, as boxes in art
+  // pixels: `lines` has every line of them, and `blocks` one box around them all. The
+  // back button is in both, but in `blocks` only when it is on the planet too.
   Sky.fitWords = () => {
     const heading = document.getElementById("heading");
     const back = heading.getBoundingClientRect();
@@ -178,9 +179,26 @@
 
     x = Math.floor(x / Sky.px);
     y = Math.floor(y / Sky.px);
-    root.style.left = Math.round((x + 0.5) * Sky.px - across) + "px";
-    root.style.top = Math.round((y + 0.5) * Sky.px - down) + "px";
-    return { x, y, radius: radius / Sky.px, quiet: move ? reach(down) / radius : 1 };
+    const left = Math.round((x + 0.5) * Sky.px - across);
+    const top = Math.round((y + 0.5) * Sky.px - down);
+    root.style.left = left + "px";
+    root.style.top = top + "px";
+
+    const inArt = (r, dx = 0, dy = 0) => ({
+      left: (r.left + dx) / Sky.px,
+      right: (r.right + dx) / Sky.px,
+      top: (r.top + dy) / Sky.px,
+      bottom: (r.bottom + dy) / Sky.px,
+    });
+    const all = { left: 0, right: box.width, top: 0, bottom: box.height };
+    const bullets = [...root.querySelectorAll(".bullet")].map((e) => e.getBoundingClientRect());
+    return {
+      x,
+      y,
+      radius: radius / Sky.px,
+      lines: [back, ...bullets].map((r) => inArt(r)).concat(lines.map((l) => inArt(l, left, top))),
+      blocks: [inArt(all, left, top), ...(move ? [] : [inArt(back)])],
+    };
   };
 
   // ---- coming and going --------------------------------------------------

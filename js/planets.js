@@ -410,6 +410,8 @@
     if (!view.project(Sky.unit(from.map((n, i) => n + to[i] * 0.01)), out)) return 0;
     return Math.atan2(out.x - x, y - out.y) / RAD;
   }
+  // The same for the Sun, so which side of a planet is lit.
+  Sky.sunAngle = (view, body) => screenAngle(view, body.v, sun);
 
   const snap = (x, step) => Math.round(x / step) * step;
 
@@ -489,7 +491,7 @@
 
         // Everything is rounded to coarse steps, so it is only repainted now and then.
         const step = near ? 0.5 : isMoon ? 7.5 : 22.5;
-        const sunAt = snap(screenAngle(view, body.v, sun), step);
+        const sunAt = snap(Sky.sunAngle(view, body), step);
         const sunBehind = isMoon
           ? snap(180 - Math.acos(Sky.clamp(Sky.dot(sun, body.v), -1, 1)) / RAD, near ? 0.5 : 3)
           : SUN_ANGLE;
@@ -500,7 +502,7 @@
         if (body.section && !near) drawRing(g, body, time);
         if (isMoon) {
           const roll = snap(screenAngle(view, body.v, Sky.eclipticNorth), step);
-          const quiet = near && body.quiet;
+          const quiet = near ? body.quiet : [];
           drawMoon(g, view, body, { radius: body.radius, light, roll, near, quiet, outline });
           continue;
         }

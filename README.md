@@ -126,6 +126,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/planets.js` | the Moon and planets, where they really are |
 | `js/moon.js` | paints the Moon, small and up close |
 | `js/words.js` | the text on the Moon, and how big the Moon has to be to fit it |
+| `js/astronauts.js` | the astronauts hopping about on the Moon |
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
 | `js/bird.js` | the small bird that sometimes flits across the `field` version |
 | `js/figures.js` | stars and constellation lines |
