@@ -333,13 +333,15 @@ a.hotspot { cursor: pointer; }
   max-height: none;
   padding: var(--room) 0;
   border: 0;
-  background: rgb(6 10 24 / 0.86);
+  background: rgb(6 10 24 / calc(0.86 * var(--open)));
   color: var(--ink);
   touch-action: none;
+  --open: 1; /* from 0 to 1 while a photo flies in (js/photos.js) */
+  --drop: 7px;
   --room: 68px; /* above the photo for the button, and below it for the caption */
   --beside: var(--side);
 }
-#photo[open] { display: grid; place-items: center; animation: photo-in 0.24s steps(4); }
+#photo[open] { display: grid; place-items: center; }
 #photo::backdrop { background: none; }
 body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind it */
 #photo figure { position: relative; }
@@ -347,11 +349,18 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   position: relative;
   box-sizing: content-box;
   /* as big as fits. js/photos.js sets the ratio, width / height */
-  width: min(100vw - 2 * var(--beside), (100dvh - 2 * var(--room)) * var(--ratio, 1.3333));
+  width: min(
+    100vw - 2 * var(--beside),
+    (100dvh - 2 * var(--room) - 2 * var(--line)) * var(--ratio, 1.3333)
+  );
   aspect-ratio: var(--ratio, 1.3333);
   color: var(--dim);
+  color: color-mix(in srgb, var(--dim) calc(100% * var(--open)), var(--gold));
 }
 #photo .frame > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#photo canvas { /* as bright as the small version when it leaves the star */
+  filter: saturate(calc(1.25 - 0.25 * var(--open))) brightness(calc(1.15 - 0.15 * var(--open)));
+}
 #photo .close {
   position: absolute;
   right: -12px;
@@ -359,26 +368,24 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   padding: 14px 12px; /* easier to tap */
   color: var(--dim);
   white-space: nowrap;
+  opacity: var(--open);
 }
 #photo .close:hover { color: var(--gold); }
 #photo .close:focus-visible { outline-offset: -8px; }
 #photo .caption {
   position: absolute;
-  top: calc(100% + 14px);
-  width: 100%;
+  top: calc(100% + 7px + var(--drop) * var(--open)); /* 7px is how far it is by the star */
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  color: color-mix(in srgb, var(--ink) calc(100% * var(--open)), var(--gold));
   text-align: center;
   text-wrap: balance;
   white-space: pre-line;
 }
-@keyframes photo-in {
-  from { opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  #photo[open] { animation: none; }
-}
 @media (max-height: 479px) and (min-width: 480px) { /* on low screens the button goes beside it */
-  #photo { --room: 28px; --beside: 110px; padding: 12px 0 44px; }
-  #photo .caption { top: calc(100% + 9px); }
+  #photo { --room: 28px; --beside: 110px; --drop: 2px; padding: 12px 0 44px; }
   #photo .close { left: calc(100% + 6px); right: auto; top: -12px; bottom: auto; }
 }
 

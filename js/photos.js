@@ -1,6 +1,6 @@
 // Photos on stars, for items with a `photo`. js/labels.js shows a small version made of
-// big pixels while you point at the star, and clicking it opens a pop-up with the photo
-// itself.
+// big pixels while you point at the star. Clicking it opens a pop-up with the photo itself:
+// the small version flies to the middle, and grows and gets sharp on the way.
 //
 // The small version is made here, so a photo only has to be put in photos/. A page opened
 // from a file may draw a photo on a canvas but never read it back, so the canvas itself is
@@ -10,8 +10,9 @@
   const FOLDER = "photos/";
   const PREVIEW = [56, 42]; // how big the small version is, in art pixels
   const AT_ONCE = 3; // how many photos are loading at any moment
-  const SHARPEN = [24, 48, 96, 192]; // a photo opens this many pixels wide, then sharp
-  const STEP = 80; // ms for each of those
+  const COME = 700; // ms a photo takes to fly from its star to the middle
+  const GO = 450; // and back
+  const LAG = 1.5; // over 1, it gets sharp a little later than it gets big
 
   const labels = document.getElementById("labels");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -82,14 +83,18 @@
   close.type = "button";
   const frame = el("div", "frame framed");
   const caption = el("figcaption", "caption");
-  const popup = el("dialog", "", el("figure", "", close, frame, caption));
+  const figure = el("figure", "", close, frame, caption);
+  const popup = el("dialog", "", figure);
   popup.id = "photo";
   document.body.append(popup);
 
-  let shown = null; // the file of the photo that is open, or was
-  function show({ star, item }) {
-    const { img } = photo(item.photo);
-    shown = fileOf(item.photo);
+  let shown = null; // the spot of the photo that is open, or was
+  function show(spot) {
+    const { star, item } = spot;
+    const { img, small } = photo(item.photo);
+    const start = small.checkVisibility?.() ? placeOf(small) : null;
+    land();
+    shown = spot;
     caption.textContent = item.caption || "";
     img.alt = item.caption || star.name;
     popup.setAttribute("aria-label", `photo, ${img.alt}`);
@@ -98,25 +103,90 @@
     load(item.photo).then(() => {
       if (!img.naturalWidth || !frame.contains(img)) return;
       popup.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
-      if (!reduced.matches) sharpen(img);
+      if (reduced.matches) return;
+      const rest = placeOf(img);
+      const from = start || { ...rest, width: rest.width / 2 }; // the page was reloaded
+      fly({ ...from, wide: PREVIEW[0], open: 0 }, landed(rest), COME, land);
     });
   }
 
-  // The photo starts as big pixels, which get smaller until it is sharp.
-  function sharpen(img) {
-    const steps = SHARPEN.map((width) => {
-      const canvas = el("canvas", "");
-      canvas.width = width;
-      canvas.height = Math.round((width * img.naturalHeight) / img.naturalWidth);
-      shrink(img, canvas);
-      return canvas;
-    });
-    const next = () => {
-      if (!frame.contains(img)) return;
-      frame.replaceChildren(img, ...steps.splice(0, 1));
-      if (frame.children.length > 1) setTimeout(next, STEP);
+  function leave() {
+    if (!popup.open || leaving) return;
+    const { img } = photo(shown.item.photo);
+    const star = Sky.view.section && Sky.starAt(shown.star);
+    if (reduced.matches || !star || !img.naturalWidth) return popup.close();
+    const from = now || landed(placeOf(img));
+    land();
+    leaving = true;
+    const dot = { x: star.x, y: star.y, width: 4 * Sky.px, wide: 4, open: 0 };
+    fly(from, dot, GO, () => popup.close());
+  }
+
+  // ---- flying ------------------------------------------------------------
+  // Everything about a photo on its way: where its middle is, how wide it is, how many
+  // pixels that is made of, and how far the pop-up is open, which style.css uses for the
+  // colours and the dark behind it. All of it changes together.
+  let now = null;
+  let frameNumber = 0;
+  let leaving = false;
+  const mosaic = el("canvas", "");
+
+  const placeOf = (e) => {
+    const { x, y, width, height } = e.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2, width };
+  };
+  const landed = (rest) => ({ ...rest, wide: rest.width, open: 1 });
+
+  function land() {
+    cancelAnimationFrame(frameNumber);
+    mosaic.remove();
+    figure.style.transform = frame.style.width = "";
+    popup.style.removeProperty("--open");
+    [now, leaving] = [null, false];
+  }
+
+  function fly(from, to, time, done) {
+    const { img } = photo(shown.item.photo);
+    const rest = placeOf(img);
+    const start = performance.now();
+    frame.append(mosaic);
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / time);
+      if (t === 1) return done();
+      const far = 1 - (1 - t ** 1.3) ** 3; // sets off gently, and slows down for longer
+      const mix = (key) => Sky.lerp(from[key], to[key], far);
+      const sharp = to.wide > from.wide ? far ** LAG : 1 - (1 - far) ** LAG;
+      const wide = from.wide * (to.wide / from.wide) ** sharp;
+      now = { x: mix("x"), y: mix("y"), width: mix("width"), wide, open: mix("open") };
+      figure.style.transform = `translate(${now.x - rest.x}px, ${now.y - rest.y}px)`;
+      frame.style.width = now.width + "px";
+      popup.style.setProperty("--open", now.open);
+      pixelate(photo(shown.item.photo), Math.round(wide));
+      frameNumber = requestAnimationFrame(step);
     };
-    next();
+    step();
+  }
+
+  // Draws a photo so many pixels wide. It is halved a few times beforehand, because going
+  // from big to small in one step would skip most of its pixels.
+  function pixelate(it, wide) {
+    if (!it.halves) {
+      it.halves = [it.img];
+      let [w, h] = [it.img.naturalWidth, it.img.naturalHeight];
+      while (w > 8) {
+        const half = el("canvas", "");
+        [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+        [half.width, half.height] = [w, h];
+        half.getContext("2d").drawImage(it.halves.at(-1), 0, 0, w, h);
+        it.halves.push(half);
+      }
+    }
+    const { naturalWidth, naturalHeight } = it.img;
+    const times = Math.max(0, Math.floor(Math.log2(naturalWidth / wide)));
+    mosaic.width = wide;
+    mosaic.height = Math.max(1, Math.round((wide * naturalHeight) / naturalWidth));
+    const source = it.halves[Math.min(times, it.halves.length - 1)];
+    mosaic.getContext("2d").drawImage(source, 0, 0, mosaic.width, mosaic.height);
   }
 
   // ---- opening and closing -----------------------------------------------
@@ -130,15 +200,16 @@
     const spot = spotOf(opened());
     if (spot) return show(spot);
     if (opened()) history.replaceState(null, ""); // that photo is gone
-    popup.close();
+    leave();
   }
   addEventListener("popstate", follow);
 
   popup.addEventListener("close", () => {
+    land();
     frame.replaceChildren();
     if (opened()) history.back();
     const stars = [...labels.querySelectorAll(".hotspot")];
-    const star = stars.find((a) => a.getAttribute("href") === shown);
+    const star = stars.find((a) => a.getAttribute("href") === fileOf(shown.item.photo));
     if (star) star.focus({ preventScroll: true });
   });
 
@@ -156,13 +227,17 @@
     follow();
   });
 
-  close.addEventListener("click", () => popup.close());
+  close.addEventListener("click", leave);
   let outside = false; // did the press begin next to the photo as well?
   popup.addEventListener("pointerdown", (e) => (outside = e.target === popup));
-  popup.addEventListener("click", (e) => outside && e.target === popup && popup.close());
+  popup.addEventListener("click", (e) => outside && e.target === popup && leave());
 
-  // The browser closes the pop-up on Escape. The sky behind it should not hear of any key.
-  addEventListener("keydown", (e) => opened() && e.stopPropagation(), true);
+  // This is the Escape key. The sky behind the pop-up should not hear of any key.
+  popup.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    leave();
+  });
+  addEventListener("keydown", (e) => popup.open && e.stopPropagation(), true);
 
   follow(); // the page may have been reloaded with a photo open
 })();
