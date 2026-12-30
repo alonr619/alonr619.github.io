@@ -142,6 +142,42 @@ window.ICONS = {
     ],
   },
 
+  // skiing: a skier going downhill
+  ski: {
+    colors: {
+      h: "#ff8f5a", H: "#d9653a", g: "#4b6fd0", c: "#a5dcff",
+      s: "#f3c9a0", j: "#6f9bff", J: "#4a6fd8", p: "#c3cbee",
+      P: "#8f9acb", k: "#5a6296", w: "#ffffff", q: "#9aa6d8",
+      r: "#ffd86b", R: "#c9963a",
+    },
+    rows: [
+      "................hhhh..........",
+      "...............hhhhhh.........",
+      "...............hhhggg.........",
+      "..............Hhhhgcc.........",
+      "...............HHssss.........",
+      "................Jjss..........",
+      "............jjjjj.............",
+      "..........jjjjjjj......q......",
+      "........jjjjjjjjj....ww.......",
+      ".......jjjjjjjjjjj.jjww.......",
+      "......JjjjjjjjJJJjjjjjq.......",
+      "......JJjjjjjj.JJjjj..q.......",
+      ".......JJJJJJppqJJJj...q......",
+      "......q.PPPpppppp......q......",
+      "...w...qqPPPPPppp......q......",
+      ".....qq.....PPPpp.......q.....",
+      "..w...q.....ppppp.......q.....",
+      "w...w...RRRRpppp........q.q...",
+      ".w.........kkkpR.........q....",
+      "..rrrrr....kkkkkRRRR.....q..R.",
+      ".......rrrrr.kkk....RRRR...R..",
+      "............rrrrr.......RRRRr.",
+      ".................rrrrr.....r..",
+      "......................rrrrr...",
+    ],
+  },
+
   // music: two eighth notes joined by a beam
   notes: {
     colors: { h: "#c9f1ff", b: "#5fc4e8", d: "#3a83bf" },

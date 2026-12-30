@@ -22,5 +22,6 @@ SECTIONS.push({
     { above: "thinking" },
     { above: "looking at the stars" },
     { above: "meeting new people", link: "mailto:alon.ragoler@berkeley.edu" },
+    { above: "skiing", icon: "ski" },
   ],
 });
