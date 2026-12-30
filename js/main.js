@@ -516,7 +516,8 @@
     last = stamp;
     clock += time.dt * 1000;
     time.now = clock;
-    skyTime += time.dt * 1000 * (reduced.matches ? 1 : (SITE.timeLapse || 1) * Sky.speed);
+    const speed = Sky.film ? 1 : Sky.speed; // the slider does not count during the flight
+    skyTime += time.dt * 1000 * (reduced.matches ? 1 : (SITE.timeLapse || 1) * speed);
     time.date = new Date(skyTime);
     time.reduced = reduced.matches;
     angle = skyAngle(time.date);

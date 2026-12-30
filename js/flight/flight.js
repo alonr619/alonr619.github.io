@@ -190,6 +190,7 @@
   const backAt = curve(BACK);
   F.scene("back", {
     seconds: BACK.at(-1)[0],
+    start: () => Sky.recentre(), // the sky has turned, so aim the grass view again for landing
     draw(g, t, time) {
       space(g, now.zoom ?? backAt(t), true, time);
       const low = F.part(t, this.seconds - 1, this.seconds - 0.1);

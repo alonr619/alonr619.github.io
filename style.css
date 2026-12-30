@@ -125,6 +125,8 @@ canvas, .icon {
 
 /* ---- while flying (js/flight/): nothing but the view, and a way out ---- */
 .flying :is(#intro, #index, #foot, #heading, #name-tag, #labels) { visibility: hidden; }
+:is(#intro, #index, #foot) { transition: opacity 1.2s steps(6); } /* they come back slowly */
+.flying :is(#intro, #index, #foot) { opacity: 0; transition: none; }
 .flying #sky { pointer-events: none; }
 .flying { cursor: default; }
 #skip { position: fixed; right: var(--side); bottom: var(--bottom); color: var(--dim); }

@@ -32,6 +32,8 @@
   Sky.on("enter", (section) => {
     const leaves = section.spots?.some(({ item }) => item && item.link === "#stargaze");
     if (!leaves || reduced.matches) return;
+    fetchFlight();
+    // The work it needs beforehand waits until the camera has arrived.
     setTimeout(() => fetchFlight().then(() => Sky.flight?.gl && Sky.flight.getReady()), 1500);
   });
 
