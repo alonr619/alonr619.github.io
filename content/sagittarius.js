@@ -4,12 +4,12 @@ SECTIONS.push({
   title: "books",
   description: "I used to read a lot of books, now I read much fewer but I still try to stay literate.\nhere are some of my best reads.",
   stars: [
-    "Kaus Australis", "Nunki", "Ascella", "Alnasl", "Kaus Media", "Kaus Borealis",
-    "Tau Sagittarii", "Nandou", "Iota Sagittarii", "Upsilon Sagittarii", "Terebellum",
-    "Theta 1 Sagittarii", "Arkab Prior", "Albaldah", "Polis", "Chi 1 Sagittarii", "Rukbat",
-    "Ainalrami", "43 Sagittarii", "Heryibwia", "52 Sagittarii", "Psi Sagittarii", "Jian",
-    "Kenemu", "Alqiladah", "56 Sagittarii", "3 Sagittarii", "Tianyue", "21 Sagittarii",
-    "11 Sagittarii", "Gouguo",
+    "Kaus Australis", "Nunki", "Ascella", "Polis", "Kaus Media", "Kaus Borealis",
+    "Albaldah", "Arkab Prior", "Iota Sagittarii", "Upsilon Sagittarii",
+    "Theta 1 Sagittarii", "52 Sagittarii", "Terebellum", "Psi Sagittarii", "3 Sagittarii",
+    "56 Sagittarii", "Tianyue", "Rukbat", "Ainalrami", "Alnasl", "Heryibwia",
+    "43 Sagittarii", "Tau Sagittarii", "21 Sagittarii", "Nandou", "11 Sagittarii",
+    "Chi 1 Sagittarii", "Jian", "Gouguo", "Kenemu", "Alqiladah",
   ],
   items: [
     {

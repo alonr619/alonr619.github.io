@@ -482,6 +482,7 @@
   Sky.start = () => {
     resize();
     Sky.layers.forEach((l) => l.init && l.init());
+    angle = skyAngle(new Date(skyTime)); // where the sky is, for a link to a section
     followHash();
     requestAnimationFrame(tick);
   };

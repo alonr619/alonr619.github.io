@@ -106,12 +106,14 @@
       a.classList.add("same");
     });
     label.hidden = true;
-    return { star, hot, label, over, under, box: el("div", "spot", hot, label), x: NaN, y: NaN };
+    const box = el("div", "spot", hot, label);
+    return { star, full: !!item, hot, label, over, under, box, x: NaN, y: NaN };
   }
 
   // ---- placing -----------------------------------------------------------
   // Hotspots are squares, minus the part that is nearer to another star, so in a
-  // crowd the pointer always gets the closest one.
+  // crowd the pointer always gets the closest one. A star with something on it gets
+  // most of the room between it and one with nothing.
   function trim(spot) {
     const r = spot.hot.offsetWidth / 2;
     let shape = [[-r, -r], [r, -r], [r, r], [-r, r]];
@@ -120,7 +122,8 @@
       const dy = other.y - spot.y;
       if ((!dx && !dy) || !(Math.abs(dx) < 2 * r && Math.abs(dy) < 2 * r)) continue;
       const d = Math.hypot(dx, dy);
-      const past = ([x, y]) => (x * dx + y * dy) / d - d / 2 - 0.5; // > 0 is the other star's side
+      const share = spot.full === other.full ? 0.5 : spot.full ? 0.8 : 0.2;
+      const past = ([x, y]) => (x * dx + y * dy) / d - d * share - 0.5; // > 0 is the other's side
       shape = shape.flatMap((p, i) => {
         const q = shape[(i + 1) % shape.length];
         const a = past(p);

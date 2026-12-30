@@ -5,12 +5,12 @@ SECTIONS.push({
   title: "movies and tv shows",
   description: "I watch a lot of movies and tv shows! here are some of my best recs. I tried to keep it to roughly one per genre but unfortunately sometimes there are multiple great ones to choose from!",
   stars: [
-    "Alpha 1 Centauri", "Beta Centauri", "Epsilon Centauri", "Gamma Centauri",
-    "Sigma Centauri", "Delta Centauri", "Rho Centauri", "Pi Centauri", "Omicron 1 Centauri",
-    "Lambda Centauri", "Zeta Centauri", "Mu Centauri", "d Centauri", "Iota Centauri",
-    "1 Centauri", "Theta Centauri", "Psi Centauri", "Eta Centauri", "Kappa Centauri",
-    "n Centauri", "c1 Centauri", "Xi 2 Centauri", "b Centauri", "Upsilon 1 Centauri",
-    "j Centauri", "Phi Centauri", "2 Centauri",
+    "Rigil Kentaurus", "Hadar", "Epsilon Centauri", "Gamma Centauri", "Xi 2 Centauri",
+    "Delta Centauri", "n Centauri", "Pi Centauri", "Omicron 1 Centauri", "Lambda Centauri",
+    "Leepwal", "Mu Centauri", "d Centauri", "Kulou", "1 Centauri", "Menkent", "b Centauri",
+    "Eta Centauri", "Kappa Centauri", "Psi Centauri", "Sigma Centauri", "c1 Centauri",
+    "Upsilon 1 Centauri", "Rho Centauri", "j Centauri", "2 Centauri", "Phi Centauri",
+    "Heng",
   ],
   items: [
     { above: "Everything Everywhere All at Once", link: "https://www.imdb.com/title/tt6710474/" },

@@ -6,10 +6,10 @@ SECTIONS.push({
   title: "hobbies",
   description: "",
   stars: [
-    "Diphda", "Iota Ceti", "Eta Ceti", "Theta Ceti", "Tau Ceti", "Baten Kaitos",
-    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Lambda Ceti", "Sawyqed",
-    "Nu Ceti", "Sigma Ceti", "Tianhun", "Hydor", "Alnaamaat", "Phi 1 Ceti", "46 Ceti",
-    "Kappa Ceti", "Epsilon Ceti", "Bawy", "Chugao", "7 Ceti", "6 Ceti",
+    "Diphda", "Iota Ceti", "Gajahmina", "Tiancang", "Tau Ceti", "Baten Kaitos",
+    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Alnaamaat", "7 Ceti",
+    "Sigma Ceti", "Phi 1 Ceti", "Tianhun", "46 Ceti", "Kappa Ceti", "Lambda Ceti",
+    "Epsilon Ceti", "Bawy", "6 Ceti", "Sawyqed", "Nu Ceti", "Chugao", "Hydor",
   ],
   items: [
     { above: "gym", icon: "weight" },

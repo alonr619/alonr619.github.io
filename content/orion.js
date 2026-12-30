@@ -4,12 +4,12 @@ SECTIONS.push({
   description: "",
   tilt: 0, // keep him standing up
   stars: [
-    "Rigel", "Bellatrix", "Betelgeuse", "Alnitak", "Mintaka", "Pi 3 Orionis", "Eta Orionis",
-    "Lambda Orionis", "Mu Orionis", "Chi 1 Orionis", "Saiph", "Alnilam", "11 Orionis",
-    "Remenherysah", "Nu Orionis", "Pi 1 Orionis", "Omicron 2 Orionis", "Siguai",
-    "Pi 2 Orionis", "Latarak", "Shenqi", "56 Orionis", "Upsilon Orionis", "Omega Orionis",
-    "Rho Orionis", "Psi Orionis", "42 Orionis", "22 Orionis", "29 Orionis", "49 Orionis",
-    "Tukeo Tautoru", "32 Orionis",
+    "Rigel", "Bellatrix", "Betelgeuse", "Hatysa", "Shenqi", "Tabit", "Omicron 2 Orionis",
+    "Meissa", "Nu Orionis", "Sipazianna", "Saiph", "Alnilam", "56 Orionis", "Rho Orionis",
+    "15 Orionis", "Omega Orionis", "22 Orionis", "Pi 1 Orionis", "Psi Orionis",
+    "Mu Orionis", "Siguai", "Pajjekoe", "29 Orionis", "Pi 2 Orionis", "Mintaka", "Alnitak",
+    "Latarak", "Upsilon Orionis", "Tukeo Tautoru", "11 Orionis", "Remenherysah",
+    "32 Orionis", "49 Orionis", "Xi Orionis", "42 Orionis",
   ],
   items: [
     { above: "color", below: "sky blue", color: "#87ceeb" },

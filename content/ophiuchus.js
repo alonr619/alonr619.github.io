@@ -4,10 +4,11 @@ SECTIONS.push({
   description: "I read way too much shortform content,\nbut here are some of the best bangers I know of.",
   stars: [
     "Rasalhague", "Kappa Ophiuchi", "Marfik", "Yed Prior", "Zeta Ophiuchi", "Sabik",
-    "Nu Ophiuchi", "Cebalrai", "Theta Ophiuchi", "Phi Ophiuchi", "Yed Posterior", "Bake-eo",
-    "Rho Ophiuchi", "45 Ophiuchi", "Chi Ophiuchi", "Psi Ophiuchi", "Guniibuu", "67 Ophiuchi",
-    "72 Ophiuchi", "Sigma Ophiuchi", "Xi Ophiuchi", "Mu Ophiuchi", "44 Ophiuchi",
-    "70 Ophiuchi", "Omega Ophiuchi", "Upsilon Ophiuchi", "68 Ophiuchi", "47 Ophiuchi",
+    "Nu Ophiuchi", "Cebalrai", "Theta Ophiuchi", "Chi Ophiuchi", "45 Ophiuchi",
+    "72 Ophiuchi", "70 Ophiuchi", "47 Ophiuchi", "Rho Ophiuchi", "Sigma Ophiuchi",
+    "Xi Ophiuchi", "Mu Ophiuchi", "Upsilon Ophiuchi", "Bake-eo", "Omega Ophiuchi",
+    "Phi Ophiuchi", "Guniibuu", "Psi Ophiuchi", "Yed Posterior", "68 Ophiuchi",
+    "67 Ophiuchi", "44 Ophiuchi",
   ],
   items: [
     {
