@@ -1,6 +1,6 @@
 SECTIONS.push({
   constellation: "Lupus",
-  title: "shortform reading",
+  title: "shortform",
   description: "I read way too much shortform content,\nbut here are some of the best bangers I know of.",
   stars: [
     "Alpha Lupi", "Beta Lupi", "Delta Lupi", "Gamma Lupi", "Epsilon Lupi", "Zeta Lupi",

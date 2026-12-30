@@ -77,7 +77,36 @@ canvas, .icon {
 #intro { top: var(--top); }
 #intro h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
 #intro .hint { color: var(--dim); }
-#intro .links { display: flex; gap: 18px; margin-top: 4px; }
+/* Link icons are drawn --px screen pixels to a square, as chunky as the sky, with a
+   dark edge one square wide that does what the shadow around the words does. */
+#intro .links { display: flex; align-items: center; gap: 14px; margin-top: 8px; --px: 3px; }
+#intro .links a { position: relative; }
+#intro .links a::after { content: ""; position: absolute; inset: -7px; } /* easier to tap */
+#intro a:has(svg) { color: var(--dim); }
+#intro a:focus-visible { color: var(--gold); }
+#intro .links svg {
+  display: block;
+  width: calc(var(--w) * var(--px));
+  height: calc(var(--h) * var(--px));
+  overflow: visible;
+  shape-rendering: crispEdges;
+  fill: currentColor;
+  stroke: var(--night);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+#intro .links .name {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  font: 16px/20px "Silkscreen", monospace;
+  opacity: 0; /* not hidden, so screen readers still say it */
+  pointer-events: none;
+}
+#intro .links a:focus-visible .name { opacity: 1; }
+@media (hover: hover) { /* phones would need a second tap to follow the link */
+  #intro .links a:hover .name { opacity: 1; }
+}
 #index, #foot { bottom: var(--bottom); display: flex; gap: 4px; color: var(--dim); }
 #index {
   flex-direction: column;
@@ -233,6 +262,7 @@ a.hotspot { cursor: pointer; }
 @media (max-width: 699px), (max-height: 479px) {
   :root { --side: 18px; --top: 16px; --bottom: 14px; }
   #intro h1 { font-size: 33px; line-height: 36px; }
+  #intro .links { --px: 2px; }
   #heading .description { margin-top: 4px; line-height: 24px; } /* leaves the stars more room */
   /* the buttons share one row: re-centre on the left, the other sky on the right */
   #foot { left: var(--side); flex-flow: row wrap; gap: 4px 18px; }

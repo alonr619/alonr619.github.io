@@ -3,7 +3,7 @@
 // waiting for it. See README.md for all the options.
 SECTIONS.push({
   constellation: "Cetus",
-  title: "hobbies and things i like",
+  title: "hobbies",
   description: "",
   stars: [
     "Diphda", "Iota Ceti", "Eta Ceti", "Theta Ceti", "Tau Ceti", "Baten Kaitos",

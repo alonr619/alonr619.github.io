@@ -17,7 +17,7 @@ Almost everything you would normally edit is in `content/`.
 | --- | --- |
 | `content/site.js` | name, hint, links, the list of sections, the two versions of the sky, pixel size, how fast the sky turns, where it is seen from, how often shooting stars and birds appear |
 | `content/<constellation>.js` | one section each |
-| `content/icons.js` | pixel icons, drawn as text |
+| `content/icons.js` | pixel icons for stars and links, drawn as text |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
 A section looks like this:
@@ -25,7 +25,7 @@ A section looks like this:
 ```js
 SECTIONS.push({
   constellation: "Cetus",
-  title: "hobbies and things i like",
+  title: "hobbies",
   description: "optional, shown under the title",
   tilt: 0, // optional, in degrees. leave it out and the best fit is picked
   stars: ["Diphda", "Iota Ceti", "Eta Ceti", "Theta Ceti"],
@@ -62,6 +62,16 @@ node tools/check.js
 ```
 
 It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
+
+### Changing the links
+
+The links under your name are in `content/site.js`:
+
+```js
+{ text: "github", icon: "github", link: "https://github.com/alonr619" },
+```
+
+`icon` is any icon from `content/icons.js`, shown in one colour. `text` is its name: it shows up when you point at the icon, and screen readers say it. Leave `icon` out to show the text instead.
 
 ### Moving a section to another constellation
 

@@ -4,16 +4,19 @@ window.SITE = {
   hint: "hover over the sky.\ngold stars open up.",
   hintTouch: "tap the sky.\ngold stars open up.", // shown on phones instead
 
-  // Little links under your name. Add as many as you like.
+  // Little links under your name. Add as many as you like. Each shows its icon from
+  // icons.js, and its text when you point at it. Without an icon it is just the text.
   links: [
-    { text: "email", link: "mailto:alon.ragoler@berkeley.edu" },
-    { text: "github", link: "https://github.com/alonr619" },
-    { text: "linkedin", link: "https://www.linkedin.com/in/alon-ragoler/" },
+    { text: "email", icon: "email", link: "mailto:alon.ragoler@berkeley.edu" },
+    { text: "github", icon: "github", link: "https://github.com/alonr619" },
+    { text: "linkedin", icon: "linkedin", link: "https://www.linkedin.com/in/alon-ragoler/" },
+    { text: "twitter", icon: "twitter", link: "https://x.com/alon_rag" },
+    { text: "instagram", icon: "instagram", link: "https://www.instagram.com/alon.ragoler" },
   ],
 
   // The sections, in the order they are listed on the page. Each one is a file in
   // this folder.
-  sections: ["eridanus", "cetus", "orion", "sagittarius", "lupus", "centaurus"],
+  sections: ["cetus", "orion", "sagittarius", "lupus", "centaurus"],
 
   // The two versions of the sky. Visitors start in the first one and switch with
   // the button in the bottom right corner, which says the other one's text.

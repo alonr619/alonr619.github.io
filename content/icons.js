@@ -1,5 +1,5 @@
 // Pixel icons, drawn as text. Each letter is a colour, "." is see-through.
-// Use one on a star with  icon: "name"  or inside any text with  :name:
+// Use one on a star or a link with  icon: "name"  or inside any text with  :name:
 // Keep every row of an icon the same length. Light comes from the top left.
 window.ICONS = {
   // gym: a dumbbell, two plates a side
@@ -236,6 +236,109 @@ window.ICONS = {
       "ooxoooxdd",
       ".ooooodd.",
       "..ooddd..",
+    ],
+  },
+
+  // The links under your name. Links are drawn in one colour, whatever the colours here,
+  // so that they can turn gold. All of these are 13 by 13, so they line up.
+
+  // an envelope
+  email: {
+    colors: { w: "#e8ecff" },
+    rows: [
+      ".............",
+      ".wwwwwwwwwww.",
+      "..wwwwwwwww..",
+      "w..wwwwwww..w",
+      "ww..wwwww..ww",
+      "www..www..www",
+      "wwww..w..wwww",
+      "wwwww...wwwww",
+      "wwwwww.wwwwww",
+      "wwwwwwwwwwwww",
+      "wwwwwwwwwwwww",
+      ".wwwwwwwwwww.",
+      ".............",
+    ],
+  },
+
+  // the cat, cut out of a disc
+  github: {
+    colors: { w: "#e8ecff" },
+    rows: [
+      "....wwwww....",
+      "..wwwwwwwww..",
+      ".ww.wwwww.ww.",
+      ".ww...w...ww.",
+      "ww.........ww",
+      "ww.........ww",
+      "ww.........ww",
+      "www.......www",
+      "www.......www",
+      ".wwww...wwww.",
+      ".w.ww...wwww.",
+      "..w.....www..",
+      "....w...w....",
+    ],
+  },
+
+  // the "in" tile
+  linkedin: {
+    colors: { w: "#e8ecff" },
+    rows: [
+      ".wwwwwwwwwww.",
+      "wwwwwwwwwwwww",
+      "ww..wwwwwwwww",
+      "ww..wwwwwwwww",
+      "wwwwwwwwwwwww",
+      "ww..w.....www",
+      "ww..w......ww",
+      "ww..w..ww..ww",
+      "ww..w..ww..ww",
+      "ww..w..ww..ww",
+      "ww..w..ww..ww",
+      "wwwwwwwwwwwww",
+      ".wwwwwwwwwww.",
+    ],
+  },
+
+  // the bird
+  twitter: {
+    colors: { w: "#e8ecff" },
+    rows: [
+      ".............",
+      ".......www...",
+      "w.....wwwww..",
+      "ww....wwwwwww",
+      "wwww..wwwww..",
+      ".wwwwwwwwww..",
+      "wwwwwwwwwww..",
+      ".wwwwwwwwww..",
+      "..wwwwwwww...",
+      "..wwwwwww....",
+      "wwwwwww......",
+      "..wwww.......",
+      ".............",
+    ],
+  },
+
+  // the camera
+  instagram: {
+    colors: { w: "#e8ecff" },
+    rows: [
+      ".wwwwwwwwwww.",
+      "ww.........ww",
+      "w.........w.w",
+      "w....www....w",
+      "w...wwwww...w",
+      "w..ww...ww..w",
+      "w..ww...ww..w",
+      "w..ww...ww..w",
+      "w...wwwww...w",
+      "w....www....w",
+      "w...........w",
+      "ww.........ww",
+      ".wwwwwwwwwww.",
     ],
   },
 };

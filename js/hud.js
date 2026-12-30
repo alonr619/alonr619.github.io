@@ -18,10 +18,24 @@
   intro.append(el("h1", "", SITE.name));
   const hint = matchMedia("(hover: none)").matches ? SITE.hintTouch || SITE.hint : SITE.hint;
   if (hint) intro.append(el("p", "hint", hint));
+  // An icon as one shape in the colour of the text, so it can turn gold like words do.
+  const drawing = ({ rows }) => {
+    const [w, h] = [rows[0].length, rows.length];
+    const squares = rows.flatMap((row, y) =>
+      [...row].map((ch, x) => (ch === "." || ch === " " ? "" : `M${x} ${y}h1v1h-1z`))
+    );
+    const box = el("span", "");
+    box.innerHTML =
+      `<svg viewBox="0 0 ${w} ${h}" style="--w: ${w}; --h: ${h}" aria-hidden="true">` +
+      `<path d="${squares.join("")}"/></svg>`;
+    return box.firstChild;
+  };
   const links = el("p", "links");
-  (SITE.links || []).forEach(({ text, link }) => {
+  (SITE.links || []).forEach(({ text, icon, link }) => {
     const a = el("a", "", text);
     a.href = link;
+    if (ICONS[icon]) a.replaceChildren(drawing(ICONS[icon]), el("span", "name", text));
+    else if (icon) console.warn(`[sky] links: no icon called "${icon}"`);
     links.append(a);
   });
   intro.append(links);

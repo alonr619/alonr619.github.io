@@ -1,7 +1,7 @@
 // The first eight stars are the teapot in the middle of the figure.
 SECTIONS.push({
   constellation: "Sagittarius",
-  title: "longform reading",
+  title: "books",
   description: "I used to read a lot of books, now I read much fewer but I still try to stay literate.\nhere are some of my best reads.",
   stars: [
     "Kaus Australis", "Nunki", "Ascella", "Alnasl", "Kaus Media", "Kaus Borealis",
