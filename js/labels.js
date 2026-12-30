@@ -5,7 +5,7 @@
 //     <a> or <button> .hotspot     what you hover, click, tap or Tab to
 //     <div class="label">          the words, hidden until then
 //       <div class="over">         tag, above
-//       <div class="under">        icon, below, note, name of the star
+//       <div class="under">        icon or photo, caption, below, note, name of the star
 // How it all looks is in style.css under "star labels".
 (function () {
   const GRACE = 250; // ms a label stays after the pointer leaves it
@@ -25,7 +25,7 @@
     rows: [".aaaaa", "....aa", "...a.a", "..a..a", ".a...a", "a....."],
   };
 
-  let spots = []; // { star, box, hot, label, over, under, x, y }
+  let spots = []; // { star, full, photo, box, hot, label, over, under, x, y }
   let current = null; // the spot whose label is showing
   let ready = false; // true once the camera has (nearly) arrived
   let flown = 0; // seconds since the section was entered
@@ -78,20 +78,25 @@
 
   function build({ star, item }) {
     const it = item || {};
-    const said = [it.tag, it.above, it.below, it.note, star.name].filter(Boolean).map(spoken);
-    const hot = it.link ? anchor("hotspot", it.link) : el("button", "hotspot");
-    if (!it.link) hot.type = "button";
-    hot.setAttribute("aria-label", said.join(", "));
+    const { photo } = it; // js/photos.js opens it, instead of following the link
+    const link = photo ? Sky.photoFile(photo) : it.link;
+    const text = [it.tag, it.above, it.caption, it.below, it.note];
+    const said = [...text, photo && "photo", star.name];
+    const hot = link ? anchor("hotspot", link) : el("button", "hotspot");
+    if (!link) hot.type = "button";
+    if (photo) hot.setAttribute("aria-haspopup", "dialog");
+    hot.setAttribute("aria-label", said.filter(Boolean).map(spoken).join(", "));
 
     const over = el("div", "over");
     if (it.tag) over.append(line("tag", it.tag));
-    if (it.above) over.append(line("above", it.above, it.link, true));
+    if (it.above) over.append(line("above", it.above, link, !photo));
 
     const under = el("div", "under");
-    const icon = it.icon && Sky.iconImage(it.icon, Sky.px);
-    if (icon) under.append(el("div", "picture", it.link ? anchor("", it.link, icon) : icon));
+    const icon = photo ? Sky.photoPreview(photo) : it.icon && Sky.iconImage(it.icon, Sky.px);
+    if (icon) under.append(el("div", "picture", link ? anchor("", link, icon) : icon));
+    if (it.caption) under.append(line("caption", it.caption, link));
     if (it.below) {
-      const below = line("below", it.below, it.link, !it.above);
+      const below = line("below", it.below, link, !photo && !it.above);
       if (it.color) below.style.color = it.color;
       under.append(below);
     }
@@ -107,7 +112,7 @@
     });
     label.hidden = true;
     const box = el("div", "spot", hot, label);
-    return { star, full: !!item, hot, label, over, under, box, x: NaN, y: NaN };
+    return { star, full: !!item, photo, hot, label, over, under, box, x: NaN, y: NaN };
   }
 
   // ---- placing -----------------------------------------------------------
@@ -168,7 +173,8 @@
   document.fonts.addEventListener("loadingdone", refit);
 
   // Words go above and below the star. If they do not fit there, or would land
-  // on the heading or right under it, all of them go to one side.
+  // on the heading or right under it, all of them go to one side. Photos are so big that
+  // they also try not to cover each other's stars.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;
@@ -187,9 +193,13 @@
       const top = spot.y + y;
       const bottom = top + block.offsetHeight;
       const outside = Math.max(0, MARGIN - top) + Math.max(0, bottom - (innerHeight - MARGIN));
-      const beside = across(block) >= title.right + MARGIN;
+      const left = across(block);
+      const beside = left >= title.right + MARGIN;
       const covered = Math.min(bottom, title.bottom + MARGIN) - Math.max(top, title.top);
-      return outside * 100 + (beside ? 0 : Math.max(0, covered));
+      const hides = ({ x, y, photo }) =>
+        photo && x > left && x < left + block.offsetWidth && y > top && y < bottom;
+      const hidden = spot.photo ? spots.filter(hides).length : 0;
+      return outside * 100 + (beside ? 0 : Math.max(0, covered)) + hidden * 4;
     };
     const [best] = [
       [-reach - a, reach], // around the star

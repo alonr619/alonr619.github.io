@@ -260,6 +260,81 @@ a.hotspot { cursor: pointer; }
   .over, .under, .hotspot:focus-visible + .label::before { animation: none; }
 }
 
+/* ---- photos: small beside a star, and in the pop-up of js/photos.js ---- */
+.framed { /* a line one art pixel wide, without its corners, and a dark gap inside it */
+  --line: var(--art-px, 3px);
+  background: var(--night);
+  border: var(--line) solid var(--night);
+  box-shadow:
+    0 calc(-1 * var(--line)) 0 currentColor,
+    0 var(--line) 0 currentColor,
+    calc(-1 * var(--line)) 0 0 currentColor,
+    var(--line) 0 0 currentColor;
+}
+/* Slanted by the browser, as neither font has italics. In Pixelify Sans a slanted 5 looks
+   like an 8, which is no good for dates. */
+.caption { font: italic 16px/20px "Silkscreen", monospace; }
+.under:has(.caption) { max-width: min(400px, calc(100vw - 24px)); } /* room for one line */
+.preview { display: inline-block; margin: 3px; }
+.preview canvas { filter: saturate(1.25) brightness(1.15); } /* it looks dull this small */
+
+#photo {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: var(--room) 0;
+  border: 0;
+  background: rgb(6 10 24 / 0.86);
+  color: var(--ink);
+  touch-action: none;
+  --room: 68px; /* above the photo for the button, and below it for the caption */
+  --beside: var(--side);
+}
+#photo[open] { display: grid; place-items: center; animation: photo-in 0.24s steps(4); }
+#photo::backdrop { background: none; }
+#photo figure { position: relative; }
+#photo .frame {
+  position: relative;
+  box-sizing: content-box;
+  /* as big as fits. js/photos.js sets the ratio, width / height */
+  width: min(100vw - 2 * var(--beside), (100dvh - 2 * var(--room)) * var(--ratio, 1.3333));
+  aspect-ratio: var(--ratio, 1.3333);
+  color: var(--dim);
+}
+#photo .frame > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#photo .close {
+  position: absolute;
+  right: -12px;
+  bottom: 100%;
+  padding: 14px 12px; /* easier to tap */
+  color: var(--dim);
+  white-space: nowrap;
+}
+#photo .close:hover { color: var(--gold); }
+#photo .close:focus-visible { outline-offset: -8px; }
+#photo .caption {
+  position: absolute;
+  top: calc(100% + 14px);
+  width: 100%;
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-line;
+}
+@keyframes photo-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #photo[open] { animation: none; }
+}
+@media (max-height: 479px) and (min-width: 480px) { /* on low screens the button goes beside it */
+  #photo { --room: 28px; --beside: 110px; padding: 12px 0 44px; }
+  #photo .caption { top: calc(100% + 9px); }
+  #photo .close { left: calc(100% + 6px); right: auto; top: -12px; bottom: auto; }
+}
+
 /* ---- words on a planet: js/words.js puts them there and sizes the planet ---- */
 #words {
   position: fixed;
@@ -376,4 +451,5 @@ a.hotspot { cursor: pointer; }
   #words li + li { margin-top: 2px; }
   #words :not(.footnote) + .footnote::before { margin-bottom: 10px; }
   .over, .under { max-width: min(320px, calc(54vw - 44px)); }
+  .label .caption ~ .star-name { display: none; } /* with a photo there is no room for it */
 }

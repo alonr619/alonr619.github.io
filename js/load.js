@@ -34,6 +34,7 @@
       "js/orbit.js", // turning the open Moon or constellation
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",
+      "js/photos.js", // photos on stars, and the pop-up that shows them
       "js/words.js",
       "js/start-view.js", // where to look, so everything that opens is in view
       "js/hud.js",

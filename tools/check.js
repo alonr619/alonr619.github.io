@@ -55,7 +55,9 @@ for (const f of fs.readdirSync(path.join(root, "content"))) {
 }
 
 // ---- sections and their items --------------------------------------------
-const FIELDS = ["tag", "above", "icon", "below", "note", "link", "noteLink", "color"];
+const FIELDS = [
+  "tag", "above", "icon", "photo", "caption", "below", "note", "link", "noteLink", "color",
+];
 const isLink = (link) => /^(https?:\/\/|mailto:)\S+$/.test(link);
 
 // A section on a planet: the links and footnotes in its text.
@@ -85,6 +87,15 @@ function checkWords(s) {
   }
 }
 
+// Capital letters matter on the web, even where they do not on your computer.
+const photos = fs.readdirSync(path.join(root, "photos")).filter((f) => !f.startsWith("."));
+const used = new Set();
+function checkPhoto(name) {
+  if (!photos.includes(name)) problems.push(`there is no photos/${name}`);
+  if (used.has(name)) problems.push(`photos/${name} is used twice`);
+  used.add(name);
+}
+
 for (const s of box.Sky.sections) {
   if (s.body) {
     checkWords(s);
@@ -97,27 +108,40 @@ for (const s of box.Sky.sections) {
 
   for (const { star, item } of s.spots) {
     if (!item) continue;
-    const text = [item.above, item.below].filter(Boolean).join(" / ").replace(/\n/g, " ");
+    const words = [item.above, item.caption, item.below];
+    const text = words.filter(Boolean).join(" / ").replace(/\n/g, " ");
     console.log(`  ${star.name.padEnd(22)} ${text}`);
 
-    if (!item.above) {
-      problems.push(`${s.con.name}: the item on ${star.name} has no "above" text`);
+    const name = item.photo || item.above;
+    const needed = item.photo ? "caption" : "above";
+    if (!item[needed]) {
+      problems.push(`${s.con.name}: the item on ${star.name} has no "${needed}" text`);
     }
+    if (item.photo) checkPhoto(item.photo);
     for (const key of Object.keys(item)) {
       if (!FIELDS.includes(key)) {
-        problems.push(`${s.con.name}: "${item.above}" has an unknown option "${key}"`);
+        problems.push(`${s.con.name}: "${name}" has an unknown option "${key}"`);
       }
     }
     for (const key of ["link", "noteLink"]) {
       if (key in item && !isLink(item[key])) {
-        problems.push(`${s.con.name}: "${item.above}" has a broken ${key} "${item[key]}"`);
+        problems.push(`${s.con.name}: "${name}" has a broken ${key} "${item[key]}"`);
       }
     }
-    for (const text of [item.tag, item.above, item.below, item.note]) {
+    for (const text of [item.tag, item.above, item.caption, item.below, item.note]) {
       for (const [, name] of (text || "").matchAll(/:([a-z][\w-]*):/g)) {
         if (!box.ICONS[name]) problems.push(`${s.con.name}: no icon called "${name}"`);
       }
     }
+  }
+}
+
+for (const name of photos) {
+  if (!used.has(name)) problems.push(`photos/${name} is not used`);
+  // Phones write where a photo was taken into it, and everyone could read that.
+  const bytes = fs.readFileSync(path.join(root, "photos", name)).toString("latin1");
+  if (/Exif\0\0/.test(bytes) && /\x88\x25\0\x04\0\0\0\x01|\x25\x88\x04\0\x01\0\0\0/.test(bytes)) {
+    problems.push(`photos/${name} has the exact place it was taken hidden inside it`);
   }
 }
 
