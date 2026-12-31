@@ -1,10 +1,10 @@
-"""Redraws letters of Pixelify Sans that are easy to mistake for others, and puts all of its
-letters on the pixel grid, so that their edges are not blurred.
+"""Redraws letters of the two fonts that are easy to mistake for others. It also puts all
+letters of Pixelify Sans on the pixel grid, so that their edges are not blurred.
 
     pip install fonttools brotli
     python3 tools/build-font.py
 
-It changes the two files in fonts/ where they are, and can run again and again. To change a
+It changes the files in fonts/ where they are, and can run again and again. To change a
 letter, change its drawing below.
 """
 
@@ -35,6 +35,7 @@ LETTERS = {
     "Z": "##### ....# ...#. ..#.. .#... #.... #####",
     "c": ".#### #.... #.... #.... .####",
     "e": ".###. #...# ##### #.... .####",
+    "0": ".###. #...# #..## #.#.# ##..# #...# .###.",
     "1": ".#. ##. .#. .#. .#. .#. ###",
     "2": ".###. #...# ....# .###. #.... #.... #####",
     "5": "##### #.... ####. ....# ....# #...# .###.",
@@ -57,14 +58,17 @@ RAISED = {
     "(": -1, ")": -1, ",": -1, ":": 1, "\u00b7": 3, "-": 2, "+": 1, "'": 5, "\u2019": 5, '"': 5,
 }
 
+SMALL = {"0": ".##. #.## #..# ##.# .##."}  # Silkscreen, the small capitals
+SMALL_PIXEL = 125
 
-def cells_of(letter):
-    rows = LETTERS[letter].split()
-    top = len(rows) - 1 + RAISED.get(letter, 0)
+
+def cells_of(drawing, raised=0):
+    rows = drawing.split()
+    top = len(rows) - 1 + raised
     return {(x, top - y) for y, row in enumerate(rows) for x, c in enumerate(row) if c == "#"}
 
 
-def outline(cells):
+def outline(cells, pixel=PIXEL, left=HALF):
     """The outline of some pixels, as one shape without seams."""
     edges = set()
     for x, y in cells:
@@ -86,7 +90,7 @@ def outline(cells):
         around = zip(loop[-1:] + loop[:-1], loop, loop[1:] + loop[:1])
         corners = [q for p, q, r in around if not (p[0] == q[0] == r[0] or p[1] == q[1] == r[1])]
         for i, (x, y) in enumerate(corners):
-            point = (HALF + x * PIXEL, y * PIXEL)
+            point = (left + x * pixel, y * pixel)
             pen.lineTo(point) if i else pen.moveTo(point)
         pen.closePath()
     return pen.glyph()
@@ -155,7 +159,7 @@ def build(file):
         glyph = glyphs[name]
         width = widths[name][0]
         if name in drawn:
-            cells = cells_of(drawn[name])
+            cells = cells_of(LETTERS[drawn[name]], RAISED.get(drawn[name], 0))
             width = (max(x for x, y in cells) + 1) * PIXEL + 3 * HALF
         elif glyph.isComposite():
             for part in glyph.components[1:]:  # accents
@@ -200,5 +204,19 @@ def build(file):
     print(f"{file.name}: drew {''.join(sorted(set(drawn.values())))}")
 
 
+def build_small(file):
+    font = TTFont(file)
+    for letter, drawing in SMALL.items():
+        name = font.getBestCmap()[ord(letter)]
+        cells = cells_of(drawing)
+        font["glyf"][name] = outline(cells, SMALL_PIXEL, SMALL_PIXEL)
+        font["glyf"][name].recalcBounds(font["glyf"])
+        wide = max(x for x, y in cells) + 3  # one more pixel on either side
+        font["hmtx"][name] = (wide * SMALL_PIXEL, SMALL_PIXEL)
+    font.save(file)
+    print(f"{file.name}: drew {''.join(SMALL)}")
+
+
 for file in sorted(FONTS.glob("pixelify-sans-*.woff2")):
     build(file)
+build_small(FONTS / "silkscreen-latin-400-normal.woff2")
