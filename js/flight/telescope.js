@@ -14,11 +14,11 @@
   const { part, spot } = H;
 
   // ---- things worth tuning -----------------------------------------------
-  const AHEAD = 262; // the direction you sit in: at the Golden Gate, a little north of it
+  const AHEAD = 266; // the direction you sit in: a little north of the Golden Gate
   const [LEFT, RIGHT] = [207, 301]; // how far you look around
   const STAND = 1.7; // metres from the ground to your eyes
   const SIT = 0.98;
-  const SEEN = 54; // degrees you have to see when you sit: from San Francisco to the Campanile
+  const SEEN = 60; // degrees you have to see when you sit: from San Francisco to the stadium
 
   // When things happen, in seconds from the start of the scene.
   const BLINKS = [[0.42, 0.13, 0.05, 0.16], [0.86, 0.12, 0.1, 0.3]]; // start, shut, stay, open
@@ -29,10 +29,10 @@
   const JUMP = 8.5;
   const GONE = 3; // seconds from there to the end
 
-  const FLOAT = 4.7; // when you touch the ground again
-  const LIE = 8.45; // when you start to lie down
-  const DOWN = 11.65;
-  const ABOVE = [-7000, -4500]; // you come from above here, in the middle of the bay
+  const FLOAT = 7.2; // when you touch the ground again
+  const LIE = 11.4; // when you start to lie down
+  const DOWN = 14.6;
+  const ABOVE = [-7000, 1100]; // you come from above here, at the edge of the bay
   const TURNED = 24; // how much further to the right you look there, in degrees
 
   // ---- moving like a person does -----------------------------------------
@@ -66,7 +66,7 @@
 
   // How much you see: the same stretch of the bay on every screen, or on a narrow one as much
   // as fits, and then you look from one end to the other.
-  const lens = () => Math.max(view.w / 1.116, view.h / 1.25);
+  const lens = () => Math.max(view.w / 1.2, view.h / 1.25);
   const hidden = () => {
     const seen = (4 * Math.atan(view.w / (4 * lens()))) / RAD;
     return Math.max(0, (SEEN - seen) / 2);
@@ -347,20 +347,27 @@
 
   // ---- landing -----------------------------------------------------------
   const FALL = through([
-    [0, 4.85], [1, 4.33], [2, 3.72], [3, 2.95], [3.75, 1.95], [4.3, 0.95], [FLOAT, 0],
+    [0, 4.85], [1, 4.3], [1.9, 3.6], [2.6, 3.0], [3.6, 2.6], [4.8, 2.3], [5.9, 1.9], [6.7, 1],
+    [FLOAT, 0],
+  ]);
+  // How much of the way there is left. You glide backwards over the campus.
+  const LEFT_TO_GO = through([
+    [0, 1], [1, 0.72], [1.9, 0.43], [2.6, 0.32], [3.6, 0.24], [4.8, 0.14], [5.9, 0.04], [6.7, 0.002],
+    [FLOAT, 0],
   ]);
   const LEVEL = through([
-    [0, -90], [0.7, -87], [1.4, -77], [2.2, -58], [3.1, -33], [3.85, -15], [FLOAT, -7], [5.55, -6],
+    [0, -90], [0.7, -87], [1.4, -78], [2.1, -63], [2.8, -52], [3.8, -43], [4.9, -34], [6.1, -20],
+    [FLOAT, -10], [8.05, -9],
   ]);
 
   // Where you are when it begins, for js/flight/earth.js.
   F.landing = () => ({
     east: ABOVE[0], north: ABOVE[1], metres: 10 ** FALL(0),
-    heading: AHEAD - hidden() + TURNED, // what is at the top of the screen, on a compass
+    heading: AHEAD + hidden() + TURNED, // what is at the top of the screen, on a compass
   });
 
   F.scene("landing", {
-    seconds: 11.95,
+    seconds: 14.9,
     crickets: (t) => part(t, FLOAT, FLOAT + 1.4),
     draw(g, t, time) {
       const home = F.home();
@@ -373,7 +380,7 @@
       }
 
       const high = t < FLOAT ? 10 ** FALL(t) - 1 : 0;
-      const over = high / 10 ** FALL(0); // you come down from over the middle of the bay
+      const over = LEFT_TO_GO(t);
       const eye = [ABOVE[0] * over, ABOVE[1] * over, STAND + high];
       // A soft bump, and then you sit down in the grass.
       const after = t - FLOAT;
@@ -381,12 +388,12 @@
       const sit = ease((after - 0.45) / 0.85);
       eye[2] += (SIT - STAND) * sit - 0.24 * bump(0, 0.5) - 0.035 * bump(1.25, 0.35) - 0.55 * lie;
 
-      // On a narrow screen you look from San Francisco to the Campanile.
-      const pan = hidden() * lerp(-1, 1, ease((after - 1.2) / 2.6));
+      // On a narrow screen you look from the campus to San Francisco.
+      const pan = hidden() * lerp(1, -1, ease((after - 1.2) / 2.6));
       const turn = lerp(AHEAD + pan + TURNED * part(over, 0, 1), 270, part(lie, 0, 0.8));
       const nod = 2.2 * bump(0, 0.5) + 0.7 * bump(1.2, 0.4);
       const tilt = lerp(LEVEL(t) - nod, 90, lie);
-      const ground = lerp(F.lens(), lens(), part(t, 0, 3.4)); // from the lens of the scene before
+      const ground = lerp(F.lens(), lens(), part(t, 0, 5)); // from the lens of the scene before
       const scale = Math.exp(lerp(Math.log(ground), Math.log(home.scale), part(lie, 0.12, 1)));
       H.look(turn, tilt, scale);
 

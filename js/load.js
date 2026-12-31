@@ -21,10 +21,12 @@
         "data/planet-maps.js",
         "data/closer-maps.js", // the USA, California and the Bay
         "data/bay.js", // the coast around Berkeley
+        "data/campus.js", // and its campus
         "js/flight/gl.js", // drawing in 3D
         "js/flight/path.js", // where the camera is, far away from the Sun
         "js/flight/flight.js", // the scenes, one after the other
         "js/flight/hills.js", // the hills above Berkeley
+        "js/flight/campus.js", // the university below them
         "js/flight/telescope.js", // taking off from them, and landing there again
         "js/flight/globes.js", // drawing planets
         "js/flight/planets.js", // the way past them

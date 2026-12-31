@@ -166,6 +166,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/start-view.js` | where the `field` version looks, so that everything that opens is in view |
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-bay.py` | rebuilds `data/bay.js`, the land and the lights around Berkeley |
+| `tools/build-campus.py` | rebuilds `data/campus.js`, the buildings, lawns, lamps and trees of the Berkeley campus |
 | `tools/build-planet-maps.py` | rebuilds `data/planet-maps.js`, what the planets look like up close |
 | `tools/build-closer-maps.py` | rebuilds `data/closer-maps.js`, the USA, California and the Bay at night, for the way down |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
@@ -186,6 +187,7 @@ Clicking "looking at the stars" takes you from the Berkeley hills past the plane
 | `path.js` | where the camera is, once you are past the planets |
 | `gl.js` | drawing in 3D, in pixels as big as the rest of the site's |
 | `hills.js`, `telescope.js` | the hills above Berkeley, and taking off and landing there |
+| `campus.js` | the campus below them, with the stadium |
 | `globes.js`, `planets.js` | the planets, and the way past them |
 | `stars.js`, `milky-way.js` | the solar system, stars and constellations from outside, and the Milky Way |
 | `galaxies.js`, `universe.js` | the other galaxies, and everything there is |
@@ -201,7 +203,7 @@ Sky.flight.play({ scene: "planets", at: 6, hold: true }); // the scenes: telesco
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 
-The planets up close in the flight are maps from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov) and NASA, except for Saturn, which is by Björn Jónsson. The Earth is NASA's Blue Marble and Black Marble with clouds from NOAA. The hills around Berkeley are from the U.S. Geological Survey and [Natural Earth](https://www.naturalearthdata.com). The lights of California and the Bay from above are from NOAA's VIIRS satellites, by way of the World Bank's [Light Every Night](https://registry.opendata.aws/wb-light-every-night/), and the coasts and mountains there from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). `tools/build-planet-maps.py`, `tools/build-closer-maps.py` and `tools/build-bay.py` have the details. How far away the stars are comes from the Hipparcos catalogue, by way of Stellarium.
+The planets up close in the flight are maps from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov) and NASA, except for Saturn, which is by Björn Jónsson. The Earth is NASA's Blue Marble and Black Marble with clouds from NOAA. The hills around Berkeley are from the U.S. Geological Survey and [Natural Earth](https://www.naturalearthdata.com), and the campus is from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, the [Overture Maps Foundation](https://overturemaps.org) and Microsoft, so `data/campus.js` is under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The lights of California and the Bay from above are from NOAA's VIIRS satellites, by way of the World Bank's [Light Every Night](https://registry.opendata.aws/wb-light-every-night/), and the coasts and mountains there from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). `tools/build-planet-maps.py`, `tools/build-closer-maps.py`, `tools/build-bay.py` and `tools/build-campus.py` have the details. How far away the stars are comes from the Hipparcos catalogue, by way of Stellarium.
 
 The drawings of the constellations are by Johan Meuris, made for [Stellarium](https://stellarium.org), under the [Free Art License](https://artlibre.org/licence/lal/en/). `data/drawings.js` has smaller copies of them, under the same license.
 

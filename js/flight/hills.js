@@ -10,6 +10,8 @@
 //                                     compass direction and how far up, in degrees. Straight up,
 //                                     facing west, is the view the site has of its sky
 //   F.hills.draw({ eye, now, ... })   draws it, for between F.begin() and F.end()
+//   F.hills.add({ make, taken })      more to see, such as js/flight/campus.js. make*(tools) adds
+//                                     it, and nothing is made up where taken(x, y, what)
 //
 // Metres are counted from where you sit: [east, north, up]. Only the heights are not honest:
 // far away, everything is UP times as high as it really is, because a hill looks higher when
@@ -25,6 +27,7 @@
   const LAMPS = { near: 0.72, city: 0.6, far: 0.75 }; // how many of the street lamps you see
   const HOUSES = 16000; // and lit windows in Berkeley and Oakland
   const BLADES = 6500; // of grass
+  const VIEW = 284 * RAD; // the direction of the campus, where the grass is shorter
   const HAZE = 46000; // metres after which the air hides most of what is there
 
   // Colours, from 0 to 1.
@@ -109,8 +112,8 @@
   // The fire trail runs along it below you, and around the next spur: right, ahead, up.
   const TRAIL = [
     [-110, -46, -12], [-80, -24, -10.5], [-52, -8, -8.8], [-28, 3, -7], [-14, 7.4, -6.1],
-    [-4, 10, -5.6], [4, 12, -5.3], [11, 14.8, -5], [19, 20, -4.5], [28, 29, -3.9],
-    [39, 42, -3.5], [52, 52, -3.4], [68, 56, -3.8], [86, 51, -4.5], [108, 39, -5.5],
+    [-4, 10, -5.7], [4, 12, -5.7], [11, 14.8, -5.9], [19, 20, -6.4], [28, 29, -7.3],
+    [39, 42, -8.4], [52, 52, -9.6], [68, 56, -11], [86, 51, -12.4], [108, 39, -14],
   ];
   const WIDE = 1.9; // half of it, in metres
 
@@ -636,6 +639,9 @@
   // Most are dim and a few are bright.
   const bright = (dice) => 0.22 + 0.9 * dice() ** 4;
 
+  const extras = []; // what F.hills.add() was given
+  const taken = (x, y, by) => extras.some((e) => e.taken(x, y, by));
+
   function* lightTowns() {
     const dice = random(11);
     const all = STREETS.map(([lat, lon, turn, a, b]) => {
@@ -668,7 +674,7 @@
             if (++work % 400 === 0) yield;
             const lit = town(x, y);
             if (lit < 0.12 || dice() > lit * 1.1 || x * x + y * y < 250000) continue;
-            if (!mine(s, x, y) || wet(x, y)) continue;
+            if (!mine(s, x, y) || wet(x, y) || taken(x, y, "streets")) continue;
             let z = land(x, y);
             // On the hills the streets wind, and there are trees in front of the lamps.
             if (Math.abs(land(x + 60, y) - z) + Math.abs(land(x, y + 60) - z) > 28) {
@@ -692,7 +698,7 @@
       const [a, r] = [(150 + 200 * dice()) * RAD, 900 * (9500 / 900) ** Math.sqrt(dice())];
       const [x, y] = [Math.sin(a) * r, Math.cos(a) * r];
       const lit = town(x, y);
-      if (lit > 0.1 && dice() < lit * 1.3 && !wet(x, y)) {
+      if (lit > 0.1 && dice() < lit * 1.3 && !wet(x, y) && !taken(x, y, "houses")) {
         lamp(x, y, land(x, y) + 9, inkOf(dice), 0.1 + 0.2 * dice(), { room: 63 });
       }
       if (i % 200 === 0) yield;
@@ -903,6 +909,7 @@
   function makeTowers() {
     const dice = random(41);
     BAY.towers.forEach(([x, y, tall, wide], i) => {
+      if (taken(x, y, "towers")) return;
       const turn = i < 32 ? -9 * RAD : i < 43 ? 27 * RAD : -9.5 * RAD;
       const pointed = i === 1; // the Transamerica Pyramid
       const narrow = pointed ? 0.03 : i ? 0.94 : 0.84;
@@ -1129,7 +1136,8 @@
       const [x, y] = [Math.sin(a) * r, Math.cos(a) * r];
       const { z, trail } = hillside(x, y);
       if (trail > -WIDE - 0.5 && trail < WIDE + 0.15) continue;
-      const tall = (0.16 + 0.42 * dice() ** (front ? 1.1 : 1.6)) * (r < 1.5 ? 0.7 : 1);
+      const low = lerp(1, 0.5, part(Math.cos(a - VIEW), 0.94, 0.985)); // not in front of that
+      const tall = (0.16 + 0.42 * dice() ** (front ? 1.1 : 1.6)) * (r < 1.5 ? 0.7 : 1) * low;
       const [lx, ly] = [(dice() - 0.35) * 0.7 * tall, (dice() - 0.65) * 0.7 * tall];
       const light = 0.5 + 0.8 * dice();
       const oat = dice() < 0.2 ? 0.0032 : 0; // wild oats, with heavy heads
@@ -1223,7 +1231,12 @@
     makeTowers();
     makeCampanile();
     yield;
+    const solids = []; // [program, pile]
+    const tools = { land, lamp, line, clump, pile, solids };
+    for (const extra of extras) yield* extra.make(tools);
     yield* plant();
+    things.solids = solids.map(([program, pile]) => [program, pile.mesh()]);
+    yield;
     const piles = { lamps, lines, leaves, houses, bells, stripes, cars };
     for (const [name, p] of Object.entries(piles)) {
       things[name] = p.mesh();
@@ -1290,6 +1303,7 @@
     show(landShader, things.land);
     show(houseShader, things.houses);
     show(bellShader, things.bells);
+    for (const [program, mesh] of things.solids) show(program, mesh);
     gl.depthMask(false);
     F.glow();
     show(stripeShader, things.stripes, gl.LINES);
@@ -1301,5 +1315,6 @@
     show(lineShader, things.lines);
   }
 
-  F.hills = { look, draw, spot, land, part, shared, AROUND }; // for js/flight/telescope.js
+  const add = (extra) => extras.push(extra);
+  F.hills = { look, draw, add, spot, land, part, shared, AROUND }; // for js/flight/telescope.js
 })();
