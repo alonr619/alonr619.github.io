@@ -12,9 +12,11 @@
   const REST = 120; // ms to rest on a star that is in the way of a label's link
   const MARGIN = 12; // closest the words get to the edge of the window
   const REACH = 9; // art pixels from the middle of a star to its words
-  // How bad it is for a picture to hide the star of another one, and for a cover to go beside
-  // its star instead of under it. In pixels: as bad as being pushed aside that far.
+  // How bad it is for a picture to hide the star of another one, for a cover to be a pixel
+  // behind the heading, and for it to go beside its star instead of under it. In pixels: as
+  // bad as being pushed aside that far.
   const HIDING = { photo: 4, cover: 60 };
+  const BEHIND = 5;
   const BESIDE = 20;
 
   const root = document.getElementById("labels");
@@ -218,7 +220,8 @@
       const hides = ({ x, y, kind }) => kind && x > left && x < right && y > top && y < bottom;
       const hidden = spot.kind ? spots.filter(hides).length : 0;
       const itself = hides(spot) ? 1000 : 0;
-      const words = (covers ? 1000 : 0) + (beside ? 0 : Math.max(0, covered));
+      const overlap = beside ? 0 : Math.max(0, covered) * (spot.kind === "cover" ? BEHIND : 1);
+      const words = (covers ? 1000 : 0) + overlap;
       return outside * 100 + words + aside + itself + hidden * HIDING[spot.kind || "photo"];
     };
     const places = [
