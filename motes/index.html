@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="A sunbeam full of dust. Every mote is a small world.">
+  <meta name="theme-color" content="#0b0e20">
+  <link rel="icon" href="../favicon.png" type="image/png">
+  <title>motes</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="stage" aria-hidden="true"></canvas>
+
+  <header id="title">
+    <h1>motes</h1>
+    <p id="count" aria-live="polite"></p>
+    <button id="again" type="button" hidden>start over</button>
+  </header>
+  <nav id="motes" aria-label="Worlds"></nav>
+  <div id="attic">
+    <button id="cat" type="button" aria-label="stroke the cat"></button>
+    <button id="telescope" type="button" aria-label="look through the telescope" hidden></button>
+    <a id="home" href="../index.html" aria-label="home"></a>
+  </div>
+  <div id="tag" aria-hidden="true" hidden></div>
+
+  <div id="inside" inert>
+    <button id="out" type="button"><span aria-hidden="true">&lt;</span> <span class="long">back to the</span> attic</button>
+    <button id="next" type="button">another<span class="long"> one</span> <span aria-hidden="true">&gt;</span></button>
+    <p id="words"><span id="name" aria-live="polite"></span><span id="hint"></span><span id="caption"></span></p>
+  </div>
+  <p id="line" aria-live="polite"></p>
+  <button id="skip" type="button" hidden>skip</button>
+  <button id="sound" type="button" aria-pressed="false">sound off</button>
+  <noscript>This page is drawn with JavaScript.</noscript>
+
+  <script src="js/tools.js"></script>
+  <script src="js/list.js"></script>
+  <script src="js/beam.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

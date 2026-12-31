@@ -204,6 +204,24 @@ To look at one part while changing it, open the section, and then type this in t
 Sky.flight.play({ scene: "planets", at: 6, hold: true }); // the scenes: telescope, planets, away, back, landing
 ```
 
+## Motes, the game on the side
+
+`motes/` is a page of its own, at [/motes/](https://alonr619.github.io/motes/). It shares the fonts with the main site and nothing else, and nothing on the main site leads there. It is an attic with a sunbeam full of dust, and in the dust float eleven glass marbles with a little world in each. In every world a light is lost, and playing with the world the right way brings it back. When all of them are home, the telescope in the attic shows the ending. The pale blue dot in the beam leads to the main site. The visitor's browser remembers which lights are home.
+
+| File in `motes/` | What it does |
+| --- | --- |
+| `js/list.js` | the worlds, in order, with their titles and colours |
+| `js/main.js` | the marbles, falling in and coming back, the lights that follow you, and the buttons. How big, how fast and how long are at the top |
+| `js/beam.js` | the attic, its light, the lamps and the cat |
+| `js/keepsakes.js` | the things that turn up in the attic, one for each world |
+| `js/ending.js` | what the telescope shows |
+| `js/sounds.js` | all the sounds, made live in the browser and off until somebody turns them on |
+| `js/tools.js` | the helpers every world uses: noise, colours, dithering, shaders |
+| `worlds/<id>.js` | one world each, only downloaded when somebody looks into its marble |
+| `marbles.png` | how the worlds look inside their marbles from far away. `node tools/build-marbles.js` makes it again (needs Playwright) |
+
+A new world needs a file in `worlds/` that calls `MOTES.add`, a line in `js/list.js`, a line in `tools/build-marbles.js` and a keepsake. The top of `js/tools.js` explains what a world gets and gives back. While trying things out, open the page with a world's id at the end, such as `motes/index.html#koi`, and type `localStorage.clear()` in the browser's console to lose all the lights again.
+
 ## Credits
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
