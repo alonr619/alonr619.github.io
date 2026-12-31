@@ -298,13 +298,14 @@
     });
   }
 
-  // Is this star behind the open label of a cover? Then you can still get to it by resting
-  // on it, or you never could.
+  // Is this star behind the open label of a cover, or a part of it? Then you can still get to
+  // it by resting on it, or you never could.
   function behind({ x, y }) {
     if (current.kind !== "cover") return false;
     return [current.over, current.under].some((block) => {
       const r = block.getBoundingClientRect();
-      return x > r.left && x < r.right && y > r.top && y < r.bottom;
+      const size = 4 * Sky.px; // of a star
+      return x > r.left - size && x < r.right + size && y > r.top - size && y < r.bottom + size;
     });
   }
 
