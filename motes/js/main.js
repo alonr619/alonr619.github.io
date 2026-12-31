@@ -11,7 +11,7 @@
   const { clamp, lerp, smooth, hex, pack, bayer } = MOTES.tools;
 
   // ---- things worth tuning -----------------------------------------------
-  const PIXELS = 170000; // about how many art pixels a big window gets
+  const PIXELS = 140000; // about how many art pixels a big window gets. More is slower
   const MARBLE = 11; // how big a marble is, in art pixels from its middle
   const PEEK = 36; // and while you look into it
   const PEEK_ZOOM = 0.34; // and how small the world looks in there, at least
@@ -349,6 +349,7 @@
   function arrive(light) {
     light.done = true;
     room.arrive(light.id);
+    if (atNight()) MOTES.sounds?.play("night");
     MOTES.sounds?.one("found");
     say();
   }
@@ -400,7 +401,7 @@
     $("motes").inert = $("attic").inert = false;
     $("skip").hidden = true;
     $("line").textContent = "";
-    MOTES.sounds?.play("beam");
+    MOTES.sounds?.play(here());
     say();
   }
   function drawEnding(dt) {
@@ -492,7 +493,7 @@
     document.title = mote ? `${mote.title} · motes` : "motes";
     if (!mote) trip.mote.button.focus({ preventScroll: true, focusVisible: false });
     MOTES.sounds?.one(mote ? "fall" : "rise");
-    MOTES.sounds?.play(mote ? mote.id : "beam");
+    MOTES.sounds?.play(here());
     stir();
   }
   const follow = () => go(location.hash.slice(1));
@@ -637,6 +638,9 @@
   document.documentElement.addEventListener("pointerleave", gone);
 
   // ---- sound -------------------------------------------------------------
+  // With all the lights home it is night in the attic, until the morning after the ending.
+  const atNight = () => !over && lights.every((l) => l.done) && have.length === motes.length;
+  const here = () => (inside ? inside.id : atNight() ? "night" : "beam");
   const sound = $("sound");
   let loud = false;
   sound.hidden = !MOTES.sounds;
@@ -645,7 +649,7 @@
     sound.textContent = loud ? "sound on" : "sound off";
     sound.setAttribute("aria-pressed", loud);
     MOTES.sounds.volume(loud ? 1 : 0);
-    if (loud) MOTES.sounds.play(inside ? inside.id : "beam");
+    if (loud) MOTES.sounds.play(here());
   });
 
   sized = [innerWidth, innerHeight];

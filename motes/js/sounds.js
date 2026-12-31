@@ -10,19 +10,19 @@
   const { TAU, clamp, lerp } = MOTES.tools;
 
   // ---- things worth tuning -----------------------------------------------
-  const LOUDEST = 1; // with the volume all the way up. Half of it sounds about half as loud
+  const LOUDEST = 0.4; // with the volume all the way up
   const COME = 1.5; // seconds a place takes to come in
   const GO = 1.5; // and to go
-  const ECHO = 3; // seconds the echo lasts
+  const ECHO = 2.5; // seconds the echo lasts
 
-  // How loud each place is. They are set so that one is about as loud as the next, except
-  // for the quiet ones: the room, the hole, the snow, the night and space.
+  // How loud each is. These make one place about as loud as the next, except for the quiet
+  // ones: the room, the hole, the snow, the night and space.
   const PLACE_LOUD = {
-    beam: 1, whale: 1, sunsets: 1, hole: 1, rain: 1, tree: 1, starlings: 1,
-    deep: 1, aurora: 1, planet: 1, koi: 1, dunes: 1, night: 1, space: 1,
+    beam: 0.5, whale: 0.8, sunsets: 0.85, hole: 0.5, rain: 0.53, tree: 0.45, starlings: 0.42,
+    deep: 0.68, aurora: 0.9, planet: 1.2, koi: 1.6, dunes: 0.63, night: 0.73, space: 0.62,
   };
   const ONE_LOUD = {
-    peek: 0.1, fall: 0.3, rise: 0.3, found: 0.1, purr: 0.1, creak: 0.1, paper: 0.1, night: 0.1,
+    peek: 0.12, fall: 0.7, rise: 0.7, found: 0.4, purr: 0.19, creak: 0.14, paper: 0.24, night: 0.05,
   };
 
   const AHEAD = 1.6; // seconds that are planned ahead, so that a busy page is never heard
@@ -42,37 +42,26 @@
   let rate = 44100;
 
   // ---- noise -----------------------------------------------------------------
-  // Three kinds: `white` hisses like sand, `soft` is as strong in every octave, like most of
-  // nature, and `deep` is mostly low. Each is one long stretch, begun somewhere else every time.
-  const LONG = 11; // seconds
-  const KINDS = {
-    white: () => () => Math.random() - 0.5,
-    soft: () => {
-      // The sum of four that change slowly to quickly is close to even.
-      let [a, b, c, d] = [0, 0, 0, 0];
-      return () => {
-        const v = Math.random() - 0.5;
-        a += 0.045 * v - 0.002 * a;
-        b += 0.118 * (Math.random() - 0.5) - 0.014 * b;
-        c += 0.3 * v - 0.09 * c;
-        d += 0.707 * (Math.random() - 0.5) - 0.5 * d;
-        return a + b + c + d;
-      };
-    },
-    deep: () => {
-      let last = 0;
-      return () => (last += (Math.random() - 0.5) * 0.1 - last * 0.004);
-    },
-  };
-  const made = {};
-  function noise(kind) {
-    if (made[kind]) return made[kind];
-    const next = KINDS[kind]();
+  // One long stretch of it, as strong in every octave, which is how most of nature sounds. It is
+  // begun somewhere else every time, and filters make everything else out of it.
+  const LONG = 8; // seconds
+  let made = null;
+  function noise() {
+    if (made) return made;
     const length = LONG * rate;
     const seam = Math.floor(rate / 4);
     const data = new Float32Array(length + seam);
-    for (let i = 0; i < seam; i++) next(); // to get going
-    for (let i = 0; i < data.length; i++) data[i] = next();
+    // The sum of four that change slowly to quickly is close to even.
+    let [a, b, c, d] = [0, 0, 0, 0];
+    for (let i = -seam; i < data.length; i++) {
+      const v = Math.random() - 0.5;
+      const w = Math.random() - 0.5;
+      a += 0.045 * v - 0.002 * a;
+      b += 0.118 * w - 0.014 * b;
+      c += 0.3 * v - 0.09 * c;
+      d += 0.707 * w - 0.5 * d;
+      if (i >= 0) data[i] = a + b + c + d; // before that it gets going
+    }
     // The end runs on into the beginning, so there is no seam to hear.
     for (let i = 0; i < seam; i++) {
       const [out, into] = ears((2 * i) / seam - 1);
@@ -88,7 +77,7 @@
     buffer.copyToChannel(data.subarray(0, length), 0);
     buffer.copyToChannel(data.subarray(half, length), 1);
     buffer.copyToChannel(data.subarray(0, half), 1, length - half);
-    return (made[kind] = buffer);
+    return (made = buffer);
   }
 
   // The echo of a wide open place: noise that dies down, and gets duller while it does.
@@ -187,7 +176,9 @@
     const width = Math.max(2, Math.round(blunt * rate));
     for (const [at, hard] of hits) {
       const from = Math.floor(at * rate);
-      for (let i = 0; i < width; i++) data[from + i] += hard * Math.sin((Math.PI * (i + 0.5)) / width) ** 2;
+      for (let i = 0; i < width; i++) {
+        data[from + i] += hard * Math.sin((Math.PI * (i + 0.5)) / width) ** 2;
+      }
     }
     return data;
   }
@@ -263,10 +254,10 @@
       },
 
       // Noise, forever or from one moment to another.
-      noise: (kind, way, at = start, until = Infinity) =>
-        sound(noise(kind), way, at, Math.random() * LONG, until),
+      noise: (way, at = start, until = Infinity) =>
+        sound(noise(), way, at, Math.random() * LONG, until),
 
-      // One tiny sound. `speed` 0.25 is for low ones that were made with a quarter of the numbers.
+      // One tiny sound. `speed` is for low ones that were made with fewer numbers.
       once(data, way, at, much = 1, side = 0, speed = 1) {
         const buffer = ctx.createBuffer(2, data.length, rate);
         ears(side).forEach((ear, i) => {
@@ -290,7 +281,7 @@
         let goal = value;
         let past = [{ at: 0, from: value, to: value, slow: 1 }];
         const strength = (t) => {
-          const { at, from, to, slow } = past.findLast((p) => p.at <= t) ?? past[0];
+          const { at, from, to, slow } = past.find((p) => p.at <= t) ?? past.at(-1);
           return to + (from - to) * Math.exp((at - t) / slow);
         };
         for (const [param, how] of follow) param.setValueAtTime(how(value), start);
@@ -298,13 +289,15 @@
           // The next goal is a different one: up when it is calm, down when it is strong.
           if (Math.random() < change) {
             const other = Math.random() ** calm;
-            goal = Math.abs(other - goal) > 0.3 ? other : clamp(goal < 0.4 ? goal + 0.5 : goal - 0.5);
+            const near = Math.abs(other - goal) < 0.3;
+            goal = near ? clamp(goal < 0.4 ? goal + 0.5 : goal - 0.5) : other;
           }
           // Wind comes faster than it goes.
           value = clamp(lerp(value, goal, goal > value ? 0.6 : 0.4) + either(rough));
           const seconds = pick(every);
           const slow = seconds / 2;
-          past = [...past.slice(-9), { at: t, from: strength(t), to: value, slow }];
+          // The newest is the first.
+          past = [{ at: t, from: strength(t), to: value, slow }, ...past.slice(0, 9)];
           for (const [param, how] of follow) param.setTargetAtTime(how(value), t, slow);
           return seconds;
         });
@@ -354,10 +347,6 @@
           g.setTargetAtTime(to, ctx.currentTime, slow);
         }
       },
-      come() {
-        place.over = Infinity;
-        place.fade(loud, COME / 3);
-      },
       go(seconds = GO) {
         place.over = ctx.currentTime + 1.4 * seconds;
         place.fade(0, seconds / 5);
@@ -381,7 +370,7 @@
       place.over = place.quiet + ECHO;
       dry.gain.value = wet.gain.value = loud;
     } else {
-      place.come();
+      place.fade(loud, COME / 3);
     }
     return place;
   }
@@ -400,7 +389,7 @@
 
     const dull = k.filter("lowpass", 180);
     const water = k.way(0, [dull, k.filter("highpass", 90), k.side(side)]);
-    k.noise("soft", water, t, until);
+    k.noise(water, t, until);
     water.loud.setTargetAtTime(0.4 * loud, t, swell / 2.5);
     water.loud.setTargetAtTime(loud, breaks, sudden);
     water.loud.setTargetAtTime(0.3 * loud, breaks + 3 * sudden, run / 2.2);
@@ -411,7 +400,7 @@
 
     const sheet = k.filter("bandpass", 4200, 0.5);
     const hiss = k.way(0, [sheet, k.side(side * 0.6)]);
-    k.noise("soft", hiss, t, until);
+    k.noise(hiss, t, until);
     hiss.loud.setTargetAtTime(0.08 * loud, t + swell / 2, swell / 4);
     hiss.loud.setTargetAtTime(0.6 * loud, breaks, 1.5 * sudden);
     hiss.loud.setTargetAtTime(0, breaks + 0.8 * run, run / 1.6);
@@ -431,13 +420,13 @@
     ...several(16, () => bubble(pitched([1800, 5500]))),
   ];
 
-  // Two of the crickets of the main page (see ../js/crickets.js there), chirping:
+  // Two of the crickets of the main page (js/crickets.js), chirping:
   // every beat of the wings is a very short whistle that gets a little lower.
   const CRICKETS = [
-    { pitch: 2960, groups: [2, 3, 3], beat: 0.018, step: 0.023, fall: 0.015, first: 0.5, every: 0.62 },
-    { pitch: 3951, groups: [4], beat: 0.019, step: 0.037, fall: 0.05, first: 0.35, every: 0.45 },
+    { pitch: 2960, groups: [2, 3, 3], step: 0.023, fall: 0.015, first: 0.5, every: 0.62 },
+    { pitch: 3951, groups: [4], step: 0.037, fall: 0.05, first: 0.35, every: 0.45 },
   ];
-  function chirp({ pitch, groups, beat, step, fall, first }) {
+  function chirp({ pitch, groups, step, fall, first }) {
     const parts = [];
     const last = groups.reduce((a, b) => a + b) - 1;
     let at = 0;
@@ -445,7 +434,7 @@
       for (let i = 0; i < beats; i++, at += step) {
         const speed = (TAU * pitch * pick([0.995, 1.005])) / rate;
         let turn = 0;
-        const whistle = shaped(beat, (t, part) => {
+        const whistle = shaped(0.0185, (t, part) => {
           turn += speed * (1 + fall * (0.5 - part)) * pick([0.96, 1.04]);
           return Math.sin(Math.PI * part ** 0.7) ** 2 * (Math.sin(turn) + 0.04 * Math.sin(2 * turn));
         });
@@ -501,12 +490,12 @@
     // A dark room. Now and then the air moves a curtain, far off.
     beam(k) {
       const room = k.way(0, [k.filter("lowpass", 260), k.filter("highpass", 70)]);
-      k.noise("soft", room);
+      k.noise(room);
       k.wander([2, 5], {}, [room.loud, (v) => 0.4 + 0.25 * v]);
 
       const weave = k.filter("bandpass", 380, 0.6);
       const curtain = k.way(0.03, [weave, k.filter("lowpass", 1500)], 0.6);
-      k.noise("soft", curtain);
+      k.noise(curtain);
       k.each(3, (t) => {
         const long = pick([4, 7]);
         k.swell(curtain.loud, t, 0.03, pick([0.2, 0.5]), long);
@@ -519,18 +508,18 @@
     whale(k) {
       const thin = k.filter("bandpass", 1500, 1.1);
       const high = k.way(0, [thin]);
-      k.noise("soft", high);
+      k.noise(high);
       k.wander([0.6, 1.8], { calm: 1.4 },
         [high.loud, (v) => 0.1 + 0.7 * v], [thin.frequency, (v) => 1000 + 1500 * v]);
       const wide = k.filter("bandpass", 380, 0.6);
       const low = k.way(0, [wide, k.filter("highpass", 120)]);
-      k.noise("soft", low);
+      k.noise(low);
       k.wander([1.5, 4], {},
         [low.loud, (v) => 0.15 + 0.35 * v], [wide.frequency, (v) => 260 + 260 * v]);
 
       const voice = k.way(0.07, [k.filter("lowpass", 380)], 2.5);
       k.each(pick([6, 9]), (t) => {
-        k.once(call(), voice, t, pick([0.6, 1]), either(0.5), 0.25);
+        k.once(call(), voice, t, pick([0.6, 1]), either(0.5), 1 / 8);
         return pick([24, 55]);
       });
     },
@@ -539,7 +528,7 @@
     sunsets(k) {
       const sea = k.filter("lowpass", 420);
       const far = k.way(0, [sea, k.filter("highpass", 90)]);
-      k.noise("soft", far);
+      k.noise(far);
       k.wander([1.5, 4], {},
         [far.loud, (v) => 0.15 + 0.2 * v], [sea.frequency, (v) => 320 + 400 * v]);
 
@@ -560,15 +549,15 @@
     // Something huge, turning slowly around you in the dark.
     hole(k) {
       const deep = k.way(0, [k.filter("lowpass", 80)]);
-      k.noise("deep", deep);
-      k.wander([2, 5], {}, [deep.loud, (v) => 0.25 + 0.2 * v]);
+      k.noise(deep);
+      k.wander([2, 5], {}, [deep.loud, (v) => 0.7 + 0.6 * v]);
 
       const [dull, side] = [k.filter("lowpass", 200), k.side(0)];
       const mass = k.way(0.5, [k.filter("highpass", 90), dull, side]);
-      k.noise("soft", mass);
+      k.noise(mass);
       const [thin, across] = [k.filter("bandpass", 420, 0.8), k.side(0)];
       const gas = k.way(0.1, [thin, across]);
-      k.noise("soft", gas);
+      k.noise(gas);
       let turn = Math.random() * TAU;
       let speed = TAU / 22; // once around in 22 seconds, more or less
       k.each(0, (t) => {
@@ -598,10 +587,10 @@
       k.shower({ sounds: drops, many: (t) => 3 + 9 * hard(t), way: glass, far: 2 });
 
       const roof = k.way(0, [k.filter("bandpass", 1500, 0.4)]);
-      k.noise("soft", roof);
+      k.noise(roof);
       k.wander([1, 3], {}, [roof.loud, (v) => 0.1 + 0.14 * v]);
       const floor = k.way(0, [k.filter("lowpass", 210), k.filter("highpass", 60)]);
-      k.noise("soft", floor);
+      k.noise(floor);
       k.wander([0.7, 2], {}, [floor.loud, (v) => 0.35 + 0.35 * v]);
 
       // Each joint of the rails is passed by the two wheels at this end of the carriage, and
@@ -631,19 +620,19 @@
     tree(k) {
       const air = k.filter("bandpass", 350, 0.6);
       const low = k.way(0, [air, k.filter("highpass", 110)]);
-      k.noise("soft", low);
+      k.noise(low);
       const crown = k.filter("bandpass", 3000, 0.45);
       const leaves = k.way(0, [crown]);
-      k.noise("soft", leaves);
+      k.noise(leaves);
       const near = k.way(0, [k.filter("highpass", 900), k.filter("lowpass", 7000)]);
-      const wind = k.wander([0.4, 1.3], { calm: 1.3, change: 0.25 },
+      const wind = k.wander([0.4, 1.3], { calm: 1.2, change: 0.4 },
         [low.loud, (v) => 0.12 + 0.3 * v], [air.frequency, (v) => 260 + 260 * v],
-        [leaves.loud, (v) => 0.07 + 0.45 * v ** 1.5], [crown.frequency, (v) => 2300 + 1500 * v],
-        [near.loud, (v) => 0.08 + 0.2 * v]);
+        [leaves.loud, (v) => 0.12 + 0.36 * v ** 1.5], [crown.frequency, (v) => 2300 + 1500 * v],
+        [near.loud, (v) => 0.12 + 0.12 * v]);
       const rustles = several(40, () =>
         speck(pick([0.004, 0.022]), pitched([1500, 5500]), pick([0.8, 2]), 0.3)
       );
-      k.shower({ sounds: rustles, many: (t) => 20 + 700 * wind(t) ** 1.5, way: near });
+      k.shower({ sounds: rustles, many: (t) => 70 + 650 * wind(t) ** 1.5, way: near });
 
       const away = k.way(0.07, [k.filter("lowpass", 5500)], 2);
       k.each(pick([3, 6]), (t) => {
@@ -657,7 +646,7 @@
     starlings(k) {
       const [band, side] = [k.filter("bandpass", 900, 0.5), k.side(0)];
       const rush = k.way(0, [band, side]);
-      k.noise("soft", rush);
+      k.noise(rush);
       const wings = k.way(0, [k.filter("highpass", 350), k.filter("lowpass", 5000)]);
       const flock = k.wander([0.5, 1.2], { calm: 1.4, change: 0.3, rough: 0.08 },
         [rush.loud, (v) => 0.1 + 0.75 * v ** 1.5], [band.frequency, (v) => 550 + 1300 * v],
@@ -669,7 +658,7 @@
       k.shower({ sounds: beats, many: (t) => 40 + 700 * flock(t), way: wings });
 
       const reeds = k.way(0, [k.filter("bandpass", 2600, 0.5)]);
-      k.noise("soft", reeds);
+      k.noise(reeds);
       const breeze = k.wander([0.7, 2], { calm: 1.5 }, [reeds.loud, (v) => 0.04 + 0.12 * v]);
       const dry = several(20, () =>
         speck(pick([0.004, 0.015]), pitched([1800, 5000]), pick([1.5, 3]), 0.1)
@@ -681,29 +670,30 @@
     // Under water, a long way down.
     deep(k) {
       const muffled = k.filter("lowpass", 260);
-      const murmur = k.way(0, [muffled, k.filter("highpass", 60)]);
-      k.noise("soft", murmur);
+      const murmur = k.way(0, [muffled, k.filter("highpass", 90)]);
+      k.noise(murmur);
       k.wander([1.5, 4], {},
         [murmur.loud, (v) => 0.45 + 0.45 * v], [muffled.frequency, (v) => 200 + 260 * v]);
       const drift = k.filter("bandpass", 420, 1);
       const current = k.way(0, [drift, k.filter("lowpass", 900)]);
-      k.noise("soft", current);
+      k.noise(current);
       k.wander([1, 3], { calm: 1.3 },
         [current.loud, (v) => 0.1 + 0.5 * v], [drift.frequency, (v) => 280 + 380 * v]);
 
       // They come up in strings, the big ones a little before the small ones.
       const water = k.way(0.17, [k.filter("lowpass", 1300)], 0.5);
+      let [count, left, side] = [0, 0, 0];
       k.each(pick([2, 5]), (t) => {
-        const count = Math.round(pick([3, 16]));
-        let [at, side] = [t, either(0.7)];
-        for (let i = 0; i < count; i++) {
-          const pitch = lerp(420, 650, i / count) * pitched([0.6, 1.7]);
-          const much = pick([0.2, 1]) * (1 - (0.6 * i) / count);
-          k.once(bubble(pitch, pick([0.05, 0.2])), water, at, much, side);
-          at += pick([0.03, 0.16]) * (Math.random() < 0.2 ? 3.5 : 1);
-          side = clamp(side + either(0.1), -1, 1);
+        if (!left) {
+          count = left = Math.round(pick([3, 16]));
+          side = either(0.7);
         }
-        return pick([5, 14]);
+        const part = 1 - left / count;
+        const pitch = lerp(420, 650, part) * pitched([0.6, 1.7]);
+        k.once(bubble(pitch, pick([0.05, 0.2])), water, t, pick([0.2, 1]) * (1 - 0.6 * part), side);
+        side = clamp(side + either(0.1), -1, 1);
+        left--;
+        return left ? pick([0.03, 0.16]) * (Math.random() < 0.2 ? 3.5 : 1) : pick([5, 14]);
       });
     },
 
@@ -711,11 +701,11 @@
     aurora(k) {
       const thin = k.filter("bandpass", 900, 1.2);
       const wind = k.way(0, [thin]);
-      k.noise("soft", wind);
+      k.noise(wind);
       k.wander([1, 3], { calm: 1.6 },
         [wind.loud, (v) => 0.1 + 0.55 * v], [thin.frequency, (v) => 650 + 800 * v]);
       const still = k.way(0, [k.filter("lowpass", 260), k.filter("highpass", 70)]);
-      k.noise("soft", still);
+      k.noise(still);
       k.wander([2, 5], {}, [still.loud, (v) => 0.15 + 0.12 * v]);
 
       const lake = k.way(0.12, [k.filter("lowpass", 1900)], 5);
@@ -729,7 +719,7 @@
     planet(k) {
       const air = k.filter("bandpass", 500, 0.6);
       const breeze = k.way(0, [air, k.filter("highpass", 120)]);
-      k.noise("soft", breeze);
+      k.noise(breeze);
       const blades = k.way(0, [k.filter("highpass", 1500), k.filter("lowpass", 6500)]);
       const wind = k.wander([0.6, 1.8], { calm: 1.4 },
         [breeze.loud, (v) => 0.1 + 0.4 * v], [air.frequency, (v) => 380 + 420 * v],
@@ -745,10 +735,11 @@
         wave(k, t, pick([0.12, 0.45]), foam);
         return pick([2.2, 5]);
       });
-      k.shower({ sounds: fizz(), many: (t) => 700 * left(t), way: k.way(0.05, [k.filter("lowpass", 6000)]) });
+      const bubbles = k.way(0.05, [k.filter("lowpass", 6000)]);
+      k.shower({ sounds: fizz(), many: (t) => 700 * left(t), way: bubbles });
 
       // It grazes: a few uneven clonks when it moves its head, then nothing for a while.
-      const meadow = k.way(0.06, [k.filter("lowpass", 3200)], 1.3);
+      const meadow = k.way(0.12, [k.filter("lowpass", 3200)], 1);
       k.each(pick([3, 6]), (t) => {
         const side = either(0.7);
         let at = t;
@@ -763,14 +754,14 @@
     // A pond with a trickle of water running into it.
     koi(k) {
       const spout = k.way(0.12, [], 0.2);
-      const drips = several(48, () => bubble(pitched([900, 4500]), pick([0.02, 0.2])));
+      const drips = several(48, () => bubble(pitched([1000, 5200]), pick([0.02, 0.2])));
       const flow = k.wander([0.4, 1.4], { rough: 0.2 });
       k.shower({ sounds: drips, many: (t) => 20 + 70 * flow(t), way: spout, wide: 0.5 });
       const sheet = k.way(0, [k.filter("bandpass", 1700, 0.5)]);
-      k.noise("soft", sheet);
+      k.noise(sheet);
       k.wander([0.4, 1.4], {}, [sheet.loud, (v) => 0.05 + 0.08 * v]);
       const garden = k.way(0, [k.filter("bandpass", 260, 0.5)]);
-      k.noise("soft", garden);
+      k.noise(garden);
       k.wander([2, 5], {}, [garden.loud, (v) => 0.08 + 0.12 * v]);
 
       const pond = k.way(0.13, [], 0.45);
@@ -797,14 +788,14 @@
     dunes(k) {
       const over = k.filter("bandpass", 300, 0.7);
       const low = k.way(0, [over, k.filter("highpass", 110)]);
-      k.noise("soft", low);
+      k.noise(low);
       const sheet = k.filter("bandpass", 4500, 0.6);
       const hiss = k.way(0, [sheet]);
-      k.noise("white", hiss);
+      k.noise(hiss);
       const near = k.way(0, [k.filter("highpass", 2500)]);
       const wind = k.wander([0.5, 1.6], { calm: 1.3, change: 0.3 },
         [low.loud, (v) => 0.15 + 0.7 * v], [over.frequency, (v) => 220 + 380 * v],
-        [hiss.loud, (v) => 0.02 + 0.5 * v ** 2], [sheet.frequency, (v) => 3400 + 2600 * v],
+        [hiss.loud, (v) => 0.05 + 1.2 * v ** 2], [sheet.frequency, (v) => 3400 + 2600 * v],
         [near.loud, (v) => 0.03 + 0.09 * v]);
       const sand = several(40, () =>
         speck(pick([0.001, 0.004]), pitched([3000, 8000]), pick([1, 3]), 0.3)
@@ -815,11 +806,11 @@
     // An attic at night with the skylight open: crickets outside, and hardly any air.
     night(k) {
       const room = k.way(0, [k.filter("lowpass", 300), k.filter("highpass", 80)]);
-      k.noise("soft", room);
+      k.noise(room);
       k.wander([2, 5], {}, [room.loud, (v) => 0.12 + 0.08 * v]);
       const leaves = k.filter("bandpass", 900, 0.5);
       const outside = k.way(0, [leaves]);
-      k.noise("soft", outside);
+      k.noise(outside);
       k.wander([1, 3], { calm: 1.8 },
         [outside.loud, (v) => 0.02 + 0.09 * v], [leaves.frequency, (v) => 700 + 800 * v]);
 
@@ -840,9 +831,10 @@
         });
       });
       // The rest of the field, too far away to tell apart.
-      const field = several(14, (i) =>
-        chirp({ ...CRICKETS[0], pitch: [2900, 3450, 4150][i % 3] * pick([0.96, 1.04]), groups: [6], step: 0.03 })
-      );
+      const field = several(14, (i) => {
+        const pitch = [2900, 3450, 4150][i % 3] * pick([0.96, 1.04]);
+        return chirp({ ...CRICKETS[0], pitch, groups: [6], step: 0.03 });
+      });
       k.shower({ sounds: field, many: () => 13, way: k.way(0.006, [], 2.5), far: 1 });
     },
 
@@ -850,9 +842,9 @@
     space(k) {
       const [dull, half] = [k.filter("lowpass", 130), k.filter("bandpass", 230, 0.6)];
       const low = k.way(0.1, [dull, k.filter("highpass", 50)]);
-      k.noise("soft", low);
+      k.noise(low);
       const air = k.way(0.03, [half]);
-      k.noise("soft", air);
+      k.noise(air);
       k.each(0.5, (t) => {
         const long = pick([8, 13]);
         const much = pick([0.6, 1]);
@@ -867,7 +859,7 @@
 
   // ---- three that take a little more -------------------------------------------
   // The whale: a voice so low that its beats are nearly single, sliding, and never clean.
-  // Made with a quarter of the numbers, which is plenty for something that low.
+  // Made with an eighth of the numbers, which is plenty for something that low.
   function call() {
     const cycle = new Float32Array(1024); // one beat, with its overtones
     [1, 0.6, 0.45, 0.25, 0.16, 0.1].forEach((loud, i) => {
@@ -882,12 +874,12 @@
     return shaped(pick([3.5, 6]), (t, part) => {
       const at = part * 3.999;
       const i = Math.floor(at);
-      shake += either(0.008) - shake * 0.006;
-      rough += either(0.06) - rough * 0.016;
-      turn += (lerp(slide[i], slide[i + 1], at - i) * (1 + shake) * 4) / rate;
+      shake += either(0.011) - shake * 0.012;
+      rough += either(0.085) - rough * 0.032;
+      turn += (lerp(slide[i], slide[i + 1], at - i) * (1 + shake) * 8) / rate;
       const swell = Math.sin(Math.PI * part ** 0.75) ** 1.5;
       return cycle[Math.floor(turn * 1024) & 1023] * swell * (1 + clamp(rough, -0.7, 0.7));
-    }, rate / 4);
+    }, rate / 8);
   }
 
   // Ice: a few cracks right after each other, and what comes of them through the whole sheet,
@@ -907,15 +899,18 @@
   }
 
   // The bell of a sheep is bent sheet metal. It has no clear pitch, and is over at once.
-  const METAL = [[760, 0.09, 1], [1130, 0.075, 1], [1610, 0.05, 1], [2070, 0.04, 1], [2930, 0.025, 1]];
+  const METAL = [
+    [760, 0.09, 1], [1130, 0.075, 1], [1610, 0.05, 1], [2070, 0.04, 1], [2930, 0.025, 1],
+  ];
   const uneven = (tones, much = 0.3) =>
     tones.map(([pitch, long, loud]) => [pitch, long, loud * pick([much, 1])]);
-  const clonk = () => body(touches(0.4, [[0, 1]]), uneven(METAL));
+  const clonk = () => body(touches(0.3, [[0, 1]]), uneven(METAL));
 
   // ---- single sounds, on top of the place that plays -----------------------------
   // Each says how many seconds it lasts, without the echo.
   const WOOD = [
-    [240, 0.012, 0.3], [410, 0.01, 0.5], [760, 0.007, 1], [1350, 0.004, 1.2], [2300, 0.0025, 1.4], [3900, 0.0015, 1.4],
+    [240, 0.012, 0.3], [410, 0.01, 0.5], [760, 0.007, 1],
+    [1350, 0.004, 1.2], [2300, 0.0025, 1.4], [3900, 0.0015, 1.4],
   ];
   const ONES = {
     // A glass marble rolls a few millimetres over wood.
@@ -932,7 +927,8 @@
       }
       const settles = Math.floor(long * 0.97 * rate);
       for (let i = 0; i < 20; i++) pushes[settles + i] += 0.6 * Math.sin((Math.PI * i) / 20);
-      k.once(body(pushes, uneven(WOOD, 0.6)), k.way(1, [k.filter("highpass", 180)], 0.1), k.start, 1, either(0.3));
+      const way = k.way(1, [k.filter("highpass", 180)], 0.1);
+      k.once(body(pushes, uneven(WOOD, 0.6)), way, k.start, 1, either(0.3));
       return long;
     },
 
@@ -949,8 +945,10 @@
       // time the glass is a little different.
       const clack = [[3100, 0.0009, 2.5], [5200, 0.0012, 3], [8300, 0.0008, 3]];
       const ring = [[2870, 0.045, 0.1], [4310, 0.08, 0.16], [5630, 0.05, 0.2], [7240, 0.025, 0.25]];
-      const glass = [...clack, ...ring].map(([pitch, long, loud]) => [pitch * pick([0.93, 1.07]), long, loud]);
-      k.once(body(touches(0.6, hits, 0.00015), glass), k.way(1, [k.filter("lowpass", 8000)], 0.35), k.start);
+      const glass = [...clack, ...ring];
+      for (const tone of glass) tone[0] *= pick([0.93, 1.07]);
+      const way = k.way(1, [k.filter("lowpass", 8000)], 0.35);
+      k.once(body(touches(0.6, hits, 0.00015), glass), way, k.start);
       return 0.5;
     },
 
@@ -962,7 +960,8 @@
       const parts = [];
       let at = 0.05;
       for (const [seconds, sounds, every, loud] of [
-        [1.1, low, 0.041, 0.8], [0.75, high, 0.037, 1], [1.15, low, 0.042, 0.75], [0.7, high, 0.038, 0.8],
+        [1.1, low, 0.041, 0.8], [0.75, high, 0.037, 1],
+        [1.15, low, 0.042, 0.75], [0.7, high, 0.038, 0.8],
       ]) {
         for (let t = 0; t < seconds; t += every * pick([0.95, 1.05])) {
           const swell = Math.sin(Math.PI * clamp(t / seconds) ** 0.8) ** 0.7;
@@ -971,12 +970,6 @@
         at += seconds + pick([0.05, 0.1]);
       }
       k.once(together(parts), k.way(1, [k.filter("lowpass", 900)], 0.05), k.start);
-      const breath = k.way(0, [k.filter("bandpass", 1100, 0.6)]);
-      k.noise("soft", breath, k.start, k.start + 4.4);
-      k.swell(breath.loud, k.start, 0.001, 0.03, 1.2);
-      k.swell(breath.loud, k.start + 1.25, 0.001, 0.045, 0.8);
-      k.swell(breath.loud, k.start + 2.1, 0.001, 0.03, 1.2);
-      k.swell(breath.loud, k.start + 3.3, 0, 0.035, 0.7);
       return 4.5;
     },
 
@@ -993,8 +986,10 @@
       }
       hits.push([long + 0.05, 0.5]);
       const high = pick([0.85, 1.15]);
-      const wood = [[290, 0.012, 0.7], [520, 0.014, 1], [870, 0.01, 0.9], [1420, 0.007, 0.6], [2250, 0.004, 0.35]]
-        .map(([pitch, ring, loud]) => [pitch * high, ring, loud]);
+      const wood = [
+        [290 * high, 0.012, 0.7], [520 * high, 0.014, 1], [870 * high, 0.01, 0.9],
+        [1420 * high, 0.007, 0.6], [2250 * high, 0.004, 0.35],
+      ];
       const board = body(touches(long + 0.2, hits, 0.0007), uneven(wood, 0.5));
       k.once(board, k.way(1, [k.filter("lowpass", 3200)], 0.5), k.start, 1, either(0.5));
       return long + 0.2;
@@ -1003,13 +998,16 @@
     // A page is turned: it is lifted, slides over the others, and falls flat.
     paper(k) {
       const parts = [];
-      const crinkles = several(24, () => speck(pick([0.003, 0.014]), pitched([1600, 6000]), pick([0.7, 1.6]), 0.2));
+      const crinkles = several(24, () =>
+        speck(pick([0.003, 0.014]), pitched([1600, 6000]), pick([0.7, 1.6]), 0.2)
+      );
       for (let i = 0; i < 260; i++) {
         const at = Math.random();
         const much = Math.sin(Math.PI * at ** 0.8) ** 1.5 * (0.6 + 0.4 * Math.sin(at * 9));
         parts.push([at * 0.5, much * Math.random() ** 3, any(crinkles)]);
       }
-      parts.push([0.52, 0.35, speck(0.07, 260, 0.9, 0.1)], [0.52, 0.25, speck(0.05, 1500, 0.7, 0.1)]);
+      parts.push([0.52, 0.35, speck(0.07, 260, 0.9, 0.1)]);
+      parts.push([0.52, 0.25, speck(0.05, 1500, 0.7, 0.1)]);
       k.once(together(parts), k.way(1, [k.filter("lowpass", 6500)], 0.15), k.start, 1, either(0.2));
       return 0.7;
     },
@@ -1019,7 +1017,7 @@
       const way = k.way(0, [k.filter("lowpass", 4500)], 1);
       const chirps = several(3, () => chirp(CRICKETS[0]));
       k.swell(way.loud, k.start, 0, 1, 6);
-      several(9, (i) => k.once(any(chirps), way, k.start + 0.1 + i * CRICKETS[0].every, pick([0.85, 1]), -0.3));
+      several(9, (i) => k.once(any(chirps), way, k.start + 0.1 + i * 0.62, pick([0.85, 1]), -0.3));
       return 6;
     },
   };
@@ -1031,8 +1029,8 @@
     const wind = k.filter("bandpass", low, 0.6);
     const air = k.way(0, [wind]);
     const wake = k.way(0, [k.filter("lowpass", 350), k.filter("highpass", 70)]);
-    k.noise("soft", air, t, t + long + 0.35);
-    k.noise("soft", wake, t, t + long + 0.35);
+    k.noise(air, t, t + long + 0.35);
+    k.noise(wake, t, t + long + 0.35);
     for (const [{ loud }, much] of [[air, 1], [wake, 0.6]]) {
       loud.setValueAtTime(0, t);
       loud.linearRampToValueAtTime(0.02, t + 0.05);

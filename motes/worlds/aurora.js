@@ -11,6 +11,8 @@
   const NODES = 620; // points along one ribbon
   const PULL = 0.72; // how far the ribbons come to the pointer. 1 = all the way
   const SPEED = 12; // of the skier, in pixels a second
+  const LIT = 0.015; // how strongly the snow answers to the lights
+  const TURNS = 0.62; // how tight their turns are
   const GAP = [20, 32]; // seconds from one small event to the next
 
   // From dark to bright. Which row a pixel of the lights gets depends on how high up the ray it is.
@@ -24,17 +26,17 @@
   const STARS = ["#33496a", "#5b7694", "#93abc0", "#d3e0ea", "#f6f9f4"];
   // Snow under the lights: rose, a hint of it, starlight, a hint of green, green.
   const SNOW = [
-    ["#090b1b", "#121329", "#1f1c3c", "#322950", "#4b3b66", "#6b537e", "#947595", "#bf9eaf", "#e8d0d0"],
-    ["#080b19", "#0e1428", "#181d38", "#25294b", "#383c62", "#53587c", "#767c98", "#a3a8b6", "#d2d2d6"],
+    ["#090b1b", "#121329", "#211a3b", "#38254e", "#563562", "#7c4a78", "#a8688a", "#d195a0", "#f0cdc4"],
+    ["#080b19", "#0e1428", "#181c38", "#27284c", "#3d3a63", "#5b527c", "#817595", "#aea2b0", "#dccfd0"],
     ["#060b17", "#0a1424", "#101e33", "#182c46", "#243f5d", "#365877", "#527797", "#7e9fb6", "#b9d0d8"],
-    ["#060b19", "#0a1826", "#0f2636", "#17384a", "#234f5d", "#38706f", "#5b9189", "#8db7a7", "#c6e0d0"],
-    ["#06101a", "#0a1c28", "#0f2e37", "#164447", "#226057", "#398168", "#62a67d", "#9acb9b", "#d5efc6"],
+    ["#060b19", "#0a1826", "#0d2736", "#123b49", "#1c5459", "#2f7569", "#54997f", "#8abf9e", "#c6e6c8"],
+    ["#06101a", "#0a1c28", "#0d2f35", "#114844", "#196652", "#2d8a5e", "#54b06e", "#92d58a", "#d5f3b8"],
   ];
   const DARK = ["#03060c", "#050b14", "#08121d", "#0c1b28", "#122634", "#1a3542"]; // rock and needles
   const WARM = ["#33201f", "#6b3a22", "#b4581f", "#ee8a2c", "#ffc765", "#fff0b8"]; // the cabin's light
   const LAMP = ["#f5d391", "#fffae6"];
 
-  // Dots are walls and frames, digits are snow, W and V the windows, D the door.
+  // a to c are walls and frames, digits are snow, W and V the windows, D the door.
   const HOUSE = [
     "..................66.....",
     "..................aa.....",
@@ -59,6 +61,11 @@
     ["......a.a", "a.aaaaaaa", "aaaaaaa..", "..a.a.a..", ".a..a..a."],
     ["......a.a", "a.aaaaaaa", "aaaaaaa..", "..aa.aa..", "..a...a.."],
     [".....a.a.", ".....aaaa", "....aaa..", "..aaaaa..", "aaa.a.a.."], // sits and looks up
+  ];
+
+  const PERSON = [
+    ["fh.", "hh.", "ccc", "ccc", "ccc", "hh.", "h.h"],
+    [".fh", ".hh", "ccc", "ccc", "ccc", ".hh", ".hh"], // looks up
   ];
 
   // What a pixel of the land is made of
@@ -289,16 +296,19 @@
       const edge = (x) => cabin.y + 4 + shore * 0.03 * smooth(tip - 2, tip + 40, x) + hills(x / 17, 9) * 1.4 - 3 * smooth(tip + 9, tip, x);
       const crest = (x) => cabin.y - shore * 0.045 * smooth(tip + 5, tip + 90, x) + hills(x / 31, 5) * 1.5;
 
-      // The skier's way down: long traverses with small linked turns in them, then over the ice.
+      // The skier's way down: long traverses, linked turns where it is steep, then over the ice.
       const door = cabin.x + 14;
+      const yard = cabin.x + 29; // open snow beside the cabin, where one can see the sky
+      // [to the side of the highest peak, down], both in heights of the sky
       const legs = (upright
-        ? [[0.47, 0.67], [0.3, 0.77], [0.17, 0.85], [0.3, 0.88], [0.62, 0.9], [0.5, 0.955], [0.3, 0.975], [0.27, 1.01]]
-        : [[0.45, 0.67], [0.39, 0.755], [0.31, 0.83], [0.35, 0.865], [0.475, 0.9], [0.47, 0.935], [0.405, 0.965], [0.4, 1.01]]
-      ).map(([a, b]) => [a * w, b * shore]);
-      legs.push([(legs.at(-1)[0] + tip) / 2, shore + (ground - shore) * 0.6], [tip + 6, ground], [door - 4, ground]);
+        ? [[0.05, 0.685], [0.035, 0.75], [-0.13, 0.785], [-0.147, 0.87], [0.06, 0.91], [0.044, 0.965], [-0.06, 0.985], [-0.08, 1.01]]
+        : [[0.09, 0.685], [0.065, 0.76], [-0.194, 0.79], [-0.22, 0.885], [0.14, 0.915], [0.115, 0.975], [0, 0.99], [-0.026, 1.015]]
+      ).map(([a, b]) => [PEAKS[0][0] * w + a * shore, b * shore]);
+      legs.push([(legs.at(-1)[0] + tip) / 2, shore + (ground - shore) * 0.6], [tip + 6, ground + 1], [cabin.x + 6, ground + 2], [yard, ground + 2]);
       const way = follow(legs, (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])).map(([x, y], i, line) => {
         const [nx, ny] = line[Math.min(i + 1, line.length - 1)];
-        const swing = (y < shore ? 2.6 : 0.5) * Math.sin(i * 0.52) * smooth(0, 8, i) * smooth(ground, ground - 5, y);
+        const steep = y < shore ? smooth(0.4, 0.9, ny - y) : 0;
+        const swing = 3 * steep * Math.sin(i * TURNS) * smooth(0, 6, i);
         return [x - (ny - y) * swing, y + (nx - x) * swing * 0.5];
       });
       // Snow has filled the rock where the way goes, and there is a gap in the forest.
@@ -306,7 +316,7 @@
         for (let dy = -3; dy <= 3; dy++) {
           for (let dx = -4; dx <= 4; dx++) {
             const [px, py] = [Math.round(x) + dx, Math.round(y) + dy];
-            if (py > shore || dx * dx + dy * dy * 2 > 14 + 8 * hills(px / 3, py / 3)) continue;
+            if (py > shore || dx * dx + dy * dy * 2 > 9 + 8 * hills(px / 3, py / 3)) continue;
             const i = py * w + px;
             if (far.kind[i] === DARKISH) put(far, px, py, SNOWY, 0.24, 0.2, 0.24);
           }
@@ -374,17 +384,17 @@
       const bank = (x) => {
         const a = x / w;
         return upright
-          ? h * (0.865 - 0.05 * smooth(0.45, 0, a) + 0.02 * Math.sin(a * 5 + 1) - 0.02 * smooth(0.7, 1, a))
+          ? h * (0.905 - 0.05 * smooth(0.45, 0, a) + 0.02 * Math.sin(a * 5 + 1) - 0.02 * smooth(0.7, 1, a))
           : h * (0.905 - 0.075 * smooth(0.42, 0, a) + 0.012 * Math.sin(a * 9) - 0.035 * smooth(0.72, 1, a));
       };
       // Mirrored, the sky is squeezed a little, so that more of it fits into the lake.
       const source = new Int16Array(h);
       for (let y = 0; y < h; y++) source[y] = y < shore ? y : Math.max(0, Math.round(shore - 1 - (y - shore) * 1.45));
       // Open water is left between the ice by the far shore and the ice on our side.
-      const farIce = (x) => (x >= tip ? cabin.y : shore + 3 + (ground + 1 - shore) * smooth(w * 0.24, tip, x) + hills(x / 9, 4) * 1.5);
+      const farIce = (x) => (x >= tip ? cabin.y : shore + 3 + (ground + 1 - shore) * smooth(w * (upright ? -0.3 : 0.24), tip, x) + hills(x / 9, 4) * 1.5);
       const nearIce = (x) => {
         const a = x / w;
-        return lerp(shore + shore * 0.05, h * (upright ? 0.81 : 0.862), smooth(0.08, 0.6, a)) - smooth(0.75, 1.05, a) * h * 0.05
+        return lerp(shore * (upright ? 1.25 : 1.05), h * (upright ? 0.85 : 0.862), smooth(upright ? -0.1 : 0.08, 0.6, a)) - smooth(0.75, 1.05, a) * h * 0.05
           + hills(x / 21, 1) * 3 + hills(x / 6, 2) * 1.6;
       };
       const lake = (x, y) => {
@@ -402,8 +412,8 @@
         const j = (Math.round(2 * edge(x)) - y) * w + x;
         const k = source[y] * w + x;
         if (y - 1 < (x < tip ? top : edge(x))) put(land, x, y, DARKISH, 0);
-        else if (x >= tip && near.kind[j]) copy(near, j, land, i, MIRROR, near.kind[j] === SNOWY ? 0.55 : 0);
-        else if (far.kind[k]) copy(far, k, land, i, MIRROR, far.kind[k] === DARKISH ? 0.3 : 0.75);
+        else if (x >= tip && near.kind[j]) copy(near, j, land, i, MIRROR, near.kind[j] === SNOWY ? 0.42 : 0);
+        else if (far.kind[k]) copy(far, k, land, i, MIRROR, far.kind[k] === DARKISH ? 0.25 : 0.6);
         else put(land, x, y, WATER, 0);
       };
       for (let y = 0; y < h; y++) {
@@ -421,7 +431,7 @@
         for (let y = Math.round(top); y < h; y++) {
           const down = (y - top) / (h * 0.16);
           const soft = rough(x / 60, y / 16, 2);
-          put(land, x, y, SNOWY, 0.36 - 0.24 * down + soft * 0.12, 0.62 - 0.5 * down + soft * 0.5, 0.62 - 0.5 * down - soft * 0.3);
+          put(land, x, y, SNOWY, 0.34 - 0.2 * down + soft * 0.1, 0.72 - 0.42 * down + soft * 0.6, 0.72 - 0.42 * down - soft * 0.5);
         }
       }
       const stand = upright
@@ -475,7 +485,7 @@
       // which its place in space follows. tall: its rays, calm: how much is left in quiet times.
       const RIBBONS = [
         // the quiet arc that is always there
-        { way: [[-0.25, 0.66], [0.15, 0.6], [0.55, 0.58], [0.9, 0.62], [1.25, 0.7]], tall: 0.8, calm: 0.4, seed: 1 },
+        { way: [[-0.25, 0.66], [0.15, 0.6], [0.55, 0.58], [0.9, 0.62], [1.25, 0.7]], tall: 0.8, calm: 0.8, seed: 1 },
         // the great curtain: from behind the mountains in an S to right above us
         { way: upright
             ? [[2.2, 0.66], [1.2, 0.62], [0.55, 0.56], [0.1, 0.5], [0.3, 0.4], [0.95, 0.33], [0.9, 0.18], [0.2, 0.16], [-0.8, 0.3]]
@@ -483,7 +493,7 @@
           tall: 1.5, calm: 0.02, seed: 2 },
         // one more overhead, only for the greatest moment
         { way: upright
-            ? [[-0.6, 0.45], [0.2, 0.4], [0.6, 0.26], [0.2, 0.1], [0.9, 0.05], [1.8, 0.2]]
+            ? [[-0.7, 0.6], [0, 0.54], [0.42, 0.46], [0.36, 0.3], [0.05, 0.2], [-0.5, 0.1]]
             : [[-0.2, 0.5], [0.15, 0.44], [0.32, 0.3], [0.2, 0.12], [0.5, 0.04], [0.8, 0.14], [1.2, 0.3]],
           tall: 1.9, calm: 0, seed: 3 },
       ];
@@ -492,10 +502,10 @@
           const z = f / Math.max(4, shore * (1 - b));
           return [((a * w - middle) * z) / f, z];
         });
-        const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / b[1]; // as it looks from here
+        const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / b[1]; // as it looks from here
         let long = 0;
-        follow(points, (a, b) => ((long += far(a, b)), 0));
-        r.path = new Float32Array(follow(points, (a, b) => (far(a, b) / long) * NODES).slice(0, NODES).flat());
+        follow(points, (a, b) => ((long += apart(a, b)), 0));
+        r.path = new Float32Array(follow(points, (a, b) => (apart(a, b) / long) * NODES).slice(0, NODES).flat());
         r.count = r.path.length / 2;
         for (const name of ["slot", "foot", "size", "light", "long", "along"]) r[name] = new Float32Array(NODES);
         for (const name of ["pullX", "pullY", "goX", "goY", "held"]) r[name] = new Float32Array((NODES >> 3) + 2);
@@ -503,14 +513,16 @@
 
       const magnet = { x: 0, y: 0, slot: 0, on: 0 }; // where the pointer pulls, and how much
       const REACH = Math.min(shore * 0.38, w * 0.3);
+      let glory = 0; // the great moment at the end, from 0 to 1
       const runs = []; // pulses after a press: { from: [along each ribbon], age }
 
-      const drawRibbon = (r, t, dt, power) => {
+      const drawRibbon = (r, t, dt, power, overall) => {
         const { path, slot, foot, size, light, long, seed, tall, count } = r;
-        const wild = 0.2 + Math.min(1.2, power) * 0.7; // how much it folds
+        const wild = 0.2 + Math.min(1.2, overall) * 0.7; // how much it folds
         let [ox, oz, px, pz] = [0, 0, 0, 0];
         let s = seed * 37;
-        const rays = clamp(power * 1.2 - 0.1);
+        const rays = clamp(overall * 1.2 - 0.1);
+        const rosy = Math.min(power, overall); // quiet light is only green
         for (let i = 1; i < count; i++) {
           const gx = path[i * 2] - path[i * 2 - 2];
           const gz = path[i * 2 + 1] - path[i * 2 - 1];
@@ -532,7 +544,7 @@
           // rays: fine ones that drift along the ribbon, gathered in bundles, gathered in patches
           const fine = wave(3, s * 15 + t * 0.55) * 0.5 + wave(2, s * 33 - t * 0.4) * 0.35 + wave(1, s * 71 + t * 0.3) * 0.25;
           const bundle = 0.5 + 0.5 * wave(1, s * 3.1 + t * 0.12);
-          const patch = clamp(0.55 + 0.75 * wave(0, s * 0.9 - t * 0.05 + 50));
+          const patch = clamp(0.55 + 0.75 * wave(0, s * 0.9 - t * 0.05 + 50), Math.max(glory * 0.5, seed === 1 ? 0.45 : 0));
           const ray = clamp(0.5 + 0.9 * fine);
           const pulse = Math.pow(0.5 + 0.5 * wave(3, s * 0.8 - t * 0.35), 3) * 2.2;
           let shine = power * patch * lerp(1, 0.35 + 1.5 * ray * ray * (0.4 + bundle), rays) * (0.7 + pulse * power);
@@ -571,7 +583,7 @@
           slot[i] += pullX[k] + (pullX[k + 1] - pullX[k]) * part;
           foot[i] += pullY[k] + (pullY[k + 1] - pullY[k]) * part;
           const much = size[i] * (light[i] * (1 + hold * 0.7) + hold * 0.45);
-          if (i > 1) raise(slot[i - 1], slot[i], foot[i - 1], foot[i], long[i] * (1 + hold * 0.3), much, power + hold * 0.5);
+          if (i > 1) raise(slot[i - 1], slot[i], foot[i - 1], foot[i], long[i] * (1 + hold * 0.3), much, rosy + hold * 0.5);
         }
       };
 
@@ -579,9 +591,10 @@
       const raise = (a, b, ya, yb, long, light, power) => {
         if (light < 0.002) return;
         if (a > b) [a, b, ya, yb] = [b, a, yb, ya];
-        if (b - a < 0.6) { // where a fold is seen from the side: not all of it into one column
-          a -= 0.7;
-          b += 0.7;
+        if (b - a < 2) { // where a fold is seen from the side: not all of it into one column
+          const more = 0.75 - (b - a) * 0.375;
+          a -= more;
+          b += more;
         }
         const wide = b - a;
         const first = Math.max(0, Math.floor(a));
@@ -633,6 +646,7 @@
       // The light that reaches the snow in each column, from the left and from the right
       const fromLeft = new Float32Array(w);
       const fromRight = new Float32Array(w);
+      const beneath = new Float32Array(w); // the light right under the magnet
       const tinge = new Float32Array(w); // -2 rose, 2 green
       const lineG = new Float32Array(slots + CELL);
       const lineR = new Float32Array(slots + CELL);
@@ -653,33 +667,53 @@
           sumG[x] = g;
           sumR[x] = r;
         }
-        const keep = Math.exp(-1 / (w * 0.16));
-        const reach = (1 - keep) * 0.018;
+        // Half of it comes from far around, half from the curtain right above. In a taller picture
+        // the curtains are taller too, and would give more light.
+        const each = (LIT * 186) / shore;
+        const [keep, keen] = [Math.exp(-1 / (w * 0.17)), Math.exp(-1 / (shore * 0.09))];
         for (const [to, start, step] of [[fromLeft, 0, 1], [fromRight, w - 1, -1]]) {
-          let v = (sumG[((start + shift) / CELL) | 0] / (1 - keep)) * 0.6;
+          let wide = (sumG[((start + shift) / CELL) | 0] / (1 - keep)) * 0.6;
+          let close = 0;
           for (let x = start; x >= 0 && x < w; x += step) {
-            const c = ((x + shift) / CELL) | 0;
-            v = v * keep + sumG[c] + sumR[c] * 0.7;
-            to[x] = v * reach + pool(x) * 0.42;
+            const at = (x + shift) / CELL - 0.5;
+            const c = at | 0;
+            const now = lerp(sumG[c] + sumR[c] * 0.7, sumG[c + 1] + sumR[c + 1] * 0.7, at - c);
+            wide = wide * keep + now;
+            close = close * keen + now;
+            to[x] = 1.5 * (1 - Math.exp(-(wide * (1 - keep) * 0.55 + close * (1 - keen) * 0.75) * each));
           }
         }
         for (let x = 0; x < w; x++) {
           const c = ((x + shift) / CELL) | 0;
-          tinge[x] = lerp(2.4, -2.4, smooth(0.25, 0.6, sumR[c] / (sumG[c] + sumR[c] + 0.01)));
+          beneath[x] = pool(x);
+          tinge[x] = lerp(2, -2, smooth(0.36, 0.72, sumR[c] / (sumG[c] + sumR[c] + 0.01)));
         }
       };
 
-      // How much light makes which step, so that the eye adapts to bright light
+      // Which step of the colours so much light makes, for the sky and for the snow. The brighter
+      // it gets, the less is added, as in an eye.
       const TONE = Float32Array.from({ length: 1025 }, (_, i) => (1 - Math.exp(-i / 340)) * (STEPS + 0.3));
+      const SHADE = Float32Array.from({ length: 1024 }, (_, v) => 7.4 * (1 - Math.exp(-v / 195)));
 
-      const paint = (clear) => {
+      const { kind: kinds, tone: tones, left: lefts, right: rights } = land;
+
+      // The rows that need the glow: the ones with sky, water or ice in them
+      const glows = Array.from({ length: h }, (_, y) => {
+        const row = kinds.subarray(y * w, y * w + w);
+        return row.includes(SKY) || row.includes(WATER) || row.includes(ICE);
+      });
+
+      const paint = (t, clear) => {
         for (let y = 0; y < h; y++) {
           const from = source[y];
           const mirrored = y >= shore;
           const gy = from / CELL;
           const row = Math.min(ch - 2, gy | 0) * cw;
           const part = gy - (gy | 0);
-          for (let c = 0; c < cw - 1; c++) {
+          const step = squeeze[y];
+          let at = (0.5 - spot[0]) * step + spot[0] + shift;
+          const until = glows[y] ? Math.min(cw - 1, (at + step * w) / CELL + 1) : 0;
+          for (let c = (at / CELL) | 0; c < until; c++) {
             const a = glowG[row + c] + (glowG[row + cw + c] - glowG[row + c]) * part;
             const b = glowG[row + c + 1] + (glowG[row + cw + c + 1] - glowG[row + c + 1]) * part;
             const d = glowR[row + c] + (glowR[row + cw + c] - glowR[row + c]) * part;
@@ -689,15 +723,20 @@
               lineR[i] = (d + ((e - d) * k) / CELL) * 0.012;
             }
           }
-          const step = squeeze[y];
-          let at = (0.5 - spot[0]) * step + spot[0] + shift;
           const deep = from / shore;
           const base = 0.6 + 2.9 * deep * deep * deep + deep * 0.6 - (mirrored ? 0.7 : 0);
           const dim = mirrored ? 0.62 : 1;
+          const strong = 0.5 * smooth(h, shore, y) + 0.06; // the far slopes are right under it
           const dots = (y & 7) << 3;
           const others = ((y + 3) & 7) << 3;
-          for (let x = 0, i = y * w; x < w; x++, i++, at += step) {
-            const kind = land.kind[i];
+          const ripple = mirrored ? Math.round(wave(1, y * 0.43 + t * 0.35) * (0.6 + ((y - shore) / (h - shore)) * 1.6)) : 0;
+          for (let x = 0, here = y * w; x < w; x++, here++, at += step) {
+            let i = here;
+            if (ripple && (kinds[i] === MIRROR || kinds[i] === WATER)) {
+              const kind = kinds[i + ripple];
+              if (kind === MIRROR || kind === WATER) i += ripple;
+            }
+            const kind = kinds[i];
             if (kind === SKY || kind === WATER) {
               const dot = BAYER[dots | (x & 7)];
               const c = at | 0;
@@ -708,22 +747,22 @@
               const bright = (TONE[all > 2 ? 1024 : (all * 512) | 0] + dot) | 0;
               if (bright < 1) {
                 const v = base + milky[from * w + x] * clear * 0.014 * dim + dot;
-                out[i] = night[v < 0 ? 0 : v | 0];
+                out[here] = night[v < 0 ? 0 : v | 0];
               } else {
                 const hue = ((r / (g + r)) * 3 + BAYER[others | ((x + 5) & 7)]) | 0;
-                out[i] = lights[hue * STEPS + (bright > STEPS ? STEPS : bright) - 1];
+                out[here] = lights[hue * STEPS + (bright > STEPS ? STEPS : bright) - 1];
               }
               continue;
             }
-            const own = land.tone[i];
+            const own = tones[i];
             if (kind === WALL) {
-              out[i] = walls[own];
+              out[here] = walls[own];
               continue;
             }
-            const sky = land.left[i] * fromLeft[x] + land.right[i] * fromRight[x];
+            const sky = lefts[i] * (fromLeft[x] + beneath[x] * strong) + rights[i] * (fromRight[x] + beneath[x] * strong);
             if (kind === DARKISH || (kind === MIRROR && own < 1)) {
               const v = (own + sky * 0.12) * 0.0196 + BAYER[dots | (x & 7)];
-              out[i] = dark[v > 5 ? 5 : v | 0];
+              out[here] = dark[v > 5 ? 5 : v | 0];
               continue;
             }
             let v = own * 0.8 + sky;
@@ -735,9 +774,10 @@
               v += more;
               tint += more;
             }
-            const tone = (v * 0.0333 + CALM[dots | (x & 7)]) | 0;
-            const hue = (2 + (tint / (v + 1)) * tinge[x] + BAYER[others | ((x + 5) & 7)]) | 0;
-            out[i] = snow[hue * STEPS + (tone > 8 ? 8 : tone)];
+            const tone = (SHADE[v > 1023 ? 1023 : v | 0] + CALM[dots | (x & 7)]) | 0;
+            const share = tint / (v + 1); // what is hardly lit stays blue
+            const hue = (2 + (share > 0.35 ? (share - 0.35) * 1.5 : 0) * tinge[x] + BAYER[others | ((x + 5) & 7)]) | 0;
+            out[here] = snow[hue * STEPS + tone];
           }
         }
       };
@@ -760,19 +800,25 @@
         }
       };
 
-      // The speck of light: the same in every world
+      // The speck of light: the same in every world. Its halo is woven around it, not around the
+      // screen, so that it does not shimmer when it moves.
       const speck = (x, y, breath) => {
         [x, y] = [Math.round(x), Math.round(y)];
-        for (let dy = -5; dy <= 5; dy++) {
-          for (let dx = -5; dx <= 5; dx++) {
-            const d = Math.sqrt(dx * dx + dy * dy);
-            if (mixed(x + dx, y + dy, (0.75 - d / 6.5) * breath)) dot(x + dx, y + dy, lamp[0]);
+        for (let dy = -5; dy <= 6; dy++) {
+          for (let dx = -5; dx <= 6; dx++) {
+            const d = Math.hypot(dx - 0.5, dy - 0.5) / (0.4 + 0.6 * breath);
+            if (d < 2 || (d < 3.6 && (dx + dy) & 1) || (d < 5.2 && dx & 1 && (dx + dy + 12) % 4 === 0)) dot(x + dx, y + dy, lamp[0]);
           }
         }
         for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) dot(x + dx, y + dy, lamp[breath > 0.4 ? 1 : 0]);
       };
 
-      const snowAt = (x, tone, green = 1) => snow[(2 + (green * clamp(tinge[clamp(x, 0, w - 1) | 0], -2, 2) | 0)) * STEPS + tone];
+      // The colour of something white in the air or on the snow at x, up to `tone` in strong light
+      const snowAt = (x, tone) => {
+        const c = clamp(x, 0, w - 1) | 0;
+        const lit = clamp((fromLeft[c] + fromRight[c] + beneath[c]) * 1.3);
+        return snow[Math.round(2 + lit * tinge[c]) * STEPS + Math.round(tone * lerp(0.55, 1, lit))];
+      };
 
       // Smoke goes straight up in such cold, until it meets warmer air and lies down flat.
       const chimney = { x: cabin.x + 18.5, y: ground - HOUSE.length - 1, high: shore * 0.3 };
@@ -800,15 +846,15 @@
       const drawCabin = (t) => {
         for (const [x, y, mark] of holes) {
           const lit = mark === "D" ? home.open * 3.2 > door + 2 - x : mark === "W" || home.both;
-          dot(x, y, lit ? warm[mark === "D" || (x + y) % 3 ? 4 : 3] : walls[mark === "D" ? 1 : 4]);
+          dot(x, y, lit ? warm[(x - cabin.x) % 11 === 8 ? 3 : 4] : walls[mark === "D" ? 1 : 4]);
           if (!lit) continue;
           // the same light in the snow in front of it, and broken up in the water
           const [low, deep] = [ground + ((ground - y) >> 1) - 1, Math.round(2 * edge(x)) - y];
           if (mixed(x, low, 0.75)) dot(x, low, warm[2]);
           if (mark === "D" && mixed(x - 1, low + 2, 0.6 * home.open)) dot(x - 1, low + 2, warm[1]);
-          for (const [far, colour] of [[0, 3], [4, 2], [8, 1]]) {
-            const at = deep + far;
-            if (Math.sin(at * 2.1 + t * 0.9) > far * 0.12 - 0.5 && land.kind[at * w + x] !== SNOWY) {
+          for (const [down, colour] of [[0, 3], [4, 2], [8, 1]]) {
+            const at = deep + down;
+            if (Math.sin(at * 2.1 + t * 0.9) > down * 0.12 - 0.5 && land.kind[at * w + x] !== SNOWY) {
               dot(x + Math.round(wave(1, at * 0.7 + t * 0.4)), at, warm[colour]);
             }
           }
@@ -820,24 +866,27 @@
       };
 
       // Somebody standing in the snow at x, looking up or not
-      const person = (t, x, y, up) => {
-        for (let k = 0; k < 5; k++) dot(x, y - k, dark[k < 2 ? 0 : 1]);
-        for (let k = 2; k < 4; k++) dot(x - 1, y - k, dark[2]);
-        dot(x - (up ? 1 : 0), y - 5, warm[1]);
-        dot(x, y - 5 - (up ? 0 : 1), dark[1]);
+      const person = (t, x, y, up, coat) => {
+        for (const [r, line] of PERSON[up ? 1 : 0].entries()) {
+          for (let c = 0; c < 3; c++) {
+            if (line[c] !== ".") dot(x + c - 1, y + r - 6, line[c] === "f" ? warm[1] : line[c] === "c" ? coat : dark[0]);
+          }
+        }
         const breath = (t * 0.32 + x * 0.1) % 1;
-        if (up && breath < 0.6) dot(x - 2 - breath * 4, y - 6 - breath * 5, snow[2 * STEPS + (breath < 0.3 ? 7 : 5)]);
+        if (up && breath < 0.6) dot(x - 2 - breath * 4, y - 7 - breath * 5, snow[2 * STEPS + (breath < 0.3 ? 7 : 5)]);
       };
+      const COATS = [dark[2], warm[0]]; // of the skier, and of whoever lives in the cabin
 
       // Presses the snow down for good
       const mark = (x, y, deep) => {
         const i = Math.round(y) * w + Math.round(x);
-        if (i < 0 || i >= w * h || land.kind[i] === WATER || land.kind[i] === MIRROR || land.kind[i] === WALL) return;
+        if (i < 0 || i >= w * h || (land.kind[i] !== SNOWY && land.kind[i] !== ICE)) return;
+        if (near.kind[i] && y < shore) return; // that is a fir
         for (const list of [land.tone, land.left, land.right]) list[i] = Math.min(list[i], deep);
       };
 
       // ---- the skier -------------------------------------------------------------
-      const skier = { at: 0, speed: 0, seen: 0, there: done ? 99 : 0 };
+      const skier = { at: 0, speed: 0, seen: 0, home: false, there: 0 }; // there: seconds since they came home
       if (done) for (const [x, y] of way) mark(x, y, 22);
       const spray = Array.from({ length: 24 }, () => ({ x: 0, y: 0, goX: 0, goY: 0, left: 0 }));
       let nextSpray = 0;
@@ -854,17 +903,17 @@
           mark(x, y, 22);
           if (y > shore || k % 2) continue;
           const s = spray[nextSpray++ % spray.length];
-          const side = Math.cos(k * 0.52) < 0 ? 1 : -1;
+          const side = Math.cos(k * TURNS) < 0 ? 1 : -1;
           Object.assign(s, { x, y: y - 1, goX: side * 5, goY: -4 - (k % 3) * 2, left: 0.7 });
         }
       };
       const drawSkier = (t, quiet) => {
         const [x, y] = way[skier.at | 0];
         const [ax] = way[Math.min(way.length - 1, (skier.at | 0) + 3)];
-        const size = y < shore ? 1 : lerp(2, 5, smooth(shore, ground, y));
+        const size = y < shore ? 2 : lerp(2, 5, smooth(shore, ground + 1, y));
         for (const s of spray) if (s.left > 0) dot(s.x, s.y, snowAt(s.x, s.left > 0.35 ? 8 : 6));
         const going = Math.sign(ax - x) || 1;
-        if (size >= 5) person(t, x, y, skier.at > way.length - 2);
+        if (size >= 5) person(t, x, y, false, COATS[0]);
         else for (let k = 0; k <= size; k++) dot(x, y - k, dark[0]);
         for (let k = -1; k <= (size > 1 ? 2 : 1); k++) dot(x + k * going, y + 0.5, dark[0]);
         if (quiet) {
@@ -877,7 +926,8 @@
         for (let k = 2; k < 9; k++) {
           if (mixed(x + k * going, y + 0.5 + k * 0.2, skier.seen * (0.8 - k * 0.09))) dot(x + k * going, y + 0.5 + k * 0.2, warm[2]);
         }
-        speck(x, y - size - 1, breath);
+        const behind = y < shore && near.kind[Math.round(y) * w + Math.round(x)];
+        speck(x, y - size - 1, behind ? breath * 0.4 : breath);
       };
 
       // Home: the door opens, the sky breaks out, both look up and the light rises.
@@ -892,8 +942,9 @@
         if (now > 22.5) home.skis = 2;
         if (now > 23) return;
         const [x, y] = way.at(-1);
-        if (now > 1.2) person(t + 1, lerp(door, door + 2, smooth(1.2, 2.2, now)), ground, now > 2.4);
-        person(t, x, y, now > 1.6);
+        const [come, go] = [smooth(1, 3, now), smooth(21, 23, now)];
+        if (now > 1) person(t + 1, lerp(door, yard + 6, come - go), ground + 2 * come * (1 - go), come === 1 && !go, COATS[1]);
+        person(t, lerp(x, door + 1, go), y - go * 2, now > 1.6 && !go, COATS[0]);
         if (before > FLIGHT[1]) return;
         const up = smooth(FLIGHT[0], FLIGHT[1] + 0.6, now);
         const at = [x + Math.sin(now * 1.6) * 5 * up, y - 6 - up * shore * 0.36];
@@ -902,91 +953,87 @@
       };
 
       // ---- small rare things ------------------------------------------------------
-      // Each is { long: how many seconds, draw(how long it has been going, dt) }.
+      // Each makes a function that draws it, given for how long it has been going on, and says
+      // whether there is more to come.
       const shootingStar = () => {
         const [x, y] = [w * (0.25 + 0.65 * Math.random()), shore * (0.05 + 0.25 * Math.random())];
-        const way = Math.random() < 0.5 ? -1 : 1;
-        return {
-          long: 1.3,
-          draw(s) {
-            for (let k = 0; k < 26; k++) {
-              const d = Math.min(s, 0.9) * 95 - k;
-              const [px, py] = [Math.round(x + way * d), Math.round(y + d * 0.42)];
-              const v = 4.6 - k * 0.17 - Math.max(0, s - 0.6) * 7;
-              if (d > 0 && v > 0 && py < shore && land.kind[py * w + px] === SKY) dot(px, py, starry[Math.min(4, v | 0)]);
-            }
-          },
+        const side = Math.random() < 0.5 ? -1 : 1;
+        return (s) => {
+          for (let k = 0; k < 26; k++) {
+            const d = Math.min(s, 0.9) * 95 - k;
+            const [px, py] = [Math.round(x + side * d), Math.round(y + d * 0.42)];
+            const v = 4.6 - k * 0.17 - Math.max(0, s - 0.6) * 7;
+            if (d > 0 && v > 0 && py < shore && land.kind[py * w + px] === SKY) dot(px, py, starry[Math.min(4, v | 0)]);
+          }
+          return s < 1.3;
         };
       };
-      const onIce = (x) => Math.round(lerp(nearIce(x), bank(x), 0.55)) + 1;
       const fox = () => {
-        const [from, to, stop] = [w * 1.03, w * (upright ? 0.2 : 0.22), w * (0.45 + 0.2 * Math.random())];
+        const [from, to, stop] = [w * 1.03, w * 0.2, w * (0.45 + 0.2 * Math.random())];
         const walk = (from - stop) / 15;
-        return {
-          long: walk + 5 + (stop - to) / 15,
-          draw(s) {
-            const sits = s > walk && s < walk + 5;
-            const x = Math.round(sits ? stop : from - (s < walk ? s : s - 5) * 15);
-            const shape = FOX[sits ? 2 : ((s * 5) | 0) & 1];
-            const y = onIce(x + 4) - 4;
-            for (const [r, line] of shape.entries()) {
-              for (let c = 0; c < 9; c++) {
-                const [px, py] = [x + 8 - c, y + r];
-                if (line[c] !== "a" || px < 0 || px >= w || front.kind[py * w + px]) continue;
-                dot(px, py, r < 3 && shape[r - 1]?.[c] !== "a" ? snowAt(px, 5) : dark[1]);
-              }
+        return (s) => {
+          const sits = s > walk && s < walk + 5;
+          const x = Math.round(sits ? stop : from - (s < walk ? s : s - 5) * 15);
+          const shape = FOX[sits ? 2 : ((s * 5) | 0) & 1];
+          const y = Math.round(lerp(nearIce(x + 4), bank(x + 4), 0.55)) - 3;
+          for (const [r, line] of shape.entries()) {
+            for (let c = 0; c < 9; c++) {
+              const [px, py] = [x + 8 - c, y + r];
+              if (line[c] !== "a" || px < 0 || px >= w || front.kind[py * w + px]) continue;
+              dot(px, py, r < 3 && shape[r - 1]?.[c] !== "a" ? snowAt(px, 4) : dark[0]);
             }
-            if (!sits && x % 4 === 0 && x > 0 && x < w - 8) mark(x + 5, y + 5, 26);
-          },
+          }
+          if (!sits && x % 4 === 0 && x > 0 && x < w - 8) mark(x + 5, y + 5, 26);
+          return x > to;
         };
       };
       const crack = () => {
-        let [x, y] = [w * (0.3 + 0.5 * Math.random()), 0];
-        y = nearIce(x) + 1;
+        let [x, lean] = [w * (0.3 + 0.5 * Math.random()), Math.random() < 0.5 ? -1 : 1];
+        let y = nearIce(x) + 1;
         const line = [];
-        let lean = Math.random() < 0.5 ? -1 : 1;
         for (let k = 0; k < w * 0.24; k++) {
           if (Math.random() < 0.16) lean = -lean * (0.4 + Math.random());
-          x += Math.sign(lean) * (Math.random() < 0.85 ? 1 : 0) || 1;
+          x += Math.sign(lean) * (Math.random() < 0.85 ? 1 : 0);
           y += 0.16 + Math.abs(lean) * 0.12;
           const i = Math.round(y) * w + Math.round(x);
-          if (y >= bank(x) || x < 1 || x >= w || front.kind[i]) break;
-          line.push([Math.round(x), Math.round(y)]);
+          if (y >= bank(x) || x < 1 || x >= w - 1 || front.kind[i]) break;
+          line.push(i);
         }
-        return {
-          long: 6,
-          draw(s) {
-            for (const [k, [px, py]] of line.entries()) {
-              const since = s - k / 55;
-              if (since < 0) break;
-              const v = 8.4 - since * 1.4;
-              if (v > 3) dot(px, py, snow[3 * STEPS + (v | 0)]);
-              else land.left[py * w + px] = land.right[py * w + px] = land.tone[py * w + px] = 96;
-            }
-          },
+        return (s) => {
+          for (const [k, i] of line.entries()) {
+            const since = s - k / 55;
+            if (since < 0) break;
+            const v = 8.4 - since * 1.4;
+            if (v > 3) out[i] = snow[3 * STEPS + (v | 0)];
+            else land.left[i] = land.right[i] = land.tone[i] = 96;
+          }
+          return s < 7;
         };
       };
-      const lookOut = () => ({
-        long: 19,
-        draw(s) {
-          home.open = smooth(0, 1.3, s) * (1 - smooth(17.5, 18.8, s));
-          if (s > 1.4 && s < 17.4) person(s, door - 3 * smooth(1.4, 3, s) * smooth(17.4, 16, s), ground, s > 3.4 && s < 15.6);
-        },
-      });
-      // Once the skier is home, they go out again on some nights.
+      const lookOut = () => (s) => {
+        if (skier.home && skier.there < 30) return false;
+        home.open = smooth(0, 1.3, s) * (1 - smooth(17.5, 18.8, s));
+        if (s > 1.4 && s < 17.4) {
+          const out = smooth(1.4, 4.4, s) * smooth(17.4, 14.6, s);
+          person(s, lerp(door, yard, out), ground + 2 * out, out === 1, COATS[1]);
+        }
+        return s < 19;
+      };
+      // Once the skier has a home, they go out again on some nights, with a smaller lamp.
       const again = () => {
         Object.assign(skier, { at: 0, speed: SPEED });
-        return {
-          long: way.length / SPEED / 0.8,
-          draw(s, dt) {
-            ski(dt, 1);
-            if (skier.at < way.length - 6) drawSkier(s, true);
-          },
+        let back = 0;
+        return (s, dt) => {
+          ski(dt, 1);
+          const left = way.length - 2 - skier.at;
+          if (left > 0) drawSkier(s, true);
+          else back += dt;
+          home.open = smooth(30, 14, left) * (1 - smooth(0.4, 1.6, back));
+          return back < 2;
         };
       };
       const EVENTS = reduced ? [fox, lookOut] : [shootingStar, fox, crack, lookOut, shootingStar];
-      let bag = [crack, fox, shootingStar];
-      if (reduced) bag = [];
+      let bag = reduced ? [] : [crack, fox, shootingStar];
       let [event, eventAt, nextEvent] = [null, 0, 7];
 
       const pulseFrom = (x, y) => {
@@ -1027,20 +1074,21 @@
           for (const run of runs) run.age += dt;
           if (runs.length && runs[0].age > 7) runs.shift();
 
-          const arrived = skier.at >= way.length - 1 && !done;
-          const glory = arrived ? smooth(0.8, 3, skier.there) * (1 - 0.8 * smooth(24, 44, skier.there)) : 0;
+          if (!done && skier.at >= way.length - 1) skier.home = true;
+          const arrived = skier.home;
+          glory = arrived ? smooth(0.8, 3, skier.there) * (1 - 0.8 * smooth(24, 44, skier.there)) : 0;
           const quiet = done || skier.there > 24 ? 0.22 : 0;
-          const power = Math.max(drama(t), quiet, glory * 1.35);
+          const power = Math.max(drama(t), quiet, glory * 1.25);
           const slow = reduced ? 0.3 : 1;
           for (const r of RIBBONS) {
             const own = r.seed === 3 ? glory * 1.1 : lerp(r.calm, 1, power);
-            if (own > 0.01) drawRibbon(r, t * slow + 210, dt, own);
+            if (own > 0.01) drawRibbon(r, t * slow + 210, dt, own, power);
           }
           smear(glowG);
           smear(glowR);
           answer();
           const clear = clamp(1 - 0.85 * power);
-          paint(clear);
+          paint(t * slow, clear);
           drawStars(t, clear);
           drawSmoke(t * slow);
           drawCabin(t);
@@ -1063,10 +1111,7 @@
             if (!bag.length) bag = [...EVENTS, ...(done || arrived ? [again] : [])].sort(() => Math.random() - 0.5);
             [event, eventAt] = [bag.pop()(), t];
           }
-          if (event) {
-            event.draw(t - eventAt, dt);
-            if (t - eventAt > event.long) [event, nextEvent] = [null, t + lerp(...GAP, Math.random())];
-          }
+          if (event && !event(t - eventAt, dt)) [event, nextEvent] = [null, t + lerp(...GAP, Math.random())];
           pic.show();
         },
         press: pulseFrom,
