@@ -20,7 +20,7 @@ Almost everything you would normally edit is in `content/`.
 | `content/moon.js` | the text on the Moon, when you click on it |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
 | `photos/` | the photos of the sunsets in `content/eridanus.js` |
-| `covers/` | the covers of the books in `content/sagittarius.js`, and of the movies and tv shows in `content/centaurus.js` |
+| `covers/` | the covers of the books in `content/sagittarius.js`, and of the movies and tv shows in `content/virgo.js` |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
 A section looks like this:

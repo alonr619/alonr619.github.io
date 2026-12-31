@@ -1,15 +1,14 @@
-// The lines join the first 21 stars, and all of them have an item. The rest are bright stars
-// around them, for more items: the first one is right above the centaur's head.
+// Stars far apart, so that a cover does not hide the next one: 22 of them, and all 14 that
+// the lines join. The list goes from the feet up to the head and back.
 SECTIONS.push({
-  constellation: "Centaurus",
+  constellation: "Virgo",
   title: "media",
   description: "I watch a lot of movies and tv shows! here are some of my best recs. I tried to keep it to roughly one per genre but unfortunately sometimes there are multiple great ones to choose from!",
   stars: [
-    "Rigil Kentaurus", "Hadar", "Epsilon Centauri", "Gamma Centauri", "Upsilon 1 Centauri",
-    "Delta Centauri", "l Centauri", "Pi Centauri", "Omicron 1 Centauri", "Rho Centauri",
-    "Leepwal", "Heng", "d Centauri", "Kulou", "Phi Centauri", "Menkent", "Chi Centauri",
-    "Eta Centauri", "Kappa Centauri", "Psi Centauri", "Sigma Centauri", "1 Centauri",
-    "c1 Centauri", "j Centauri", "v Centauri", "Xi 2 Centauri", "b Centauri", "n Centauri",
+    "61 Virginis", "Kang", "Syrma", "Mu Virginis", "110 Virginis", "Maenalus", "Elgafar",
+    "Tau Virginis", "Heze", "Apamvatsa", "Spica", "Theta Virginis", "Psi Virginis",
+    "Chi Virginis", "Porrima", "Zaniah", "Zavijava", "Nu Virginis", "Omicron Virginis",
+    "Minelauva", "Sigma Virginis", "Vindemiatrix",
   ],
   items: [
     {
