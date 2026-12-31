@@ -2,15 +2,14 @@
 // To add something, just add an item: the spare stars at the end of the list are
 // waiting for it. See README.md for all the options.
 //
-// All of them are joined by the lines. The spare ones go from the most room to the least,
-// except for Pi Ceti, which Eridanus uses too.
+// All of them are joined by the lines. The spare ones go from the most room to the least.
 SECTIONS.push({
   constellation: "Cetus",
   title: "hobbies",
   stars: [
     "Diphda", "Iota Ceti", "Gajahmina", "Tiancang", "Tau Ceti", "Baten Kaitos",
-    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Bawy", "Sawyqed",
-    "Chugao", "Nu Ceti", "Lambda Ceti", "Sigma Ceti", "Epsilon Ceti", "Pi Ceti",
+    "Kaffaljidhma", "Mu Ceti", "Mira", "Menkar", "Xi 2 Ceti", "Pi Ceti", "Bawy", "Sawyqed",
+    "Chugao", "Nu Ceti", "Lambda Ceti", "Sigma Ceti", "Epsilon Ceti",
   ],
   items: [
     { above: "gym", icon: "weight" },

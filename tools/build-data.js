@@ -43,6 +43,11 @@ const BY_HAND = {
   ],
 };
 
+// Stars of a neighbour that the lines go past instead of through.
+const NOT_THEIRS = {
+  Eri: [12770], // Pi Ceti, which the whale uses himself
+};
+
 if (!SRC || !CULTURES) {
   console.error(
     "usage: node tools/build-data.js <path to d3-celestial/data> <Stellarium's skycultures>"
@@ -170,7 +175,8 @@ const charts = CHARTS.map(readChart);
 for (const [id, c] of Object.entries(cons)) {
   const versions = charts.map((figures) => figures[id]).filter(Boolean);
   versions.sort((a, b) => piecesOf(a) - piecesOf(b) || sizeOf(b) - sizeOf(a));
-  c.lines = BY_HAND[id] || versions[0] || [];
+  const theirs = (hip) => !NOT_THEIRS[id]?.includes(hip);
+  c.lines = (BY_HAND[id] || versions[0] || []).map((chain) => chain.filter(theirs));
 }
 const used = new Set(Object.values(cons).flatMap((c) => c.lines.flat())); // in a figure
 for (const [id, c] of Object.entries(cons)) {

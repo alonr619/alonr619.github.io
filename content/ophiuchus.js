@@ -21,11 +21,6 @@ SECTIONS.push({
       link: "https://archive.is/cbB5",
     },
     {
-      above: "It Was You Who Made My Blue Eyes Blue",
-      below: "Scott Alexander",
-      link: "https://slatestarcodex.com/2015/10/15/it-was-you-who-made-my-blue-eyes-blue/",
-    },
-    {
       above: "Sort By Controversial",
       below: "Scott Alexander",
       link: "https://slatestarcodex.com/2018/10/30/sort-by-controversial/",
