@@ -309,7 +309,7 @@ a.hotspot { cursor: pointer; }
   position: absolute;
   touch-action: none;
   width: max-content;
-  max-width: min(320px, calc(100vw - 24px));
+  max-width: min(330px, calc(100vw - 24px));
   pointer-events: auto;
   cursor: default;
   text-align: center;
@@ -409,8 +409,7 @@ body:has(.entry.lit:is(:hover, :focus-visible)) .open .same.go,
     calc(-1 * var(--line)) 0 0 currentColor,
     var(--line) 0 0 currentColor;
 }
-/* Slanted by the browser, as neither font has italics. In Pixelify Sans a slanted 5 looks
-   like an 8, which is no good for dates. */
+/* Slanted by the browser, as neither font has italics. */
 .caption { font: italic 16px/20px "Silkscreen", monospace; }
 .under:has(.caption) { max-width: min(400px, calc(100vw - 24px)); } /* room for one line */
 .preview { display: inline-block; margin: 3px; }
@@ -464,6 +463,18 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
 }
 #photo .close:hover { color: var(--gold); }
 #photo .close:focus-visible { outline-offset: -8px; }
+/* js/photos.js opens this from nothing to its full width. The words hang on its right edge,
+   so they come out from behind the place. The cut leans over like the letters. */
+#photo .date {
+  --lean: 8px;
+  display: inline-flex;
+  justify-content: flex-end;
+  white-space: pre;
+  clip-path: polygon(var(--lean) 0, calc(100% + 6px) 0, calc(100% + 6px) 100%, 0 100%);
+}
+#photo .date > span::before { content: ", "; }
+#photo .tall .date { --lean: 3px; display: flex; width: fit-content; margin: 0 auto; }
+#photo .tall .date > span::before { content: none; }
 #photo .caption {
   position: absolute;
   top: calc(100% + 7px + var(--drop) * var(--open)); /* 7px is how far it is by the star */
@@ -635,6 +646,6 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #words { gap: 12px; }
   #words li + li { margin-top: 2px; }
   #words :not(.footnote) + .footnote::before { margin-bottom: 10px; }
-  .over, .under { max-width: min(320px, calc(54vw - 44px)); }
+  .over, .under { max-width: min(330px, calc(54vw - 44px)); }
   .label .picture:has(.preview) ~ .star-name { display: none; } /* no room for it as well */
 }

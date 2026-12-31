@@ -20,7 +20,9 @@
   const close = el("button", "close", "close \u00d7");
   close.type = "button";
   const frame = el("div", "frame framed");
-  const caption = el("figcaption", "caption");
+  const place = el("span", "");
+  const date = el("span", "date"); // slides out of the end of the place while the photo opens
+  const caption = el("figcaption", "caption", place, date);
   const figure = el("figure", "", close, frame, caption);
   const popup = el("dialog", "", figure);
   popup.id = "photo";
@@ -33,11 +35,14 @@
     const start = small.checkVisibility?.() ? placeOf(small) : null;
     land();
     shown = spot;
-    caption.textContent = item.caption || "";
-    img.alt = item.caption || star.name;
+    place.textContent = item.caption || "";
+    date.replaceChildren(...(item.date ? [el("span", "", item.date)] : []));
+    img.alt = [item.caption, item.date].filter(Boolean).join(", ") || star.name;
     popup.setAttribute("aria-label", `photo, ${img.alt}`);
     frame.replaceChildren(img);
     if (!popup.open) popup.showModal();
+    caption.classList.remove("tall"); // the date goes under the place if one line is too short
+    caption.classList.toggle("tall", date.offsetTop > place.offsetTop);
     Sky.loadPicture(Sky.pictureOf(item)).then(() => {
       if (!img.naturalWidth || !frame.contains(img)) return;
       popup.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
@@ -78,7 +83,7 @@
   function land() {
     cancelAnimationFrame(frameNumber);
     mosaic.remove();
-    figure.style.transform = frame.style.width = "";
+    figure.style.transform = frame.style.width = date.style.width = "";
     popup.style.removeProperty("--open");
     [now, leaving] = [null, false];
   }
@@ -87,6 +92,7 @@
     const photo = Sky.pictureOf(shown.item);
     const { img } = photo;
     const rest = placeOf(img);
+    const dated = placeOf(date).width;
     const start = performance.now();
     frame.append(mosaic);
     const step = () => {
@@ -99,6 +105,7 @@
       now = { x: mix("x"), y: mix("y"), width: mix("width"), wide, open: mix("open") };
       figure.style.transform = `translate(${now.x - rest.x}px, ${now.y - rest.y}px)`;
       frame.style.width = now.width + "px";
+      date.style.width = dated * now.open + "px";
       popup.style.setProperty("--open", now.open);
       pixelate(photo, Math.round(wide));
       frameNumber = requestAnimationFrame(step);

@@ -55,6 +55,7 @@ Each item needs `above`, or a `photo`. The rest is optional:
 | `photo` | a picture from `photos/`. Pointing at the star shows it in big pixels, and clicking opens it |
 | `cover` | a picture from `covers/`, shown in big pixels while you point at the star. Clicking still follows the `link` |
 | `caption` | one line in italics under the photo |
+| `date` | when the photo was taken. It slides out next to the caption when the photo opens |
 | `below` | text under the star |
 | `note` | small grey text under that |
 | `link` | where clicking the star goes. `"#stargaze"` goes back to the grass and turns the crickets on |
@@ -68,7 +69,7 @@ Write `:frown:` (or any icon name between colons) to put an icon inside a line o
 Put the picture in `photos/`, then add a line at the end of the items in `content/eridanus.js`:
 
 ```js
-{ photo: "alameda-beach.jpg", caption: "Nov 2025, Alameda Beach" },
+{ photo: "alameda-beach.jpg", caption: "Alameda Beach", date: "Nov 2025" },
 ```
 
 That is all. The small pixel version is made from the photo by itself. The sunsets run down the river, oldest first, so a new one goes on the next star downstream. To take one away, delete its line and its picture, and the ones after it move up a star.
@@ -176,6 +177,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `tools/build-drawings.py` | rebuilds `data/drawings.js`, the drawings of the constellations |
 | `tools/build-distances.py` | rebuilds `data/distances.js`, how far away the stars are |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
+| `tools/build-font.py` | redraws the letters of the pixel font that are easy to mix up. Change their drawings at the top |
 | `tools/pixel-covers.py` | turns a cover into pixel art for `covers/` |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, sped up by `timeLapse`. Every visit starts at the same moment, `startAt` in `content/site.js`, with the Moon and planets where they really are then.
@@ -212,4 +214,4 @@ The drawings of the constellations are by Johan Meuris, made for [Stellarium](ht
 
 The covers in `covers/` are tiny pixel versions of the real ones and of posters and photos from the same shows, without their words, and belong to their publishers and studios. Where a cover was nothing but words, there is a scene instead: `dont-look-up` is from its trailer, and `sapiens` was drawn for this site.
 
-Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Every chart draws the lines between the stars a little differently. Here each constellation has the most connected version of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, of [Stellarium](https://stellarium.org), and of H. A. Rey, all taken from Stellarium (CC BY-SA 4.0), except for Sagittarius, which is drawn by hand in `tools/build-data.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
+Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Every chart draws the lines between the stars a little differently. Here each constellation has the most connected version of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, of [Stellarium](https://stellarium.org), and of H. A. Rey, all taken from Stellarium (CC BY-SA 4.0), except for Sagittarius, which is drawn by hand in `tools/build-data.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Some letters of Pixelify Sans are redrawn here, by `tools/build-font.py`. Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).

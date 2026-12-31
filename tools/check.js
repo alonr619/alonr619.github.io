@@ -56,7 +56,8 @@ for (const f of fs.readdirSync(path.join(root, "content"))) {
 
 // ---- sections and their items --------------------------------------------
 const FIELDS = [
-  "tag", "above", "icon", "photo", "cover", "caption", "below", "note", "link", "noteLink", "color",
+  "tag", "above", "icon", "photo", "cover", "caption", "date", "below", "note", "link",
+  "noteLink", "color",
 ];
 const isLink = (link) => /^(https?:\/\/|mailto:)\S+$/.test(link) || link === "#stargaze";
 
@@ -110,7 +111,7 @@ for (const s of box.Sky.sections) {
 
   for (const { star, item } of s.spots) {
     if (!item) continue;
-    const words = [item.above, item.caption, item.below];
+    const words = [item.above, item.caption, item.date, item.below];
     const text = words.filter(Boolean).join(" / ").replace(/\n/g, " ");
     console.log(`  ${star.name.padEnd(22)} ${text}`);
 
