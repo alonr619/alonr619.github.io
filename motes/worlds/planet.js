@@ -48,7 +48,6 @@
     ice: "indigo plum pink frost white ice sea",
     dune: "violet plum peach sand cream tan clay",
     ridge: "indigo plum rose tan sand clay clay",
-    furrow: "indigo violet rose amber butter tan clay",
     path: "indigo plum peach sand cream tan clay",
     earth: "ink wine brick clay tan umber umber",
     rock: "ink indigo mauve stone pebble umber umber",
@@ -69,9 +68,7 @@
     lava: "coral coral salmon salmon butter coral wine",
     dark: "ink ink indigo indigo violet indigo ink",
     hide: "ink navy violet indigo violet navy ink",
-    wool: "mauve pink blush white white frost ink",
     cloud: "plum mauve blush white white frost stone",
-    ash: "violet plum rose pebble milk stone stone",
   };
   const names = Object.keys(MATERIALS);
   const MAT = Object.fromEntries(names.map((name, i) => [name, i << 4]));
@@ -83,7 +80,7 @@
     const row = MATERIALS[name].split(" ").map((ink) => pack(hex(INKS[ink])));
     [0, 1, 2, 3, 4].forEach((v) => (COLOURS[(i << 4) + v] = row[v]));
     [0, 0, 1, 5, 5].forEach((from, v) => (COLOURS[(i << 4) + SHADE + v] = row[from]));
-    const night = pack(hex(INKS.ink));
+    const night = pack(hex(INKS.plum)); // lines in the dark are lighter than what they go around
     for (let v = 0; v < 16; v++) LINES[(i << 4) + v] = (v & 7) > 2 ? row[6] : (v & 7) > 1 ? row[1] : night;
   });
   // What the side of a terrace is made of, for what lies on top of it.
@@ -365,8 +362,10 @@
       pane(w * 0.25 * side, h * (side > 0 ? 0 : 0.3), z, 1.8, side > 0 ? h * 0.72 : 2, side, side > 0 ? "wood" : "window");
     }
     // Windows in the roof, because that is what you see most of.
-    const slope = (x, up) => [x, h - 0.1 + d * 0.62 * up, (d / 2 + 1) * (1 - up) + 0.15];
-    for (const x of [-w * 0.24, w * 0.24]) face("window", slope(x - 1, 0.25), slope(x + 1, 0.25), slope(x + 1, 0.68), slope(x - 1, 0.68));
+    for (const side of [1, -1]) {
+      const slope = (x, up) => [x * side, h - 0.1 + d * 0.62 * up, side * ((d / 2 + 1) * (1 - up) + 0.15)];
+      for (const x of [-w * 0.24, w * 0.24]) face("window", slope(x - 1.1, 0.22), slope(x + 1.1, 0.22), slope(x + 1.1, 0.72), slope(x - 1.1, 0.72));
+    }
     box(w * 0.3, h, -d * 0.2, 1.4, d * 0.62 + 0.6, 1.4, "roof");
   });
 
@@ -606,8 +605,7 @@
     ["oak", -4, 12, 3, 1], ["tree", 16, 58, 8, 5], ["tree", -12, 77, 7, 5], ["palm", -3, 86, 9, 5], ["palm", 1, 62, 4, 1],
     ["cherry", 11, -96, 17, 13], ["cherry", 24, -112, 8, 4], ["cherry", 1, -89, 6, 3], ["oak", 42, -141, 5, 2],
   ];
-  // Fields: [latitude, longitude, turn, what grows in each patch of three by two].
-  const FIELDS = [[1, -20, 0.12, ["gold", "roof", "meadow", "roof", "gold", "moss"]], [6, -90, -0.2, ["moss", "blossom", "gold"]]];
+  const CROPS = ["gold", "roof", "meadow", "roof", "gold", "moss"]; // in the fields, three by two
 
   // A model at a place. When it is touched it stretches and shrinks like a spring, and is awake.
   const thing = (name, up, turn, size = 1) => ({
@@ -632,17 +630,15 @@
         }
       }
     }
-    for (const [lat, lon, turn, crops] of FIELDS) {
-      const at = spot(direction(lat, lon), turn);
-      dab(at, 16.5, crops.length > 3 ? 11 : 5, (a, b, level) => {
-        const column = Math.floor((a + 16.5) / 11);
-        const row = Math.floor((b + 11) / 11);
-        const crop = crops[(row * 3 + column) % crops.length];
-        const [u, v] = [(a + 16.5) % 11, (b + 11) % 11];
-        if (level !== 2 || u < 1 || v < 1) return level === 2 ? "moss" : null;
-        return (Math.floor(((row + column) & 1 ? u : v) / 2) & 1) === 0 ? crop : crop === "gold" ? "furrow" : "grass";
-      });
-    }
+    dab(spot(direction(1, -20), 0.12), 16.5, 11, (a, b, level) => {
+      const [column, row] = [Math.floor((a + 16.5) / 11), Math.floor((b + 11) / 11)];
+      const [u, v] = [(a + 16.5) % 11, (b + 11) % 11];
+      if (level !== 2) return null;
+      if (u < 1 || v < 1) return "moss";
+      // Furrows, one way in this patch and the other way in the next.
+      const crop = CROPS[(row * 3 + column) % 6];
+      return Math.floor(((row + column) & 1 ? u : v) / 2) & 1 ? (crop === "gold" ? "path" : "grass") : crop;
+    });
     dab(spot(direction(...FOLD)), 13.4, null, () => "path");
     dab(spot(direction(9, 77)), 24, null, (a, b, level) => (level > 1 ? "moss" : null));
 
@@ -726,7 +722,7 @@
     const many = Math.ceil(broad / 11);
     for (let i = 0; i < many; i++) {
       const u = ((i + 0.5) / many) * 2 - 1;
-      const top = tall * Math.pow(1 - u * u, 0.7) * (0.55 + 0.45 * r());
+      const top = tall * (1 - u * u) * (0.55 + 0.45 * r());
       for (let y = top; y > -4; y -= 9 + r() * 7) {
         const size = lerp(0.26, 0.17, y / tall) * tall * (0.7 + 0.7 * r()) + 4;
         puffs.push([x + u * broad * 0.5 + (r() - 0.5) * 6, base - y, Math.min(size, 6 + top * 0.5), u, y / tall]);
@@ -754,7 +750,7 @@
     open(canvas, { w, h, reduced, done, found }) {
       if (!world) makeWorld();
       const pic = screen(canvas);
-      const R = Math.min(h * 0.318, w * 0.415);
+      const R = Math.min(h * 0.358, w * 0.415);
       const cx = Math.round(w * 0.5);
       const cy = Math.round(h * 0.51);
       const K = UNIT * Math.pow(95 / R, 0.3); // models shrink less than the planet on a small screen
@@ -900,6 +896,13 @@
         bx *= tall; by = by * tall + lean * tall; bz *= tall;
         return true;
       }
+      // The same for something that can be pointed at: it also learns where on the screen it is.
+      function place(t, number, high, size, middle = 0) {
+        id = t.id = number;
+        t.seen = stand(t.at, high, size, t.stretch);
+        if (t.seen) [t.x, t.y, t.z] = [ox, py(0, middle, 0), oz];
+        return t.seen;
+      }
       // Turns whatever stands there now towards you, so that you always see it from the side.
       function faceYou() {
         const [u, v] = [bx, by + 0.004 * grown];
@@ -946,6 +949,12 @@
               paint[p] = code;
             }
           }
+        }
+      }
+      // Goes over the pixels of the planet at most `size` away from one of them.
+      function around(x, y, size, each) {
+        for (let j = Math.max(top, Math.floor(y - size)); j < Math.min(bottom, y + size); j++) {
+          for (let i = Math.max(left, Math.floor(x - size)); i < Math.min(right, x + size); i++) each(j * w + i, i, j);
         }
       }
       function dotAt(x, y, z, code) {
@@ -1236,17 +1245,13 @@
         }
       }
       function drawSheep(s, size, n) {
-        id = s.id = 5000 + n;
-        const high = s.high + Math.sin(s.jump * Math.PI) * 6;
-        s.seen = stand(s.at, high, size, s.stretch);
-        if (!s.seen) return;
+        if (!place(s, 5000 + n, s.high + Math.sin(s.jump * Math.PI) * 6, size, 3)) return;
         faceYou();
-        [s.x, s.y, s.z] = [ox, py(0, 3, 0), oz];
         for (const x of [-2.6, -1.4, 1.2, 2.4]) lineAt("dark", x, 0, 1, x, 2, 1);
-        ballAt(-1.5, 4.2, 0, 2.8, "wool");
-        ballAt(1.1, 4.4, 0, 2.7, "wool");
+        ballAt(-1.5, 4.2, 0, 2.8, "snow");
+        ballAt(1.1, 4.4, 0, 2.7, "snow");
         ballAt(4.4, 5.6, 0.6, 1.7, "dark");
-        ballAt(3.4, 7.3, 0.4, 1.3, "wool");
+        ballAt(3.4, 7.3, 0.4, 1.3, "snow");
         ballAt(2.9, 3.4, 2, 0.8, "roof");
       }
 
@@ -1309,7 +1314,7 @@
             const move = cross(held, now);
             turn(...move);
             const k = Math.min(1, dt * 14);
-            [vx, vy, vz] = [lerp(vx, move[0] / dt, k), lerp(vy, move[1] / dt, k), lerp(vz, move[2] / dt, k)];
+            [vx, vy, vz] = [vx, vy, vz].map((v, i) => lerp(v, move[i] / Math.max(dt, 0.004), k));
           }
           held = now;
           if (wanted && Math.hypot(p.x - wanted[0], p.y - wanted[1]) > 5) wanted = null;
@@ -1352,24 +1357,15 @@
         // Warm light on the ground around the last thing that stood somewhere.
         if (day > 1.7) return;
         size *= R * K;
-        for (let y = Math.max(top, Math.floor(oy - size)); y < Math.min(bottom, oy + size); y++) {
-          for (let x = Math.max(left, Math.floor(ox - size)); x < Math.min(right, ox + size); x++) {
-            const p = y * w + x;
-            if (owner[p] !== 1 || Math.abs(depth[p] - oz) > 0.12) continue;
-            const far = Math.hypot(x + 0.5 - ox, y + 0.5 - oy) / size;
-            if (1.15 - far > bayer(x, y) && (paint[p] & 7) < 2) paint[p] = (paint[p] & ~15) | 2;
-          }
-        }
+        around(ox, oy, size, (p, x, y) => {
+          if (owner[p] !== 1 || (paint[p] & 7) > 1 || Math.abs(depth[p] - oz) > 0.12) return;
+          if (1.15 - Math.hypot(x + 0.5 - ox, y + 0.5 - oy) / size > bayer(x, y)) paint[p] = (paint[p] & ~15) | 2;
+        });
       }
       function drawTrain(t) {
         train.forEach((car, i) => {
           along(RAILS, t * TRAIN - i * 8.6 + 16, car.at);
-          id = 1000 + i;
-          car.id = id;
-          car.seen = stand(car.at, 4.3 + Math.abs(car.stretch) * 5, 1.25, car.stretch);
-          if (!car.seen) return;
-          [car.x, car.y, car.z] = [ox, oy, oz];
-          draw(i ? MODELS["wagon" + (i - 1)] : MODELS.engine);
+          if (place(car, 1000 + i, 4.3 + Math.abs(car.stretch) * 5, 1.25)) draw(i ? MODELS["wagon" + (i - 1)] : MODELS.engine);
         });
       }
       function drawRails() {
@@ -1378,8 +1374,7 @@
           let last = null;
           for (let i = 0; i <= RAILS.length; i += 3) {
             const at = world.ties[(i / 3) % world.ties.length | 0];
-            const ok = stand(at, 4.5);
-            const now = ok ? [px(0, 0, side), py(0, 0, side), pz(0, 0, side)] : null;
+            const now = stand(at, 4.5) ? [px(0, 0, side), py(0, 0, side), pz(0, 0, side)] : null;
             if (last && now) line(...last, ...now, MAT.wood | tone(0.2, day, 1));
             last = now;
           }
@@ -1390,12 +1385,7 @@
         along(BOAT_WAY, t * BOAT + 170, boat.at);
         const rock = Math.sin(t * 1.3) * 0.12;
         Object.assign(spin, { c: Math.cos(rock), s: Math.sin(rock) });
-        id = boat.id = 1010;
-        boat.seen = stand(boat.at, Math.abs(boat.stretch) * 8, 1.35, boat.stretch);
-        if (boat.seen) {
-          draw(MODELS.boat);
-          [boat.x, boat.y, boat.z] = [ox, py(0, 5, 0), oz];
-        }
+        if (place(boat, 1010, Math.abs(boat.stretch) * 8, 1.35, 5)) draw(MODELS.boat);
         Object.assign(spin, { c: 1, s: 0 });
       }
 
@@ -1425,12 +1415,8 @@
       function drawPenguin(p, t, i) {
         const a = (i / 6) * TAU + t * 0.12;
         p.at = spot(step(world.ice, Math.cos(a) * 11, Math.sin(a) * 8), -a);
-        id = p.id = 1030 + i;
-        const high = heightAt(p.at.up);
-        p.seen = stand(p.at, high + Math.abs(p.stretch) * 9, 1, p.stretch);
-        if (!p.seen) return;
+        if (!place(p, 1030 + i, heightAt(p.at.up) + Math.abs(p.stretch) * 9, 1)) return;
         faceYou();
-        [p.x, p.y, p.z] = [ox, oy, oz];
         ballAt(0, 1.7, 0, 1.9, "dark");
         ballAt(0, 1.6, 0.8, 1.4, "wall");
         ballAt(0, 4, 0, 1.3, "dark");
@@ -1442,10 +1428,7 @@
         balloon.at.up = unit([Math.sin(a), 0.42 + Math.sin(t * 0.03) * 0.3, Math.cos(a)]);
         turnTo(balloon.at, [Math.cos(a), 0, -Math.sin(a)]);
         balloon.high = lerp(balloon.high, balloon.wake > 0.1 ? 34 : 21 + Math.sin(t * 0.4) * 2, dt * 1.5);
-        id = balloon.id = 1040;
-        balloon.seen = stand(balloon.at, balloon.high, 1, balloon.stretch * 0.5);
-        if (!balloon.seen) return;
-        [balloon.x, balloon.y, balloon.z] = [ox, py(0, 9, 0), oz];
+        if (!place(balloon, 1040, balloon.high, 1, 9)) return;
         draw(MODELS.basket);
         for (const x of [-1, 1]) lineAt("wood", x, 2, 0, x * 3, 7, 0);
         ballAt(0, 11.5, 0, 6.8, "roof", t * 0.15 + 10);
@@ -1485,14 +1468,11 @@
             const far = along - Math.sqrt(rest);
             const [qx, qy, qz] = [o[0] - sx * far, o[1] - sy * far, o[2] - sz * far];
             const wide = size * UNIT;
-            for (let y = Math.max(top, Math.floor(cy - (qy + wide) * R)); y <= Math.min(bottom - 1, cy - (qy - wide) * R); y++) {
-              for (let i = Math.max(left, Math.floor(cx + (qx - wide) * R)); i <= Math.min(right - 1, cx + (qx + wide) * R); i++) {
-                const p = y * w + i;
-                if (owner[p] !== 1) continue;
-                const [a, b, d] = [(i + 0.5 - cx) / R - qx, (cy - y - 0.5) / R - qy, depth[p] - qz];
-                if (a * a + b * b + d * d < wide * wide) paint[p] |= SHADE;
-              }
-            }
+            around(cx + qx * R, cy - qy * R, wide * R + 1, (p, i, j) => {
+              if (owner[p] !== 1) return;
+              const [a, b, d] = [(i + 0.5 - cx) / R - qx, (cy - j - 0.5) / R - qy, depth[p] - qz];
+              if (a * a + b * b + d * d < wide * wide) paint[p] |= SHADE;
+            });
           }
         }
       }
@@ -1533,25 +1513,20 @@
       function drawLighthouse(t, dt) {
         const l = lighthouse;
         if (!stand(l.at, l.high) || (day > 1.7 && l.wake < 0.05)) return;
-        // Two beams that sweep over sea and land, and warm what they touch.
+        // A beam that sweeps over sea and land and warms what it touches.
         l.angle = (l.angle || 0) + dt * (0.55 + l.wake * 2);
         const [c, s] = [Math.cos(l.angle), Math.sin(l.angle)];
         const [lx, ly] = [px(0, 18, 0), py(0, 18, 0)];
         const [ex, ey] = [px(c * 40, 12, s * 40) - lx, py(c * 40, 12, s * 40) - ly];
         const far = Math.hypot(ex, ey);
-        const size = Math.ceil(far + 8);
-        for (let y = Math.max(top, Math.floor(ly - size)); y < Math.min(bottom, ly + size); y++) {
-          for (let x = Math.max(left, Math.floor(lx - size)); x < Math.min(right, lx + size); x++) {
-            const p = y * w + x;
-            if (!owner[p]) continue;
-            const [a, b] = [x + 0.5 - lx, y + 0.5 - ly];
-            const along = (a * ex + b * ey) / (far * far + 1);
-            if (along < 0.02 || along > 1) continue;
-            const off = Math.abs(a * ey - b * ex) / (far + 0.01);
-            if (off > 1 + along * 6 || (paint[p] & 7) > 1) continue;
-            if (1.1 - along > bayer(x, y)) paint[p] = (owner[p] === 1 && along < 0.55 ? MAT.gold : paint[p] & ~15) | 2;
-          }
-        }
+        around(lx, ly, far + 8, (p, x, y) => {
+          if (!owner[p] || (paint[p] & 7) > 1) return;
+          const [a, b] = [x + 0.5 - lx, y + 0.5 - ly];
+          const along = (a * ex + b * ey) / (far * far + 1);
+          const off = Math.abs(a * ey - b * ex) / (far + 0.01);
+          if (along < 0.02 || along > 1 || off > 1 + along * 6) return;
+          if (1.1 - along > bayer(x, y)) paint[p] = (owner[p] === 1 && along < 0.55 ? MAT.gold : paint[p] & ~15) | 2;
+        });
       }
 
       function drawWaves(t) {
@@ -1585,6 +1560,7 @@
       // Puts it all on the screen, with a line around whatever stands in front of something.
       const CREAM = pack(hex("#fff6d8"));
       const INK = pack(hex(INKS.ink));
+      const RIM = pack(hex("#b9a2dc")); // the edge of the dark side against the sky
       function show(bob, warm) {
         const out = pic.data;
         for (let y = top; y < bottom; y++) {
@@ -1600,7 +1576,7 @@
               if (n > edge && n < CLOUD && n !== own && depth[p - w] > near) edge = n, from = p - w;
               if (s > edge && s < CLOUD && s !== own && depth[p + w] > near) edge = s, from = p + w;
               if (from) {
-                out[to + x] = edge >= 5000 ? INK : edge === warm ? CREAM : LINES[paint[own ? p : from]];
+                out[to + x] = edge >= 5000 ? INK : edge === warm ? CREAM : !own && (paint[from] & 7) < 2 ? RIM : LINES[paint[own ? p : from]];
                 continue;
               }
             }
@@ -1681,9 +1657,7 @@
 
           things.forEach((s, i) => {
             if (!s.seen) return;
-            id = s.id = i + 2;
-            stand(s.at, s.high, s.size, s.stretch);
-            [s.x, s.y, s.z] = [ox, py(0, s.model.middle, 0), oz];
+            place(s, i + 2, s.high, s.size, s.model.middle);
             const unlit = since >= 0 && since < s.when;
             if (s.when && !unlit) pool(9);
             draw(s.model, unlit);
@@ -1733,7 +1707,7 @@
           smoke -= dt * (1 + volcano.wake * 5);
           if (smoke < 0) {
             smoke = 0.9 + r() * 0.5;
-            puff(step(volcano.at, (r() - 0.5) * 5, (r() - 0.5) * 5), volcano.high + 23, 4 + r() * 1.6, 6, volcano.wake > 0.2 && r() < 0.6 ? "lava" : "ash", 4.4);
+            puff(step(volcano.at, (r() - 0.5) * 5, (r() - 0.5) * 5), volcano.high + 23, 4 + r() * 1.6, 6, volcano.wake > 0.2 && r() < 0.6 ? "lava" : "chalk", 4.4);
           }
           steam -= dt * (1 + train[0].speed * 0.2);
           if (steam < 0) {
@@ -1795,18 +1769,17 @@
           show(bob, hot ? hot.id : 0);
           paintFront(t);
 
+          const free = lamp.seen && depth[Math.round(lamp.y) * w + Math.round(lamp.x)] <= lamp.z + 0.05;
           if (!told) {
             // The light is in the lantern. It grows with every sheep, and rises at the end.
             const up = smooth(4, 7.4, since);
-            const free = depth[clamp(Math.round(lamp.y), 0, h - 1) * w + clamp(Math.round(lamp.x), 0, w - 1)] <= lamp.z + 0.05;
             const [x, y] = [lamp.x, lamp.y + bob - up * R * 0.42];
-            if (lamp.seen && (free || up > 0)) speck(x, y, [4.4, 5.4, 6.4, 7.6, 9, 11][many] + up * 3, t);
+            if (free || (lamp.seen && up > 0)) speck(x, y, [4.4, 5.4, 6.4, 7.6, 9, 11][many] + up * 3, t);
             if (since > 8) {
               told = true;
               found(x, y);
             }
-          }
-          else if (lamp.seen && depth[Math.round(lamp.y) * w + Math.round(lamp.x)] <= lamp.z + 0.05) speck(lamp.x, lamp.y + bob, 5, t, 0);
+          } else if (free) speck(lamp.x, lamp.y + bob, 5, t, 0);
           if (many < 5 && shepherd.seen && shepherd.z > 0.4 && ((t + 9.5) % 13 < 3.4 || shepherd.wake > 0.1)) think(bob);
           pic.show();
         },

@@ -1655,7 +1655,7 @@
       const wind = { x: SPEED, z: 0, atX: 0, atZ: 0 };
       const balloon = { x: 15.5, y: 12.5, z: 60 };
       const birds = Array.from({ length: 7 }, (_, i) => ({ lag: i * 0.55 + 0.4 * r(), off: (i % 2 ? 1 : -1) * i * 0.42, up: 0.5 * r() }));
-      const flock = { x: -9, y: 11.5, z: 47 };
+      const flock = { x: -9, y: 12.5, z: 62 }; // behind the whale
       function drift(dt) {
         const [vx, vz] = [(eye.x - wind.atX) / dt, (eye.z - wind.atZ) / dt];
         [wind.atX, wind.atZ] = [eye.x, eye.z];
@@ -1670,7 +1670,7 @@
           if (Math.abs(off) > wide) o.x -= Math.sign(off) * (2 * wide - 1);
         }
         balloon.z += (eye.z + 60 - balloon.z) * slow;
-        flock.z += (eye.z + 47 - flock.z) * slow;
+        flock.z += (eye.z + 62 - flock.z) * slow;
       }
       function drawBalloon() {
         const [x, y, deep] = inPicture(balloon.x, balloon.y + 0.7 * Math.sin(clock * 0.21), balloon.z);
@@ -1694,18 +1694,16 @@
           // A few beats, then a glide.
           const flap = Math.sin(clock * 5 + bird.lag * 4);
           const wing = (clock * 0.3 + bird.lag) % 1 < 0.45 ? 0 : flap > 0.35 ? -1 : flap < -0.35 ? 1 : 0;
-          // Dark against the clouds, bright against the whale.
-          const colour = pic.ink[py * w + px] >= skin ? 9 : skin + 1;
-          dot(px, py, colour);
-          dot(px - 1, py + wing, colour);
-          dot(px + 1, py + wing, colour);
+          dot(px, py, skin + 1);
+          dot(px - 1, py + wing, skin + 1);
+          dot(px + 1, py + wing, skin + 1);
         }
       }
 
       // Before anybody looks, it has already come up from the clouds.
       surface("rise", 9, -4, 0.35);
-      for (let i = 0; i < 48; i++) swim(0.14, null);
-      for (let i = 0; i < 52; i++) live(0.14, null);
+      for (let i = 0; i < 56; i++) swim(0.14, null);
+      for (let i = 0; i < 24; i++) live(0.25, null);
 
       return {
         frame(t, dt, pointer) {

@@ -184,7 +184,8 @@
     [x, y] = [Math.round(x), Math.round(y)];
     const { canvas } = mote.live;
     c.save();
-    c.imageSmoothingEnabled = false;
+    c.imageSmoothingEnabled = zoom < 1; // or the dots of the shading would flicker
+    c.imageSmoothingQuality = "high";
     if (r < Math.hypot(w, h)) {
       hole(c, x, y, r + 1);
       c.fillStyle = mote.glow;
@@ -528,7 +529,7 @@
         ? "eleven lights are lost in the dust"
         : home === motes.length
           ? "all the lights are home. the night is clear"
-          : `${home} ${home === 1 ? "light is" : "lights are"} home, ${motes.length - home} still out there`;
+          : `${home} of ${motes.length} lights ${home === 1 ? "is" : "are"} home`;
     $("again").hidden = !over;
     $("again").textContent = "start over";
     if (!inside) return;

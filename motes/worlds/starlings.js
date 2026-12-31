@@ -205,11 +205,11 @@
     for (const [much, speed, start] of list) sum += much * Math.sin(speed * t + start);
     return sum;
   };
-  const PATH = {
-    x: [[0.86, 0.23, 0.4], [0.32, 0.59, 1.3]],
-    y: [[0.6, 0.37, 2.1], [0.4, 0.73, 0.4], [0.22, 1.21, 0]],
-    z: [[0.8, 0.29, 1.1], [0.4, 0.51, 4]],
-  };
+  const PATH = [ // [how much, how fast, where it starts] for left and right, up and down, near and far
+    [[0.86, 0.23, 0.4], [0.32, 0.59, 1.3]],
+    [[0.6, 0.37, 2.1], [0.4, 0.73, 0.4], [0.22, 1.21, 0]],
+    [[0.8, 0.29, 1.1], [0.4, 0.51, 4]],
+  ];
   const TEMPO = 0.82; // how fast it flies along its path
   const NODES = 84;
   const REACH = 16; // seconds of path that are kept
@@ -218,11 +218,16 @@
     const point = (now, out, o) => {
       const t = now * TEMPO;
       const turn = 0.52 * t + 1.3 * Math.sin(0.23 * t) + 0.6;
-      const wide = unit * (50 + 19 * Math.sin(0.83 * t + 2) + 10 * Math.sin(0.31 * t));
-      const bend = unit * (30 + 16 * Math.sin(0.37 * t));
-      out[o] = middle[0] + roam[0] * waves(t, PATH.x);
-      out[o + 1] = middle[1] + roam[1] * waves(t, PATH.y);
-      out[o + 2] = roam[2] * waves(t, PATH.z);
+      // where the path is fast the ribbon is stretched, and like dough it gets narrower there
+      let fast = 0;
+      for (let d = 0; d < 3; d++) {
+        const here = roam[d] * waves(t, PATH[d]);
+        fast += (roam[d] * waves(t + 0.1, PATH[d]) - here) ** 2;
+        out[o + d] = here + (d < 2 ? middle[d] : 0);
+      }
+      const dough = clamp(1.3 - (Math.sqrt(fast) * 10 * TEMPO) / (62 * unit), 0.45, 1.1);
+      const wide = dough * unit * (50 + 19 * Math.sin(0.83 * t + 2) + 10 * Math.sin(0.31 * t));
+      const bend = dough * unit * (30 + 16 * Math.sin(0.37 * t));
       out[o + 3] = wide * 0.5 * Math.sin(0.27 * t + 1);
       out[o + 4] = wide * Math.cos(turn);
       out[o + 5] = wide * Math.sin(turn);
@@ -285,8 +290,8 @@
 
   // ---- the birds -----------------------------------------------------------
   const FEEL = { // pixels are those of a 480 by 300 picture
-    home: 2.1, // how hard a bird is pulled to its place in the body
-    match: 1.3, // and to the speed the body has there
+    home: 3.2, // how hard a bird is pulled to its place in the body
+    match: 1.8, // and to the speed the body has there
     neighbours: 7,
     room: 5, // pixels: nearer than this is too near
     push: 26,
@@ -314,6 +319,7 @@
       const u = Math.pow(r(), 1.25);
       lag[i] = u + (loose > 1 ? r() * 0.35 : 0);
       side[i] = (r() * 2 - 1) * Math.pow(Math.sin(Math.PI * Math.pow(0.04 + 0.92 * u, 0.7)), 0.55);
+      side[i] += 0.085 * Math.sin(side[i] * 9 + u * 5); // closer together in streaks along the body
       offX[i] = bell() * 2.4 * loose * unit;
       offY[i] = bell() * 2.4 * loose * unit;
       offZ[i] = bell() * 4 * loose * unit;
@@ -346,7 +352,7 @@
     let grip = 1; // more than 1 where a shape matters more than flying freely
     const aim = (i, t) => {
       grip = 1;
-      const bunched = lag[i] + 0.05 * Math.sin(lag[i] * 11 - t * 0.7);
+      const bunched = lag[i] + 0.07 * Math.sin(lag[i] * 11 - t * 0.7);
       const f = clamp(((bunched * long) / REACH) * (NODES - 1), 0, NODES - 1.001);
       const n = Math.floor(f);
       const k = f - n, a = path.at, s = side[i], q = s * s - 0.33;
@@ -522,7 +528,7 @@
 
     function step(falcon, busy) {
       clock += STEP;
-      long = 8 + 2.2 * Math.sin(clock * 0.16 + 1) + 1.1 * Math.sin(clock * 0.35);
+      long = 7.7 + 1.7 * Math.sin(clock * 0.16 + 1) + 1.1 * Math.sin(clock * 0.35);
       if (tick % 2 === 0) path.frame(clock);
       plans(busy);
       sortIntoBoxes();

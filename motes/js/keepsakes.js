@@ -36,7 +36,7 @@
     jelly: { glows: true, row: ["#2a1038", "#6a2458", "#b8446a", "#f07a70", "#ffa78f", "#ffd2b4", "#fff4e4"] },
     sunset: { own: 0.92, row: ["#1b1338", "#46205e", "#8a2f68", "#cf4c5c", "#f58450", "#ffc468", "#fff3bd"] },
     snow: { own: 0.8, row: ["#141c34", "#2f4060", "#5b7494", "#90aec2", "#c2d8e0", "#e8f4f4", "#ffffff"] },
-    bird: { own: 0.8, row: ["#06060e", "#10101f", "#1c1f33", "#2c3a4c", "#4a5f68", "#8b9a8c", "#e8dcc0"] },
+    bird: { own: 0.8, row: ["#07070f", "#141527", "#222840", "#38485e", "#587080", "#93a49a", "#e8dcc0"] },
     sand: { own: 0.8, row: ["#20121a", "#4a2c2c", "#85573c", "#bb8a52", "#dfb673", "#f5dca2", "#fff6dc"] },
     black: { own: 1, row: ["#020207", "#030309", "#06060f", "#0b0b18", "#171731", "#3a3450", "#9a90b0"] },
   };
@@ -631,10 +631,15 @@
             const a = k * TAU;
             const [fx, fy] = [x + Math.sin(a) * 34 + 10 * Math.sin(k * Math.PI), y - 5 - (1 - Math.cos(a)) * 26];
             const flap = Math.sin(me.poked * 22);
-            const way = Math.cos(a) > 0 ? 1 : -1;
-            for (let i = -4; i <= 4; i++) p.dot(fx + i, fy - (i * way > 2 ? 1 : 0), Math.abs(i) > 3 && i * way > 0 ? "lamp" : "bird", 0.5);
-            for (let i = -2; i <= 2; i++) p.dot(fx + i, fy + 1, "bird", 0.36);
-            for (let j = 1; j < 6; j++) for (let i = 0; i < 4 - j / 2; i++) p.dot(fx - way * (i + j * 0.5), fy - Math.round(j * flap), "bird", 0.42);
+            const way = Math.cos(a) > 0 ? 1 : -1; // which way it flies
+            for (let i = -5; i <= 4; i++) {
+              const fat = i < -3 ? 0 : i > 3 ? 0 : 1;
+              for (let j = 0; j <= fat; j++) p.dot(fx + i * way, fy + j - (i > 1 ? 1 : 0), i > 3 ? "lamp" : "bird", i > 3 ? 0.62 : 0.8 - j * 0.2, 0.05);
+            }
+            // The wing: long when it is up or down, short in between.
+            for (let j = 1; j <= 7; j++) {
+              for (let i = 0; i < 4 - j * 0.4; i++) p.dot(fx + way * (1 - i - j * 0.6), fy - Math.round(j * flap), "bird", 0.95 - i * 0.12, 0.06);
+            }
             return;
           }
           const hop = me.poked < 3.5 ? 1 : 0;
@@ -993,5 +998,77 @@
     };
   }
 
-  MOTES.keepsakes = { STUFF, things, cat };
+  // ---- the mouse ---------------------------------------------------------
+  // It lives behind the skirting board. Once in a while there are two eyes in its hole, then it
+  // runs along the wall as far as the trunk, and back. It is gone at once if a hand comes near.
+  function mouse({ x, y, to, reduced }) {
+    const r = random(77);
+    let wait = 20 + r() * 25;
+    let out = 0; // how far it is from the hole
+    let plan = []; // what it does next: [how fast, for how long]
+    let eyes = 0;
+    return {
+      x,
+      y,
+      peek() {
+        wait = Math.min(wait, 0);
+      },
+      // Says where the mouse is while it is out.
+      frame(p, dt, pointer) {
+        // The hole
+        for (let j = 0; j < 8; j++) {
+          const half = j > 5 ? 2 : j > 4 ? 3 : 4;
+          for (let i = -half; i <= half; i++) p.dot(x + i, y - j, "black", 0.05);
+          p.dot(x + half + 1, y - j, "wood", 0.5);
+        }
+        wait -= dt;
+        if (wait < 0 && !plan.length && out === 0 && eyes <= 0) {
+          eyes = 3.2;
+          const way = to - x;
+          const legs = 3;
+          if (!reduced) {
+            for (let i = 0; i < legs; i++) plan.push([way / legs / 0.45, 0.45], [0, 0.7 + r() * 1.4]);
+            plan.push([0, 1.2]);
+          }
+        }
+        if (eyes > 0) {
+          eyes -= dt;
+          const shut = eyes % 1.4 < 0.12;
+          if (!shut) for (const i of [-1, 1]) p.dot(x + i, y - 3, "lamp", 0.8);
+          if (eyes > 0) return null;
+          if (!plan.length) wait = 50 + r() * 50;
+        }
+        if (!plan.length && out === 0) return null;
+        const near = pointer && Math.hypot(pointer.x - x - out, pointer.y - y) < 34;
+        if (near) plan = [];
+        let speed = 0;
+        if (plan.length) {
+          speed = plan[0][0];
+          plan[0][1] -= dt;
+          if (plan[0][1] <= 0) plan.shift();
+          out += speed * dt;
+        } else {
+          // Home, as fast as it can
+          speed = -Math.sign(out) * 85;
+          out = Math.abs(out) < 85 * dt ? 0 : out + speed * dt;
+          if (out === 0) wait = 50 + r() * 50;
+        }
+        const way = speed ? Math.sign(speed) : Math.sign(to - x);
+        const [mx, my] = [Math.round(x + out), y + 1];
+        const run = speed ? Math.floor(out / 3) & 1 : 0;
+        const nose = speed ? 0 : Math.sin(wait * 9) > 0 ? 1 : 0;
+        for (let i = -4; i <= 3; i++) {
+          const high = [1, 3, 4, 4, 3, 3, 2, 1][i + 4];
+          for (let j = 0; j < high; j++) p.dot(mx + i * way, my - j - run, "paper", 0.56 + j * 0.08 + (i === 3 ? 0.1 : 0));
+        }
+        p.dot(mx + 4 * way, my - 1 - run - nose, "pink", 0.8);
+        p.dot(mx + way, my - 4 - run, "pink", 0.66);
+        p.dot(mx + 2 * way, my - 2 - run, "black", 0);
+        for (let i = 5; i < 11; i++) p.dot(mx - i * way, my - Math.round(Math.abs(Math.sin(i * 0.5 + out * 0.2)) * 1.4), "pink", 0.5);
+        return { x: mx, y: my };
+      },
+    };
+  }
+
+  MOTES.keepsakes = { STUFF, things, cat, mouse };
 })();

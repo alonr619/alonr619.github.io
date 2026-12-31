@@ -307,9 +307,11 @@
           const [x, y] = [t.px + ox * wide, t.py + oy * high];
           if (Math.hypot((x / kx - NEST[0]) / 15, (y / ky - NEST[1] + 3) / 9) < 1) continue;
           let [best, node] = [1e9, 0];
-          for (const i of near) {
-            const far = (tree.x[i] - x) ** 2 + (tree.y[i] - y) ** 2;
-            if (far < best) [best, node] = [far, i];
+          for (let j = 0; j < near.length; j++) {
+            const dx = tree.x[near[j]] - x;
+            const dy = tree.y[near[j]] - y;
+            const far = dx * dx + dy * dy;
+            if (far < best) [best, node] = [far, near[j]];
           }
           mine.push({
             x, y, node, z, order, tuft: t.luck,
@@ -354,7 +356,9 @@
       const [cx, cy] = [w / 2 + u * (w / 2 - r - 1), h - r * 0.55 - up * (h - 1.6 * r)];
       for (let y = Math.max(0, Math.ceil(cy - r)); y < Math.min(h, cy + r); y++) {
         for (let x = Math.max(0, Math.ceil(cx - r)); x < Math.min(w, cx + r); x++) {
-          const [dx, dy, i] = [(x - cx) / r, (y - cy) / r, y * w + x];
+          const dx = (x - cx) / r;
+          const dy = (y - cy) / r;
+          const i = y * w + x;
           const d = dx * dx + dy * dy;
           if (d >= 1) continue;
           const z = 100 + cy * 0.6 + Math.sqrt(1 - d) * r;
@@ -374,7 +378,8 @@
     const seed = rnd() * 99;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const [u, v] = [(x / w) * 2 - 1, (y / h) * 2 - 1];
+        const u = (x / w) * 2 - 1;
+        const v = (y / h) * 2 - 1;
         const streak = 0.75 * soft(x * 0.6 + seed, y * 2.4 + x * 0.16) + 0.45 * soft(x * 1.3, y * 5 + x * 0.3 + seed);
         inside[y * w + x] = Math.max(0, 0.75 * (1 - u * u) * (1 - v * v) + streak - 0.12) * 1.4;
         tone[y * w + x] = 0.55 + streak * 0.6 - v * 0.25;
@@ -604,12 +609,18 @@
           const r = long > 4 ? tree.r[i] : lerp(tree.r[f], tree.r[i], s / long);
           for (let y = Math.ceil(cy - r); y <= cy + r; y++) {
             for (let x = Math.ceil(cx - r); x <= cx + r; x++) {
-              const [dx, dy] = [(x - cx) / r, (y - cy) / r];
+              const dx = (x - cx) / r;
+              const dy = (y - cy) / r;
               const q = dx * dx + dy * dy;
+              if (q > 1 || x < 0 || y < 0 || x >= w || y >= h) continue;
               const at = y * w + x;
-              if (q > 1 || x < 0 || y < 0 || x >= w || y >= h || (best.has(at) && best.get(at).q <= q)) continue;
+              const p = best.get(at) || { at, x, y, q: 2 };
+              if (p.q <= q) continue;
               if (y > footY + (5 - ((x - footX) / (16 * k)) ** 2) * k) continue; // below is the meadow
-              best.set(at, { at, x, y, q, nx: dx, ny: dy, node: i, r, across: (dx * -ay + dy * ax) * r, on: i + s });
+              if (p.q === 2) best.set(at, p);
+              Object.assign(p, { q, nx: dx, ny: dy, node: i, r });
+              p.across = (dx * -ay + dy * ax) * r;
+              p.on = i + s;
             }
           }
         }
@@ -629,9 +640,12 @@
     // ---- leaves -------------------------------------------------------------------
     const L = crown.length;
     const firstBefore = crown.findIndex((l) => l.z > 0); // from here on in front of the branches
-    const floats = (pick) => Float32Array.from(crown, pick);
+    const floats = (pick, list = new Float32Array(L)) => { // one number for each leaf
+      for (let i = 0; i < L; i++) list[i] = pick(crown[i], i);
+      return list;
+    };
     const [leafX, leafY, faceX, faceY, extra] = [floats((l) => l.x + footX), floats((l) => l.y + footY), floats((l) => l.nx), floats((l) => l.ny), floats((l) => l.extra)];
-    const leafNode = Int32Array.from(crown, (l) => l.node);
+    const leafNode = floats((l) => l.node, new Int32Array(L));
     const luck = floats(() => rnd());
     const leafRole = new Uint8Array(L);
     const leafSize = new Uint8Array(L);
@@ -945,8 +959,9 @@
         stamp(leafX[i] + leanX[n], 0, footY - leafY[i] - leanY[n] + (luck[i] - 0.5) * 70 * k, leafSize[i] + 1);
       }
     }
+    const snowCover = (u) => (u > 50 ? during([DATES.snowfall[0] + 1, 90], u) * 1.05 : 1.05 - during([0.3, 6], u) * 1.1);
     function paintGround(clock, u, cast) {
-      const cover = u > 50 ? during([DATES.snowfall[0] + 1, 90], u) * 1.05 : 1.05 - during([0.3, 6], u) * 1.1;
+      const cover = snowCover(u);
       const drift = clock * 9;
       const calm = WIND.calm * windy(u);
       const shine = home < 14 && lit[2] ? 1.35 * dream() : 0; // the light of the tree on the meadow
@@ -1000,14 +1015,17 @@
     for (const b of [...blades, ...front]) {
       b.cell = cellOf(b.x, b.y - b.tall / 2);
       b.on = (b.x / CELL) % 1;
+      // Only a few groups on the hill still look out of deep snow
+      b.above = b.y > h ? 9 : 0.5 + 1.1 * soft((b.x * 0.9) / k + 40, (b.y * 2.2) / k);
     }
     blades.sort((a, b) => a.y - b.y);
     const behindTrunk = blades.findIndex((b) => b.y > footY + 2 * k);
     const inFlower = curve([22, 0], [30, 1], [50, 0.9], [60, 0]);
     function paintGrass(blades, from, to, u) {
-      const [much, open] = [grassy(u), inFlower(u)];
+      const [much, open, cover] = [grassy(u), inFlower(u), snowCover(u)];
       for (let j = from; j < to; j++) {
         const b = blades[j];
+        if (b.above < cover) continue;
         const wind = lerp(bendX[b.cell], bendX[b.cell + 1], b.on);
         const tall = b.tall * much;
         const reach = b.lean * much + wind * tall * 0.55;
@@ -1370,10 +1388,7 @@
     }
     // Live through the last weeks quickly, so that the first picture is in the middle of things
     const begin = (START / 100) * year;
-    for (let clock = begin - 8; clock < begin; clock += 0.125) {
-      const u = live(clock, 0.125, null);
-      season(u, light(u).light, 0, 4);
-    }
+    for (let clock = begin - 4.5; clock < begin; clock += 0.125) live(clock, 0.125, null);
     for (let i = 0; i < 4; i++) season(START, light(START).light, i, 4);
     shadeWood(START, light(START).light, 0, 1);
     mixSky(START, 0, skyEnd);

@@ -59,13 +59,20 @@ a { color: inherit; }
 #tag { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
 
 /* ---- in a world ---- */
-#out, #next, #sound, #skip { padding: 10px; margin: -10px; color: var(--ink); }
+#out, #next, #sound, #skip { padding: 4px 8px; margin: -4px -8px; color: var(--ink); }
 #out { left: var(--side); top: var(--top); }
 #next, #skip { right: var(--side); top: var(--top); }
 #sound { right: var(--side); bottom: var(--top); color: var(--dim); }
-#words { left: var(--side); bottom: var(--top); pointer-events: none; }
-#words span { display: block; }
-#hint, #caption, #skip { color: var(--dim); }
+#words { left: calc(var(--side) - 8px); bottom: calc(var(--top) - 4px); pointer-events: none; }
+/* on a piece of night, so that they can be read over anything */
+#words span { display: table; }
+#words span, body.in :is(#out, #next, #sound), #skip {
+  background: rgb(7 9 20 / 0.66);
+  text-shadow: none;
+}
+#words span { padding: 0 8px; }
+#words span:empty { display: none; }
+#hint, #caption, #skip { color: #d9cbd3; }
 body.found #out { color: var(--gold); } /* there is something to bring home */
 :is(#out, #next, #sound, #skip, #again):hover { color: var(--gold); }
 
@@ -96,4 +103,10 @@ body.quiet #skip, body.in.quiet :is(#out, #next, #sound, #name, #hint):not(:focu
   :root { --side: 18px; --top: 16px; }
   #title h1 { font-size: 33px; line-height: 36px; }
   .long { display: none; }
+}
+@media (max-width: 699px) {
+  #words { bottom: calc(var(--top) + 46px); } /* over the sound button */
+}
+@media (pointer: coarse) {
+  #out, #next, #sound, #skip { padding: 9px 12px; margin: -9px -12px; } /* for a thumb */
 }

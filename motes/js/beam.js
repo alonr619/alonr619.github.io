@@ -84,7 +84,7 @@
     const upright = h > w;
     const small = !upright && h < 240;
     const r = random(20);
-    const { STUFF, things, cat: makeCat } = MOTES.keepsakes;
+    const { STUFF, things, cat: makeCat, mouse: makeMouse } = MOTES.keepsakes;
     const names = Object.keys(STUFF);
     const id = Object.fromEntries(names.map((name, i) => [name, i]));
 
@@ -128,6 +128,7 @@
           sunsets: { x: 3, y: h * 0.44 },
           tree: { x: 14, y: ground + 14 },
           aurora: { x: w * 0.2, y: ground + 4 },
+          mouse: { x: w * 0.765, y: ground - 1, to: w * 0.55 },
         }
       : {
           string: [[X(small ? -1.06 : -0.82), small ? 50 : h * 0.2], [X(-0.45), small ? 47 : h * 0.18], [X(-0.12), h * 0.075], [X(0.265), 8]],
@@ -140,6 +141,7 @@
           sunsets: { x: X(small ? -1.03 : -0.76), y: h * (small ? 0.42 : 0.29) },
           tree: { x: X(0.1), y: h * 0.885 },
           aurora: { x: X(0.72), y: ground + 7 },
+          mouse: { x: X(0.47), y: ground - 1, to: X(0.38) },
         };
     for (const one of Object.values(put)) if (!Array.isArray(one)) for (const k in one) one[k] = Math.round(one[k]);
     {
@@ -719,6 +721,7 @@
       const one = thing(name);
       if (one) Object.assign(one, { age: 99, others: have.length - 1 - i });
     });
+    const mouse = makeMouse({ ...put.mouse, reduced });
     const cat = makeCat({ ...put.cat, big, reduced, sits: over });
     // From back to front. The cat and the things on the floor are in between.
     const ORDER = ["sunsets", "aurora", "planet", "deep", "dunes", "koi", "hole", "tree"];
@@ -1037,6 +1040,8 @@
         const much = Math.sin(Math.min(1, sunk / 0.9) * Math.PI);
         for (let i = ground * w; i < w * h; i++) if (plank[i] === gives.board) live[i] = live[i] * (1 - 0.3 * much) + (plank[i - w] !== gives.board ? -0.1 * much : 0);
       }
+      const seen = mouse.frame(p, dt, pointer);
+      if (seen && r() < dt * 0.5) cat.look(seen, 1.5);
       const jar = thing("deep");
       if (jar?.age > 0) drawGlow(jar);
       for (const name of ORDER) drawThing(thing(name), t, dt);
@@ -1087,6 +1092,10 @@
       if (l < 4 && l > -deep - 2 && Math.abs(s) < half + 4) {
         opened = now - opened < 14 ? -99 : now;
         return "creak";
+      }
+      if (Math.hypot(x - mouse.x, y - mouse.y + 3) < 9) {
+        mouse.peek();
+        return "peek";
       }
       const lamp = lamps.find((one) => !one.way && Math.abs(one.x - x) < 7 && Math.abs(one.y - y) < 9);
       if (lamp) {

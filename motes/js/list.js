@@ -8,9 +8,9 @@ MOTES.list = [
   { id: "koi", title: "koi under the maple", glow: "#7fe0b0" },
   { id: "rain", title: "the late train home", glow: "#6fc3d8" },
   { id: "sunsets", title: "one endless sunset", glow: "#ff8f6b" },
-  { id: "aurora", title: "a clear night up north", glow: "#8dffb0" },
-  { id: "starlings", title: "four thousand starlings", glow: "#e0a08a" },
-  { id: "planet", title: "a very small planet", glow: "#a8f0e0" },
+  { id: "aurora", title: "northern lights over a cabin", glow: "#8dffb0" },
+  { id: "starlings", title: "starlings, before roost", glow: "#e0a08a" },
+  { id: "planet", title: "a planet for your hand", glow: "#a8f0e0" },
   { id: "deep", title: "where the light runs out", glow: "#ffa78f" },
   { id: "dunes", title: "a very long walk", glow: "#ffd08a" },
 ];

@@ -12,19 +12,20 @@ const { chromium } = require("playwright");
 const BALL = 11; // like MARBLE in motes/js/main.js
 
 // For each world: where the middle of the ball is and how much of the picture's height it holds
-// (0 to 1), and after how many seconds.
+// (0 to 1), after how many seconds, how much stronger its colours get, and how
+// much lighter it all is.
 const VIEW = {
-  whale: [0.5, 0.5, 0.8, 3],
-  tree: [0.5, 0.5, 0.9, 14],
-  hole: [0.5, 0.5, 0.8, 3],
-  koi: [0.5, 0.5, 0.6, 3],
-  rain: [0.5, 0.5, 0.7, 3],
-  sunsets: [0.45, 0.6, 0.7, 3],
-  aurora: [0.5, 0.4, 0.9, 6],
-  starlings: [0.5, 0.45, 0.9, 3],
-  planet: [0.5, 0.5, 0.8, 3],
-  deep: [0.45, 0.4, 0.7, 3],
-  dunes: [0.5, 0.5, 0.8, 3],
+  whale: { at: [0.5, 0.55], size: 0.75, seconds: 3, stronger: 1.3 },
+  tree: { at: [0.47, 0.45], size: 0.85, seconds: 4, stronger: 1.2 },
+  hole: { at: [0.5, 0.5], size: 0.8, seconds: 3, stronger: 1.1 },
+  koi: { at: [0.5, 0.5], size: 0.5, seconds: 3, stronger: 1.2 },
+  rain: { at: [0.3, 0.7], size: 0.6, seconds: 13, stronger: 1, lighter: 2, done: true },
+  sunsets: { at: [0.45, 0.55], size: 0.75, seconds: 34, stronger: 1.2 },
+  aurora: { at: [0.5, 0.36], size: 0.75, seconds: 12, stronger: 1, lighter: 2.2 },
+  starlings: { at: [0.62, 0.42], size: 0.5, seconds: 1, stronger: 1.4 },
+  planet: { at: [0.5, 0.5], size: 0.72, seconds: 3, stronger: 1.1 },
+  deep: { at: [0.44, 0.34], size: 0.5, seconds: 0, stronger: 1.3 },
+  dunes: { at: [0.4, 0.45], size: 0.8, seconds: 3, stronger: 1.1 },
 };
 
 const motes = path.join(__dirname, "../motes");
@@ -56,10 +57,10 @@ const read = (file) => fs.readFileSync(path.join(motes, file), "utf8");
       const [w, h] = [480, 300];
       for (const [n, { id, glow }] of MOTES.list.entries()) {
         if (only.length && !only.includes(id)) continue;
-        const [cx, cy, size, seconds] = view[id];
+        const { at: [cx, cy], size, seconds, stronger, lighter = 1, done = false } = view[id];
         const canvas = document.createElement("canvas");
         [canvas.width, canvas.height] = [w, h];
-        const live = MOTES.worlds[id].open(canvas, { w, h, reduced: false, done: false, found() {} });
+        const live = MOTES.worlds[id].open(canvas, { w, h, reduced: false, done, found() {} });
         for (let t = 0; t <= seconds; t += 0.05) live.frame(t, 0.05, null);
         const flat = document.createElement("canvas");
         [flat.width, flat.height] = [w, h];
@@ -91,8 +92,8 @@ const read = (file) => fs.readFileSync(path.join(motes, file), "utf8");
             const shade = 1.12 - d ** 5 * 0.55;
             const through = Math.max(0, d - 0.72) * 2.2 * Math.max(0, (y - x * 0.4) / r);
             for (let k = 0; k < 3; k++) {
-              const mean = sum[k] / (count || 1);
-              ball.data[i + k] = (128 + (mean - 128) * 1.12) * shade * (1 - through) + glass[k] * through;
+              const mean = (sum[k] / (count || 1)) * lighter;
+              ball.data[i + k] = (128 + (mean - 128) * stronger) * shade * (1 - through) + glass[k] * through;
             }
             ball.data[i + 3] = 255;
           }

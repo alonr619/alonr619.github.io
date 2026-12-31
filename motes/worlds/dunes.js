@@ -214,7 +214,7 @@
       const dunes = view.crests.map(makeDune);
       const cover = makeDune(view.cover);
       const [handX, handZ] = view.hand;
-      let count = 0, turn = 0; // frames, and rows of the light
+      let count = 0, turn = 0; // frames, and turns of the light
       const story = { phase: done ? 3 : 0, t: 0, stirred: 0, veil: 0 }; // 0 buried, 1 the rest blows away, 2 it opens, 3 free
 
       // ---- the sand that is gone ---------------------------------------------
@@ -251,6 +251,8 @@
         fromCrest = d;
         return high * (d < 0 ? (1 - away) * Math.sqrt(1 - away) : Math.pow(1 - away, 1.15));
       }
+      // The hand's dune ends before the caravan's ridge begins.
+      const heap = (x, z) => (z < 67 ? 0 : dune(cover, x, z) * (1 - clamp((84 - z) / 17) ** 2));
       const swell = (x, z) => 1.3 * Math.sin(x * 0.031 + 1.3 * Math.sin(z * 0.023)) + 0.8 * Math.sin(z * 0.05 + x * 0.013);
       function ground(x, z) {
         let top = 0, near = 99;
@@ -278,7 +280,7 @@
       }
       function surface(x, z) {
         const a = ground(x, z), near = fromCrest;
-        let b = dune(cover, x, z);
+        let b = heap(x, z);
         if (b > 0) {
           b = b * (1 - dug(x, z)) + swell(x, z);
           if (b > a) return b;
@@ -290,7 +292,7 @@
         for (let i = 0; i < netW; i++, q++) {
           const x = netX + i * NET, z = netZ + j * NET;
           const r = Math.hypot(x - handX, z - handZ + 4);
-          pile[q] = dune(cover, x, z);
+          pile[q] = heap(x, z);
           most[q] = 1 - smooth(13, 62, r);
           if (r < 24) inner[q] = 1;
           if (done) gone[q] = record[q] = most[q];
@@ -594,15 +596,17 @@
       }
 
       // Finds the colour of every pixel of a part of the picture, every `by` rows.
-      function shadePart(x0, x1, from, by, to = h - 1) {
+      function shadePart(x0, x1, y0 = 0, y1 = h - 1, part = -1) {
         const { x: lx, y: ly, z: lz, up, night, there } = light;
         const full = 1 / Math.sin(Math.min(1.5, Math.max(0, up) + 0.42));
         const shine = light.sun && light.sunX < w * 2;
         const shining = up > -0.02, soft = 0.4 + 3 * Math.max(0, 0.3 - ly); // low light has soft edges
         const bend = 1.25 + 0.9 * Math.max(0, ly); // keeps the shapes in high light, when nothing has a shadow
-        for (let y = from; y <= to; y += by) {
+        const step = part < 0 ? 1 : 8;
+        for (let y = y0; y <= y1; y++) {
           const height = clamp(Math.pow((y + 0.5) / (horizon + 8), 1.1)) * 6;
-          for (let x = x0, i = y * w + x0; x < x1; x++, i++) {
+          const start = part < 0 ? x0 : (part + y * 3) & 7;
+          for (let x = start, i = y * w + start; x < x1; x += step, i += step) {
             const raw = BAYER[(y & 7) * 8 + (x & 7)], mix = 0.5 + (raw - 0.5) * DITHER;
             const stone = HZ[i] < Z[i];
             const pz = stone ? HZ[i] : Z[i];
@@ -916,7 +920,7 @@
         dusty[l] = 1;
       }
       function blow(t, dt) {
-        const calm = Math.exp(-dt * 2.6), keep = Math.exp(-dt * 0.62);
+        const calm = Math.exp(-dt * 2.6), keep = Math.exp(-dt * 1.5);
         for (let i = 0; i < pushX.length; i++) {
           pushX[i] *= calm;
           pushY[i] *= calm;
@@ -953,15 +957,15 @@
       const RUN = 128, streaks = new Float32Array(RUN * 32);
       {
         const r = random(3);
-        for (let i = 0; i < streaks.length; i++) streaks[i] = i % RUN && r() < 0.62 ? streaks[i - 1] : r();
+        for (let i = 0; i < streaks.length; i++) streaks[i] = i % RUN && r() < 0.8 ? streaks[i - 1] : r();
       }
       function drawDust(t) {
         const full = palette[DUST], thin = palette[THIN], ran = RUN * 1000 - Math.floor(t * WIND * 1.4);
         for (let l = 0; l < lines; l++) {
           if (!dusty[l]) continue;
           for (let c = 0, q = l * cols; c < cols; c++, q++) {
-            const v = air[q];
-            if (v < 0.05) continue;
+            const v = air[q] - 0.07; // the thinnest rest would only be scattered dashes
+            if (v < 0.03) continue;
             const x = c * 2, y = l * 2, i = y * w + x, colour = v > 0.3 || index[i] >= SKY || index[i] % 10 > 3 ? full : thin, run = (x + ran) & (RUN - 1), b = ((y * 7) & 31) * RUN, d = ((y * 7 + 7) & 31) * RUN;
             if (v > streaks[b + run]) data[i] = colour;
             if (v > streaks[b + ((run + 1) & (RUN - 1))]) data[i + 1] = colour;
@@ -987,8 +991,9 @@
           if (!y) continue;
           const x = (q / 3) | 0, i = y * w + x, z = Z[i];
           const high = eyeY - down[y] * z; // the wind is stronger higher up
-          const gust = noise(x * 0.021 - t * 0.22, z * 0.04, t * 0.11) + 0.35 * noise(x * 0.11 - t * 1.1, z * 0.1, t * 0.3);
-          if (gust > 0.08) addDust(x, y - 1, (gust - 0.08) * dt * strength * clamp((high - 5) / 26, 0.04, 1) * 11);
+          // a few places smoke for a while, and the places wander along the crest
+          const gust = noise(x * 0.03 - t * 0.05, z * 0.04, t * 0.07) + 0.3 * noise(x * 0.11 - t * 0.6, z * 0.1, t * 0.3);
+          if (gust > 0.24 && high > 10) addDust(x, y - 1, (gust - 0.24) * dt * strength * clamp((high - 8) / 20) * 32);
         }
       }
 
@@ -1137,7 +1142,7 @@
           dress(x);
           for (let y = 0, i = x; y < h; y++, i += w) if (Z[i] < 1e5 && Math.abs(Z[i] - before[y]) > 0.002) feel(i, x, y);
           findCrests(x);
-          shadePart(x, x + 1, 0, 1);
+          shadePart(x, x + 1);
         }
         const from = Math.max(1, Math.floor((netZ - mapZ) / GRID)), rows = Math.ceil((netD * NET) / GRID);
         const k0 = Math.max(0, Math.floor((netX - mapX) / GRID)), k1 = Math.min(broad, Math.ceil((netX + netW * NET - mapX) / GRID));
@@ -1185,7 +1190,7 @@
               }
             }
           }
-          shadePart(box.left, box.right + 1, box.top, 1, box.bottom);
+          shadePart(box.left, box.right + 1, box.top, box.bottom);
           if (story.t > OPENING + 1.4) {
             [story.phase, story.t] = [3, 0];
             found?.(x, y);
@@ -1252,13 +1257,13 @@
       const HAWK = ["...x...", "...x...", "xxxxxxx", ".xxxxx.", "...x...", "..xxx.."];
       function hawk(at) {
         const x = lerp(-0.9, 0.9, at) * 100, z = lerp(120, 84, at) + 9 * Math.sin(at * 7);
-        for (let r = 0; r < 12; r++) {
-          for (let c = 0; c < 21; c++) {
-            if (HAWK[r >> 1][(c / 3) | 0] !== "x") continue;
-            const wx = x + (c - 10) * 0.42, wz = z - (r - 6) * 0.95;
-            const [px, py] = toScreen(wx, surface(wx, wz), wz).map(Math.round);
+        // every pixel near it asks whether its own bit of sand lies in the shadow, so it has no holes
+        const [cx, cy] = toScreen(x, surface(x, z), z).map(Math.round), much = Math.round(5 * focal / z);
+        for (let py = Math.max(1, cy - much); py < Math.min(h, cy + much); py++) {
+          for (let px = Math.max(0, cx - much); px < Math.min(w, cx + much); px++) {
             const i = py * w + px;
-            if (px >= 0 && px < w && py > 0 && py < h && Math.abs(Z[i] - wz) < 4 && HZ[i] > Z[i]) data[i] = palette[darker(i)];
+            const c = Math.floor((eyeX + across[px] * Z[i] - x) / 1.26 + 3.5), r = Math.floor((z - Z[i]) / 1.9 + 3);
+            if (HZ[i] > Z[i] && r >= 0 && r < 6 && HAWK[r][c] === "x") data[i] = palette[darker(i)];
           }
         }
         const by = Math.round(horizon * (0.62 - 0.25 * at)), bx = Math.round(lerp(-0.05, 1.05, at) * w), flap = Math.sin(at * 60) > 0.75 ? -1 : 0;
@@ -1340,7 +1345,7 @@
       // ---- the first frame is not the first moment ----------------------------------------
       aim(START);
       sweep(0, 1);
-      shadePart(0, w, 0, 1);
+      shadePart(0, w);
       for (let i = 0; i < 24; i++) {
         smoke(i / 6 - 4, 1 / 6, 1);
         blow(i / 6 - 4, 1 / 6);
@@ -1358,8 +1363,8 @@
           count++;
           pour();
           sweep(count & 7, 8);
-          // the light moves slowly, so an eighth of the picture at a time is enough
-          for (let n = 0; n < Math.max(1, Math.round(dt * 60)); n++) shadePart(0, w, [0, 4, 2, 6, 1, 5, 3, 7][turn++ & 7], 8);
+          // the light moves slowly, so every eighth pixel at a time is enough
+          for (let n = 0; n < Math.max(1, Math.round(dt * 60)); n++) shadePart(0, w, 0, h - 1, (turn++ * 3) & 7);
           for (let i = 0; i < all; i++) data[i] = palette[index[i]];
           drawMarks(dt, count & 7);
           heaven(t, clock);
@@ -1367,7 +1372,7 @@
           const hot = smooth(11, 18, clock) * smooth(40, 33, clock);
           if (hot > 0.02) mirage(hot, t);
           if (!reduced && day % 2 === 0 && during(25, 41)) devil(during(25, 41), t);
-          if (during(day % 2 ? 26 : 6, day % 2 ? 34 : 14)) hawk(during(day % 2 ? 26 : 6, day % 2 ? 34 : 14));
+          if (during(day % 2 ? 26 : 10, day % 2 ? 34 : 18)) hawk(during(day % 2 ? 26 : 10, day % 2 ? 34 : 18));
           if (!reduced && during(88, 89.3)) fallingStar(during(88, 89.3));
           smoke(t, dt, 1 - 0.75 * light.night);
           blow(t, dt);
