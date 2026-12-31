@@ -1,5 +1,18 @@
 // What all the worlds share: a place to sign up, and small helpers for drawing with big
-// square pixels. A world is one file in worlds/, and README.md says what goes in it.
+// square pixels. A world is one file in worlds/ that calls MOTES.add with this:
+//
+//   id, title, hint, glow        its name in list.js, the two lines of text, its colour
+//   open(canvas, { w, h, reduced, done, found }) => { frame, press, close, caption }
+//
+// w and h are the size of the picture in big pixels, `reduced` is true for visitors who asked
+// for less motion, and `done` is true when its light has been found before. The world calls
+// found({ x, y }) once, when the light is free. All but `frame` can be left out:
+//
+//   frame(t, dt, pointer)        draws the picture. t is the time in seconds since the world
+//                                opened, dt the time since the last picture. pointer has
+//                                { x, y, dx, dy, over, down }
+//   press(x, y)                  a click or a tap, close() the visitor has left
+//   caption()                    a third line of text
 window.MOTES = {
   worlds: {}, // id -> what the file of that world handed to MOTES.add
   add(world) {

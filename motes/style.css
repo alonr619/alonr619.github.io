@@ -63,7 +63,7 @@ a { color: inherit; }
 #out { left: var(--side); top: var(--top); }
 #next, #skip { right: var(--side); top: var(--top); }
 #sound { right: var(--side); bottom: var(--top); color: var(--dim); }
-#words { left: calc(var(--side) - 8px); bottom: calc(var(--top) - 4px); pointer-events: none; }
+#words { left: calc(var(--side) - 8px); right: var(--side); bottom: calc(var(--top) - 4px); pointer-events: none; }
 /* on a piece of night, so that they can be read over anything */
 #words span { display: table; }
 #words span, body.in :is(#out, #next, #sound), #skip {

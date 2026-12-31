@@ -13,8 +13,8 @@
   const TURN = 0.17; // how fast it can turn, in radians a second
   const SUN = [0.76, 0.27, 0.59]; // the way to the last light: right, up, away from us
   const EVENING = 280; // from the last light to the deepest blue and back
-  const REACH = 17; // how near the pointer wakes a star, in art pixels
-  const WAKING = 0.22; // how long it takes to wake one
+  const REACH = 21; // how near the pointer wakes a star, in art pixels
+  const WAKING = 0.16; // how long it takes to wake one
 
   // Clouds and sky share one row of colours, from the blue shadows to the last light. Behind
   // each is what it turns into when the evening is at its bluest, and in the golden moment.
