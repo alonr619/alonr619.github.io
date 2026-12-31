@@ -6,23 +6,30 @@
 // the hill in front are painted once like that, so all that changes from evening to evening
 // is a short list of colours.
 (function () {
-  const { clamp, lerp, smooth, random, noise, fbm, hex, pack, BAYER, screen } = MOTES.tools;
+  const { clamp, lerp, smooth, random, hex, pack, BAYER, screen } = MOTES.tools;
 
   // ---- things worth tuning -----------------------------------------------
-  const START = 3; // which sunset comes first
+  const START = 5; // which sunset comes first
   const PACE = 18; // a sunset and the way to the next one take about 1.3 times these seconds
   const HORIZON = 0.615; // how far down the window
   const SUN = 0.455; // how far from the left
   const TURN = 2.2; // sunsets that go by when the pointer crosses the window
 
+  // Letting the sun down by hand. Heights are in units: art pixels in a window of 480 by 300.
+  const SIZE = 10; // from its middle to its rim
+  const REACH = 26; // so near it can be taken
+  const WEIGHT = 0.55; // how far it goes when the pointer goes 1
+  const STEADY = 7; // units a second: any faster near the water, and the green flash is spoilt
+  const ARRIVES = 6.6; // seconds from the flash until the light has come ashore
+
   // sky: from the top down to the horizon. hot: around the sun, further in. cloud: from the
   // shadow to where the sun hits it. far: the other shore, dark, middle and lit. deep: the
   // water between the waves. road: the glitter. land: rock dark and light, then grass or snow
   // dark, middle and lit, then the edge that catches the sun, then the top of the tree.
-  // up: how high the sun is. glow: how far its light reaches into the sky.
+  // up: how high the sun is. open: there is only sea under it. glow: how far its light reaches.
   const SUNSETS = [
     {
-      name: "san luis reservoir", up: 25, glow: 2.6, stars: 0, snow: 0,
+      name: "san luis reservoir", up: 25, open: true, glow: 2.6, stars: 0, snow: 0,
       sky: ["#5a88c4", "#6f9cd2", "#88b3de", "#a6c7dd", "#c6d0c4", "#e8d5a2"],
       hot: ["#f3d78c", "#fae29a", "#fff0b8"], disc: "#fffbe0",
       cloud: ["#7ba2d0", "#94b6dc", "#b4cbdf", "#d9dacd", "#f5e2ae", "#fff3c8"],
@@ -30,7 +37,7 @@
       land: ["#17191f", "#39312c", "#4b3c26", "#8a6530", "#d99a3c", "#ffcf62", "#2c3530"],
     },
     {
-      name: "eastlake high school", up: 7, glow: 3.6, stars: 0, snow: 0,
+      name: "eastlake high school", up: 13, glow: 3.6, stars: 0, snow: 0,
       sky: ["#51425e", "#6d4a62", "#93504f", "#c4623b", "#ea842c", "#fbab3a"],
       hot: ["#fdbf48", "#fed45c", "#fee878"], disc: "#fff6a8",
       cloud: ["#3f2f3f", "#5b3f4c", "#7d4448", "#b4532f", "#ee8424", "#fdb94a"],
@@ -46,7 +53,7 @@
       land: ["#08090d", "#12151b", "#0f1512", "#1c261b", "#3a4426", "#c98a52", "#1c2530"],
     },
     {
-      name: "alameda beach", up: 14, glow: 3.4, stars: 0, snow: 0,
+      name: "alameda beach", up: 14, open: true, glow: 3.4, stars: 0, snow: 0,
       sky: ["#a39a80", "#bba27a", "#d3a663", "#e6a24a", "#f28e38", "#f77a2c"],
       hot: ["#fba334", "#fdc142", "#fee05a"], disc: "#fff5a0",
       cloud: ["#4b332f", "#6b4636", "#8d5a3c", "#b97a45", "#e6a95a", "#fcd488"],
@@ -70,7 +77,7 @@
       land: ["#141b28", "#2c3850", "#6b81a4", "#a5b8d2", "#d6e2f0", "#fff0d2", "#dfe9f5"],
     },
     {
-      name: "cabo", up: 4, glow: 2.8, stars: 0.15, snow: 0,
+      name: "cabo", up: 13, open: true, glow: 2.8, stars: 0.15, snow: 0,
       sky: ["#554a6a", "#6a5c7c", "#857591", "#ad8590", "#e29a80", "#fbb469"],
       hot: ["#fcbc5e", "#fdcc62", "#fee07c"], disc: "#fff0a8",
       cloud: ["#6b4a6e", "#944f74", "#c0566e", "#e4635e", "#f87f57", "#ffae70"],
@@ -102,7 +109,7 @@
       land: ["#050509", "#0e0e16", "#0a0a10", "#15161a", "#282624", "#a8523a", "#12131f"],
     },
     {
-      name: "gull rock", up: 23, glow: 2.6, stars: 0, snow: 0,
+      name: "gull rock", up: 23, open: true, glow: 2.6, stars: 0, snow: 0,
       sky: ["#4c74a6", "#6189b8", "#7fa0c0", "#a9b6b8", "#dccca0", "#f6d38c"],
       hot: ["#f8da8c", "#feeaa6", "#fff6c8"], disc: "#ffffff",
       cloud: ["#474d57", "#5e6269", "#7f7f7e", "#aba292", "#e0cfa2", "#fff3c6"],
@@ -113,7 +120,7 @@
 
   // ---- colour numbers ----------------------------------------------------
   const STEPS = 12; // of the sky, and three more around the sun
-  const SKY = 0, DISC = 15, FLASH = 16, STAR = 17, CLOUD = 18, FAR = 24, LAMP = 27;
+  const SKY = 0, DISC = 15, FLASH = 16, STAR = 17, CLOUD = 18, FAR = 24, LAMP = 27, BIRD = 28;
   const MIRROR = 32; // the same again, seen in the water
   const DEEP = 64, ROAD = 65, LAND = 67, FAINT = 74, SNOW = 75, SPECK = 76, HALO = 77, COUNT = 78;
 
@@ -153,7 +160,7 @@
       all.push(between(stops[n], stops[n + 1], at - n));
     }
     all.push(...lab(s.hot), ...lab([s.disc, "#9dffb0", "#f4f1ff"]), ...lab(s.cloud));
-    all.push(...lab(s.far), toLab(hex("#ffd98a")));
+    all.push(...lab([...s.far, "#ffd98a", s.far[0]]));
     const deep = toLab(hex(s.deep));
     while (all.length < MIRROR) all.push(deep);
     // The bright ones are mixed with the glitter, or yellow over blue would turn green
@@ -164,10 +171,66 @@
     return Float32Array.from(all.flat());
   }
 
+  // ---- noise -------------------------------------------------------------
+  // The same soft hills as in tools.js, written out so that it leaves nothing to clean up:
+  // painting eleven skies asks for it some ten million times.
+  const HASH = new Uint8Array(512);
+  {
+    const r = random(7);
+    for (let i = 0; i < 256; i++) HASH[i] = i;
+    for (let i = 255; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      const v = HASH[i];
+      HASH[i] = HASH[j];
+      HASH[j] = v;
+    }
+    HASH.copyWithin(256, 0, 256);
+  }
+  function slope(h, x, y, z) {
+    const u = (h & 15) < 8 ? x : y;
+    const v = (h & 15) < 4 ? y : (h & 13) === 12 ? x : z;
+    return (h & 1 ? -u : u) + (h & 2 ? -v : v);
+  }
+  function layer(a, b, k, x, y, z, u, v) {
+    const p = slope(HASH[HASH[a] + k], x, y, z);
+    const q = slope(HASH[HASH[a + 1] + k], x, y - 1, z);
+    const top = p + (slope(HASH[HASH[b] + k], x - 1, y, z) - p) * u;
+    return top + (q + (slope(HASH[HASH[b + 1] + k], x - 1, y - 1, z) - q) * u - top) * v;
+  }
+  function noise(x, y = 0, z = 0) {
+    const fx = Math.floor(x);
+    const fy = Math.floor(y);
+    const fz = Math.floor(z);
+    x -= fx;
+    y -= fy;
+    z -= fz;
+    const u = x * x * x * (x * (x * 6 - 15) + 10);
+    const v = y * y * y * (y * (y * 6 - 15) + 10);
+    const a = HASH[fx & 255] + (fy & 255);
+    const b = HASH[(fx & 255) + 1] + (fy & 255);
+    const k = fz & 255;
+    const here = layer(a, b, k, x, y, z, u, v);
+    if (z === 0) return here;
+    return here + (layer(a, b, k + 1, x, y, z - 1, u, v) - here) * z * z * z * (z * (z * 6 - 15) + 10);
+  }
+  function fbm(x, y, z, layers) {
+    let sum = 0;
+    let size = 1;
+    for (let i = 0; i < layers; i++) {
+      sum += noise(x, y, z) * size;
+      size /= 2;
+      x *= 2.03;
+      y *= 2.03;
+      z *= 2.03;
+    }
+    return sum / (2 - 2 * size);
+  }
+
   // ---- clouds ------------------------------------------------------------
   // A sky full of cloud is W by H bytes twice: how much light a place gets, and how long it
-  // stays when the cloud dissolves (0 is open sky). It is as wide as the window and
-  // a bit, and goes around. First the marks below say how thick it is everywhere, then `light` works out where the sun gets to.
+  // stays when the cloud dissolves (0 is open sky). It is a bit wider than the window and goes
+  // around. First a sheet or two say how thick the cloud is everywhere, then `light` works out
+  // where the sun gets to. All of them stop now and then (yield), so that no frame has to wait.
   function painter(W, H, sunX, sunY) {
     const thick = new Float32Array(W * H);
     const unit = H / 184;
@@ -181,7 +244,7 @@
           const i = y * W + x;
           if (t > thick[i]) thick[i] = Math.min(1, t);
         }
-        if (y % 6 === 5) yield;
+        if (y % 3 === 2) yield;
       }
     }
 
@@ -191,33 +254,34 @@
       return over < 0 ? f(x, y, up) : lerp(f(x, y, up), f(x - W, y, up), over / 60);
     };
 
-    // look: [darkest it gets, light that comes through, slopes that face the sun, thin places]
-    function* light(look) {
-      const [base, through, slope, thin] = look;
+    // How dark it gets, and how much light comes through, falls on what faces the sun, and shines in thin places
+    function* light([base, through, facing, thin]) {
       const lit = new Uint8Array(W * H);
       const hold = new Uint8Array(W * H);
       const reach = [3, 7, 12, 19, 28, 40].map((v) => v * unit);
+      const at = (x, y) => (y < 0 || y >= H ? 0 : thick[Math.round(y) * W + ((Math.round(x) + W * 2) % W)] || 0);
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           const i = y * W + x;
           const t = thick[i];
           if (t <= 0) continue;
-          let [dx, dy] = [sunX - x, sunY - y];
-          const far = Math.hypot(dx, dy) + 1e-6;
-          dx /= far;
-          dy /= far;
-          const at = (d) => {
-            const row = Math.round(y + dy * d);
-            return row < 0 || row >= H ? 0 : thick[row * W + ((Math.round(x + dx * d) + W * 2) % W)];
-          };
+          // one step towards the sun
+          const left = smooth(W - 115, W - 5, x); // the right end comes in again on the left
+          const aside = sunX - x + left * W;
+          const far = Math.sqrt(aside * aside + (sunY - y) ** 2) + 1e-6;
+          const dx = aside / far;
+          const dy = (sunY - y) / far;
           let behind = 0;
-          for (let k = 0; k < 6 && reach[k] < far; k++) behind += at(reach[k]);
-          const facing = 0.6 * (at(-2) - at(2)) + 0.5 * (at(-7 * unit) - at(7 * unit));
-          const v = base + through * Math.exp(-0.75 * behind) + slope * facing + thin * (1 - t);
+          for (let k = 0; k < 6 && reach[k] < far; k++) behind += at(x + dx * reach[k], y + dy * reach[k]);
+          const wide = 7 * unit;
+          const towards =
+            0.6 * (at(x - dx * 2, y - dy * 2) - at(x + dx * 2, y + dy * 2)) +
+            0.5 * (at(x - dx * wide, y - dy * wide) - at(x + dx * wide, y + dy * wide));
+          const v = base + through * Math.exp(-0.75 * behind) + facing * towards + thin * (1 - t);
           lit[i] = clamp(v) * 255;
-          hold[i] = 24 + 231 * clamp(0.72 * t + 0.28 * (0.5 + noise(x / 26, y / 13, 5)));
+          hold[i] = 24 + 231 * clamp(0.72 * t + 0.28 * (0.5 + noise((x - left * W) / 26, y / 13, 5)));
         }
-        if (y % 6 === 5) yield;
+        if (y % 3 === 2) yield;
       }
       thick.fill(0);
       return { lit, hold };
@@ -258,7 +322,8 @@
     const blobs = list.map(([at, up, wide, tall, much]) => [at * p.W, p.H * (1 - up), wide * p.unit, tall * p.unit, much]);
     yield* p.sheet((x, y, up) => {
       let body = -1;
-      for (const [cx, cy, wide, tall, much] of blobs) {
+      for (let n = 0; n < blobs.length; n++) {
+        const [cx, cy, wide, tall, much] = blobs[n];
         let u = x - cx;
         if (u > p.W / 2) u -= p.W;
         else if (u < -p.W / 2) u += p.W;
@@ -268,7 +333,7 @@
       }
       const small = 0.35 + up; // clouds far away are smaller
       const q = lumps(x / 46 / small / p.unit, y / 26 / small / p.unit, seed);
-      const heavy = body > -0.8 ? body + 1.5 * q - 0.55 : 0;
+      const heavy = body > -0.25 ? body + 1.5 * q - 0.55 : 0;
       return Math.max(heavy, lace ? lace(x, y, up) : 0);
     });
   }
@@ -385,8 +450,10 @@
   }
 
   // ---- the far shore -------------------------------------------------------
-  // A strip as wide as the window, `up` rows above the horizon and none below, in colour numbers
-  // minus FAR, plus one: 0 is nothing, then dark, middle, lit, and a lamp.
+  // What stands on the other side, from the photo of that evening: the gold hills, the firs, Twin
+  // Peaks with the tower. A strip as wide as the window and `up` rows high that ends at the
+  // horizon: 0 is nothing, then dark, middle, lit, and a lamp. Where `open` is said above, there
+  // has to be a gap of 30 units on both sides of the sun.
   function shoreline(w, up, unit, sunX) {
     const strip = new Uint8Array(w * up);
     const [DARK, MID, LIT, LIGHT] = [1, 2, 3, 4];
@@ -398,8 +465,8 @@
     // x in units from the sun, so that a shore keeps its place in every window
     const X = (x) => sunX + x * unit;
     const at = (x) => (x - sunX) / unit;
-    const column = (x, high, c, from = 0) => {
-      for (let y = from; y < high; y++) set(x, y, c);
+    const column = (x, high, c) => {
+      for (let y = 0; y < high; y++) set(x, y, c);
     };
     // The height of land at x: humps are [where, how high, how wide].
     const humps = (list, rough = 1.2) => (x) => {
@@ -410,7 +477,8 @@
     const land = (height, paint) => {
       for (let x = 0; x < w; x++) {
         const high = height(at(x));
-        for (let y = 0; y < high; y++) set(x, y, typeof paint === "function" ? paint(at(x), y / unit, high / unit, x, y) : paint);
+        if (high < 1.3) continue; // open sea
+        for (let y = 0; y < high; y++) set(x, y, typeof paint === "function" ? paint(at(x), y / unit, high / unit) : paint);
       }
     };
     // A conifer: a jagged triangle around a stem.
@@ -430,7 +498,7 @@
       const y = Math.round((foot + tall) * unit);
       for (const [dx, dy] of [[0, 1], [-1, 1], [1, 1], [-2, 1], [2, 1], [-3, 0], [3, 0], [-1, 0], [1, 0], [-1, 2], [1, 2], [-2, -1], [2, -1], [0, 2], [-3, -1], [3, -1]]) set(x + dx, y + dy, DARK);
     };
-    return { strip, palm, w, up, unit, DARK, MID, LIT, LIGHT, set, X, at, column, humps, land, fir };
+    return { strip, unit, DARK, MID, LIT, LIGHT, set, X, column, humps, land, fir, palm };
   }
 
   const SHORES = {
@@ -483,7 +551,7 @@
       const stepped = (x) => Math.max(hill(x), Math.floor(hill(x) / 4 + 0.4) * 4) * smooth(-28, -40, x);
       s.land(stepped, (x, y) => (noise(x / 5, y / 2.5, 6) > 0.27 ? s.MID : s.DARK));
       // the last rocks of the land, with the arch that the sea has made in them
-      s.land(s.humps([[112, 22, 13], [128, 15, 12], [146, 7, 14]], 1.6), (x, y) => (((x - 129) / 4.2) ** 2 + (y / 8.5) ** 2 < 1 ? 0 : noise(x / 4, y / 6, 6) > 0.2 ? s.MID : s.DARK));
+      s.land(s.humps([[74, 22, 12], [90, 15, 12], [108, 7, 14]], 1.6), (x, y) => (((x - 91) / 4.2) ** 2 + (y / 8.5) ** 2 < 1 ? 0 : noise(x / 4, y / 6, 6) > 0.2 ? s.MID : s.DARK));
       const r = random(3);
       for (let i = 0; i < 22; i++) s.set(s.X(-250 + 200 * r()), (1 + 9 * r() * r()) * s.unit, s.LIGHT);
       for (const [x, y] of [[-118, 21], [-86, 25], [-64, 17]]) s.column(Math.round(s.X(x)), y * s.unit, s.DARK);
@@ -508,11 +576,12 @@
     "potrero hill"(s) {
       // houses all the way up the slope, thinning out below the top
       const town = (x, y, high) => {
-        const [a, b] = [Math.floor(x / 2.4), Math.floor(y / 2)];
+        const b = Math.floor(y / 2);
+        const a = Math.floor((x + 9 * jitter[b]) / 2.4);
         const roof = jitter[(a * 37 + b * 101) & 511];
         return y > high - 5 - 3 * noise(x / 14, 3) || roof < 0.62 ? s.DARK : roof > 0.93 ? s.LIT : s.MID;
       };
-      s.land(s.humps([[-128, 25, 24], [-92, 24, 19], [-40, 19, 40], [-220, 17, 90], [-10, 9, 40]], 1), town);
+      s.land(s.humps([[-112, 18, 70], [-128, 24, 19], [-90, 23, 17], [-40, 18, 44], [-220, 15, 90], [-5, 8, 40]], 1.5), town);
       s.land(s.humps([[150, 12, 60], [240, 16, 70]], 1), town);
       // Sutro Tower
       const [foot, x0] = [18, -48];
@@ -530,6 +599,7 @@
     },
     "gull rock"(s) {
       s.land(s.humps([[330, 14, 60]], 1), s.MID);
+      s.land(s.humps([[-74, 12, 8], [-66, 10, 9], [-88, 5, 8], [-108, 3.2, 4]], 1.6), (x, y, high) => (noise(x / 4 - y / 5, y / 9, 4) + y / high > 0.75 ? s.LIT : noise(x / 4 - y / 5, y / 9, 4) > -0.05 ? s.MID : s.DARK));
     },
   };
 
@@ -556,6 +626,23 @@
     "hh.hhhhhhh..hh",
     "hhhhhhhhhhh.hh",
   ];
+  const FRIEND = [
+    "...hhhh......",
+    "..hhhhhh.....",
+    "..hhhhhhh....",
+    "..hhhhhhh....",
+    "...hhhhhh....",
+    "...hhhhhh....",
+    "...hhhhhhh...",
+    "..hhhhhhhh...",
+    "..hhhhhhhhh..",
+    "..hhhhhhhhh..",
+    ".hhhhhhhhhh..",
+    "hhhhhhhhhhh..",
+    "hhh.hhhhhhh..",
+    "hh.hhhhhhhh..",
+    "hhhhhhhhhhhh.",
+  ];
   const DOG = [
     "....h.......",
     "...hhhh.....",
@@ -575,6 +662,9 @@
     ["..hhh..", ".hhhhh.", ".hhhhh.", ".hhhhh.", "..hhh..", ".hhhh..", ".hhhhh.", ".hhhhh.", ".hhhhh.", ".hhhhh.", "..hhh..", "..hhh..", "..hhh..", "..hhh..", "..hh...", ".hhh..."],
   ];
 
+  // Far out. l is the lit side of the sail
+  const SAIL = ["..d...", "..dl..", "..dl..", ".ddll.", ".ddll.", "dddlll", "..d...", "dddddd", ".dddd."];
+
   function foreground(w, h, unit) {
     const front = new Uint8Array(w * h);
     const set = (x, y, c) => {
@@ -582,11 +672,12 @@
       y = Math.round(y);
       if (x >= 0 && y >= 0 && x < w && y < h) front[y * w + x] = c;
     };
-    const lift = h > w ? 40 : 0; // on an upright phone the hill comes up higher
+    // On an upright phone the hill is higher, steeper and not so wide, and the tree is smaller
+    const [lift, squeeze, treeX, treeSize] = h > w ? [22, 0.86, 40, 0.78] : [0, 1, 82, 1];
     // The top of the hill: how far from the right edge, and how high, in units
     const PATH = [[0, 97], [36, 95], [78, 89], [112, 79], [134, 71], [148, 67], [176, 65], [183, 55], [189, 41], [201, 29], [210, 13], [226, 0], [999, -90]];
     const top = (x) => {
-      const X = (w - x) / unit;
+      const X = (w - x) / unit / squeeze;
       const n = PATH.findIndex((q) => q[0] > X);
       if (n <= 0) return h - (PATH[0][1] + lift) * unit;
       const [a, b] = [PATH[n - 1], PATH[n]];
@@ -594,10 +685,11 @@
       const flat = 1 - 0.8 * smooth(140, 150, X) * (1 - smooth(172, 180, X));
       return h - (high + flat * (1.6 * noise(X / 11, 3) + 0.8 * noise(X / 3, 5))) * unit;
     };
-    const turf = (x) => 20 + 9 * noise(x / 15, 2) + 4 * noise(x / 5, 4) - 0.1 * ((w - x) / unit - 60); // how deep the grass hangs over the rock
+    // How deep the grass hangs over the rock
+    const turf = (x) => 20 + 9 * noise(x / 15, 2) + 4 * noise(x / 5, 4) - 0.1 * ((w - x) / unit - 60);
     for (let x = 0; x < w; x++) {
       const y0 = top(x);
-      const X = (w - x) / unit;
+      const X = (w - x) / unit / squeeze;
       for (let y = Math.max(0, Math.round(y0)); y < h; y++) {
         const d = (y - y0) / unit;
         let c;
@@ -615,8 +707,8 @@
       }
     }
     const r = random(33);
-    for (let x = w; x > w - 178 * unit; x -= 1 + 2 * r()) {
-      const X = (w - x) / unit;
+    for (let x = w; x > w - 178 * unit * squeeze; x -= 1 + 2 * r()) {
+      const X = (w - x) / unit / squeeze;
       const tall = 1 + (X > 128 ? 1.5 : 4) * r() * unit;
       const c = r() > 0.45 ? SUNNY : GRASS;
       for (let k = 0; k < tall; k++) set(x + (k * k) / (tall * 5), top(x) + 1 - k, c);
@@ -625,19 +717,20 @@
     // A cypress that has stood in the wind from the sea all its life
     {
       const tree = new Uint8Array(w * h);
-      const [bx, by] = [w - 82 * unit, top(w - 82 * unit) + 3];
+      const [bx, by] = [w - treeX * unit, top(w - treeX * unit) + 3];
+      const size = unit * treeSize;
       const dot = (x, y, c) => {
-        [x, y] = [Math.round(bx + x * unit), Math.round(by - y * unit)];
+        [x, y] = [Math.round(bx + x * size), Math.round(by - y * size)];
         if (x >= 0 && y >= 0 && x < w && y < h) tree[y * w + x] = c;
       };
       const limb = (points, thick, thin) => {
         for (let n = 0; n + 1 < points.length; n++) {
           const [[x0, y0], [x1, y1]] = [points[n], points[n + 1]];
-          const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * unit * 1.4);
+          const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * size * 1.4);
           for (let i = 0; i <= steps; i++) {
             const q = i / steps;
             const half = lerp(thick, thin, (n + q) / (points.length - 1)) / 2;
-            for (let k = -half; k <= half; k += 0.7 / unit) dot(lerp(x0, x1, q) + k, lerp(y0, y1, q), k < -half + 1.4 && thick > 4 ? GRASS : INK);
+            for (let k = -half; k <= half; k += 0.7 / size) dot(lerp(x0, x1, q) + k, lerp(y0, y1, q), k < -half + 1.4 && thick > 4 ? GRASS : INK);
           }
         }
       };
@@ -649,8 +742,8 @@
       limb([[6, 26], [22, 36], [42, 40], [60, 48]], 4, 1.6);
       limb([[-10, 51], [-20, 50], [-30, 53]], 2, 1.4);
       const leaves = (cx, cy, rx, ry, seed) => {
-        for (let y = -ry * 1.3; y <= ry * 1.5; y += 0.7 / unit) {
-          for (let x = -rx * 1.25; x <= rx * 1.25; x += 0.7 / unit) {
+        for (let y = -ry * 1.3; y <= ry * 1.5; y += 0.7 / size) {
+          for (let x = -rx * 1.25; x <= rx * 1.25; x += 0.7 / size) {
             const flat = y < 0 ? 1.9 : 1;
             const d = (x / rx) ** 2 + ((y * flat) / ry) ** 2 + 0.7 * noise(x / 8, y / 5, seed) + 0.5 * noise(x / 2.6, y / 2, seed + 4);
             if (d < 0.88) dot(cx + x, cy + y, INK);
@@ -667,7 +760,7 @@
           const i = y * w + x;
           if (!tree[i]) continue;
           let c = tree[i];
-          if (c === INK && y < by - 40 * unit) {
+          if (c === INK && y < by - 40 * size) {
             const patch = noise(x / 8, y / 6, 3) > -0.12;
             if (!tree[i - 1] && !tree[i + w] && patch) c = EDGE;
             else if ((!tree[i - 1] || !tree[i - 2]) && patch) c = SUNNY;
@@ -687,12 +780,12 @@
       }
     }
     const bank = (x) => h - (27 * (1 - (x / unit / 165) ** 1.4) + (lift ? 10 : 0)) * unit;
-    return { front, top, bank };
+    return { front, top, bank, seat: Math.round(w - 175 * unit * squeeze) };
   }
 
   // Dry fennel and long grass that stand in front of it all, as loose pixels: x, y, how much
   // the wind moves it, colour.
-  function meadow(w, unit, bank) {
+  function meadow(upright, unit, bank) {
     const list = [];
     const r = random(71);
     const stalk = (x0, tall, bend, c) => {
@@ -712,11 +805,13 @@
         if (r() > 0.18) list.push([x + k, y - high, move, k < 0 && r() > 0.35 ? EDGE : INK]);
       }
     };
-    for (let i = 0; i < 90; i++) stalk(r() * 150 * unit, 7 + 16 * r() * r(), 3 + 5 * r(), r() > 0.7 ? GRASS : INK);
+    const wide = upright ? 0.5 : 1; // there is less room for it
+    for (let i = 0; i < 90 * wide; i++) stalk(r() * 150 * wide * unit, 7 + 16 * r() * r(), 3 + 5 * r(), r() > 0.7 ? GRASS : INK);
     for (const [x, tall, bend, size] of [
       [15, 88, 5, 5], [27, 118, 9, 7], [41, 76, 7, 5], [6, 62, 3, 4], [58, 56, 6, 4], [80, 38, 5, 3], [101, 30, 4, 3],
     ]) {
-      const at = stalk(x * unit, tall, bend, INK);
+      if (upright && x > 45) continue;
+      const at = stalk(x * wide * unit, tall * (upright ? 0.8 : 1), bend, INK);
       umbel(...at(1), Math.round(size * unit), tall * 0.05);
       let side = 1;
       for (let q = 0.5; q < 0.9; q += 0.15 + 0.05 * r()) {
@@ -733,9 +828,9 @@
   // ---- the world -----------------------------------------------------------
   MOTES.add({
     id: "sunsets",
-    title: "eleven sunsets, one shore",
+    title: "one endless sunset",
     hint: "let it down gently, to the open sea",
-    glow: "#f98f5c",
+    glow: "#ff8f6b",
     open(canvas, { w, h, reduced, done, found }) {
       const pic = screen(canvas);
       const unit = h > w ? w / 225 : clamp(h / 300, 0.68, 1.25); // one art pixel in a window of 480 by 300
@@ -748,8 +843,9 @@
       const now = new Uint32Array(COUNT); // the colours of this moment
       const dots = new Uint8Array(w * h); // the picture, in colour numbers
       const plain = new Uint8Array(w * horizon); // the sky without dithering, for the water
-      const { front, top, bank } = foreground(w, h, unit);
-      const grass = meadow(w, unit, bank);
+      const { front, top, bank, seat } = foreground(w, h, unit); // seat: where somebody sits
+      const grass = Float32Array.from(meadow(h > w, unit, bank).flatMap(([x, y, move, c]) => [x, Math.round(y), move, c]));
+      const gusts = new Float32Array(w / 8 + 40);
       const up = Math.round(62 * unit);
       const shores = SUNSETS.map((s) => {
         const shore = shoreline(w, up, unit, sunX);
@@ -809,58 +905,211 @@
       const r = random(5);
       const stars = Array.from({ length: 110 }, () => [Math.floor(r() * w), Math.floor(r() ** 1.3 * horizon * 0.75), r()]);
       const flakes = Array.from({ length: Math.round((w * h) / 1100) }, () => [r() * w, r() * h, r()]);
+      const ground = (x) => Math.round(top(x)) + 1;
 
       let at = START; // which sunset, and how far on to the next
       let owed = 0; // sunsets the pointer has asked for and that are still to come
 
+      // The sun. Heights are in units above the horizon, and it is SIZE of them from its middle to its rim.
+      let pull = 0; // how much higher it is than it would be by itself
+      let speed = 0; // units a second, upwards
+      let grip = null; // where the pointer took it: { x, y, pull }
+      let wasDown = false;
+      let left = 9; // seconds since it was let go
+      let warm = 0; // it feels a pointer that comes near
+      let green = 0; // how far the green rim has got, from 0 to 1
+      let stir = 0; // how much the sea and the haze are stirred up, over 1 it slips away
+      let slipped = false;
+      let flash = null; // when the green flash began
+      let friend = done ? 0 : null; // when somebody came along to sit there too
+      let lost = !done; // the light is still out there
+      let shy = 0;
+
       return {
         frame(t, dt, pointer) {
           t += 40; // as if it had been going for a while
-          const f = at - Math.floor(at);
-          at += (dt * calm * (0.35 + 1.3 * Math.sin(Math.PI * f) ** 2)) / PACE;
-          if (pointer && (pointer.down || pointer.y < horizon)) owed += (pointer.dx / w) * TURN * (pointer.down ? 1 : 0.5);
-          at += owed * Math.min(1, dt * 4);
-          owed -= owed * Math.min(1, dt * 4);
-          at = (at + N) % N;
-
           const one = Math.floor(at);
           const two = (one + 1) % N;
           const m = at - one;
+          const [A, B] = [SUNSETS[one], SUNSETS[two]];
+          const go = smooth(0.1, 0.9, m);
+          const part = (name) => lerp(A[name], B[name], go);
+          const byItself = part("up");
+          const open = SUNSETS[Math.round(at) % N].open;
+          if (dt > 0) moveSun(t, dt, pointer, byItself, open);
+          turnOn(dt, pointer, byItself);
+
           need(one);
           if (m > 0.2) need(two);
           else {
             const next = SUNSETS.findIndex((_, i) => !skies[(two + i) % N]);
-            if (next >= 0) paintSome((two + next) % N);
+            const stop = performance.now() + 1.5;
+            while (next >= 0 && !skies[(two + next) % N] && performance.now() < stop) paintSome((two + next) % N);
           }
           for (let i = 0; i < N; i++) age[i] = i === one || (i === two && m > 0.2) ? age[i] + dt * calm : 0;
 
-          const [A, B] = [SUNSETS[one], SUNSETS[two]];
-          const go = smooth(0.1, 0.9, m);
-          const part = (name) => lerp(A[name], B[name], go);
-          const [ca, cb] = [colours[one], colours[two]];
-          for (let i = 0, k = 0; i < COUNT; i++, k += 3) {
-            now[i] = fromLab(lerp(ca[k], cb[k], go), lerp(ca[k + 1], cb[k + 1], go), lerp(ca[k + 2], cb[k + 2], go));
-          }
-          const sunY = horizon - part("up") * unit;
+          // How dark it is because the sun is lower than usual, and how light if it is higher
+          const high = byItself + pull;
+          const usual = Math.min(byItself, 8);
+          const dusk = clamp((usual - high) / 17);
+          const day = clamp((high - byItself) / 45);
+          const since = flash === null ? 99 : t - flash;
+          const bloom = smooth(0, 1.6, since) * (1 - smooth(3.6, 7.5, since));
+          const there = 1 - smooth(0.2, 0.47, m) + smooth(0.53, 0.8, m); // the far shore, or only haze
+          mixColours(colours[one], colours[two], go, dusk, day, bloom, there);
 
-          drawSky(one, two, m, part("glow") * 2, sunY);
-          drawStars(t, part("stars"));
-          drawSun(sunY);
-          drawShore(m < 0.5 ? one : two, 1 - smooth(0.24, 0.46, m) + smooth(0.54, 0.76, m));
-          if (pointer && pointer.y > horizon + 3 && Math.hypot(pointer.dx, pointer.dy) > 0.5 && t - (rings.at(-1)?.born ?? 0) > 0.16) ring(pointer.x, pointer.y, t, 0.7);
-          drawWater(t * calm, t);
-          drawFront(t);
+          const sunY = horizon - high * unit;
+          drawSky(one, two, m, (part("glow") * 2 + warm * 1.4) * (1 - 0.35 * dusk), sunY, dusk * 1.4 + day * 2.2, dusk);
+          drawStars(t, part("stars") + dusk * 0.35);
+          drawSun(t, sunY, (SIZE + warm * 1.2) * unit);
+          drawShore(m < 0.5 ? one : two, there * 5);
+          drawFar(t);
+          drawSwell(t);
+          drawBloom(bloom);
+
+          const moving = pointer && Math.hypot(pointer.dx, pointer.dy) > 0.5;
+          if (moving && !grip && t - (rings.at(-1)?.born ?? 0) > 0.16) ring(pointer.x, pointer.y, t, 0.7);
+          if (Math.floor(t / 11) !== Math.floor((t - dt) / 11)) ring(w * (0.3 + 0.3 * r()), lerp(horizon, h, 0.25 + 0.6 * r()), t, 0.8); // a fish
+          drawWater(t * calm, t, since);
+          drawLight(t, dt, since);
+          drawFront(t, since);
           drawSnow(t, part("snow"));
 
           const { data } = pic;
           for (let i = 0; i < data.length; i++) data[i] = now[dots[i]];
           pic.show();
         },
-        press(x, y) {},
+        press(x, y) {
+          if (Math.hypot(x - sunX - 34 * unit, y - horizon) < 12) shy = 6; // it ducks when somebody reaches for it
+        },
         caption: () => SUNSETS[Math.round(at) % N].name,
       };
 
-      function drawSky(one, two, m, glow, sunY) {
+      // From one evening to the next: by itself, or because somebody asks. While the sun is not where
+      // it belongs, the evening waits.
+      function turnOn(dt, pointer, byItself) {
+        const waits = grip || Math.abs(pull) > 1.5 || flash !== null;
+        if (waits) at += (Math.round(at) - at) * Math.min(1, dt * 0.9);
+        else at += (dt * calm * (0.35 + 1.3 * Math.sin(Math.PI * (at % 1)) ** 2)) / PACE;
+        if (pointer && !flash) {
+          const sideways = grip ? smooth(14, 26, Math.abs(pointer.x - grip.x) / unit) : pointer.down ? 1 : pointer.y < horizon && !nearSun(pointer, byItself) ? 0.35 : 0;
+          owed += (pointer.dx / w) * TURN * sideways;
+        }
+        const step = owed * Math.min(1, dt * 4);
+        at = (at + step + N) % N;
+        owed -= step;
+      }
+
+      function nearSun(p, byItself) {
+        const y = Math.min(horizon, horizon - (byItself + pull) * unit);
+        return Math.hypot(p.x - sunX, p.y - y) < Math.max(15, REACH * unit);
+      }
+
+      // The sun is heavy. It follows the pointer slowly, and stays for a moment where it is let go.
+      function moveSun(t, dt, pointer, byItself, open) {
+        const close = pointer && nearSun(pointer, byItself);
+        warm += ((grip || close ? 1 : 0) - warm) * Math.min(1, dt * 4);
+        const down = !!pointer?.down;
+        if (down && !wasDown && close && flash === null) {
+          grip = { x: pointer.x, y: pointer.y, pull };
+          slipped = false;
+        }
+        if (!down) grip = null;
+        wasDown = down;
+
+        let want = 0;
+        if (grip) {
+          left = 0;
+          const to = grip.pull - ((pointer.y - grip.y) / unit) * WEIGHT;
+          want = (clamp(to, -SIZE - 2.5 - byItself, 60 - byItself) - pull) * 3;
+        } else {
+          left += dt;
+          const home = slipped ? Math.max(0, SIZE + 1 - byItself) : 0;
+          if (slipped && pull >= home - 0.5 && left > 4) slipped = false;
+          if (flash === null && (slipped || left > 3.5)) want = clamp((home - pull) * 0.8, -5, slipped ? 9 : 5);
+        }
+        speed += (clamp(want, -45, 45) - speed) * Math.min(1, dt * 6);
+        pull += speed * dt;
+
+        // The last bit, from the lower rim in the water to the upper one
+        const high = byItself + pull;
+        const last = high < SIZE + 3 && high > -SIZE;
+        const most = open ? 1 : 0.4; // behind land it never gets further than this
+        if (grip && last && speed < -0.3) {
+          const over = -speed - STEADY;
+          if (over < 0) green = Math.max(green, Math.min(most, green - (speed * dt) / 15));
+          else {
+            green = Math.max(0, green - over * dt * 0.12);
+            stir += over * dt * 0.25;
+          }
+        } else if (speed > 0.3) green = Math.max(0, green - speed * dt * 0.07);
+        else if (!grip) green = Math.max(0, green - dt * 0.05);
+        stir = Math.max(0, stir - dt * (grip ? 0.12 : 0.3));
+        if (stir > 1 && grip) {
+          grip = null;
+          slipped = true;
+          left = 0;
+        }
+        if (grip && open && green > 0.8 && high < 0.8 - SIZE) {
+          flash = t;
+          grip = null;
+          rings.length = 0;
+        }
+        if (flash === null) return;
+        left = 0;
+        if (lost && t - flash > ARRIVES) {
+          lost = false;
+          friend = t + 1.2;
+          const [x, y] = lightAt(1);
+          found(x, y);
+        }
+        if (t - flash > ARRIVES + 1.5) {
+          flash = null;
+          green = 0;
+          left = 2;
+        }
+      }
+
+      function mixColours(ca, cb, go, dusk, day, bloom, there) {
+        const haze = [0, 1, 2].map((n) => lerp(ca[30 + n], cb[30 + n], go)); // the sky low down
+        const tint = green * 0.4;
+        for (let i = 0, k = 0; i < COUNT; i++, k += 3) {
+          let L = lerp(ca[k], cb[k], go);
+          let a = lerp(ca[k + 1], cb[k + 1], go);
+          let b = lerp(ca[k + 2], cb[k + 2], go);
+          if (there < 1 && ((i >= FAR && i <= LAMP) || (i >= FAR + MIRROR && i <= LAMP + MIRROR))) {
+            L = lerp(haze[0], L, there);
+            a = lerp(haze[1], a, there);
+            b = lerp(haze[2], b, there);
+          }
+          if (i < SNOW && i !== FLASH) {
+            const n = i >= MIRROR && i < DEEP ? i - MIRROR : i;
+            const dim = n === DISC ? 0 : n >= STEPS && n < DISC ? dusk * 0.5 : dusk; // the sun itself stays bright
+            L *= 1 - 0.27 * dim + 0.05 * day;
+            a += 0.006 * dim;
+            b -= 0.02 * dim + 0.01 * day;
+            // The flash turns the lit side of everything green, and leaves how light it is
+            let much = 0;
+            if (n <= DISC) much = smooth(3, 11, n) * 0.95;
+            else if (n >= CLOUD && n < FAR) much = 0.3 + (n - CLOUD) * 0.14;
+            else if (i === ROAD || i === ROAD + 1) much = 1;
+            else if (i >= LAND) much = i === LAND + 5 ? 1 : 0.15;
+            much *= bloom;
+            if (i === ROAD + 1 && tint > much) much = tint;
+            a = lerp(a, -0.115, much);
+            b = lerp(b, 0.055, much);
+            L += (n <= DISC ? 0.02 + 0.14 * smooth(7, 13, n) : 0.06) * much * bloom;
+          } else if (i === FLASH) {
+            const pale = clamp(1.1 - green * 1.1) * 0.8;
+            L = lerp(L, ca[DISC * 3], pale);
+            a = lerp(a, ca[DISC * 3 + 1], pale);
+            b = lerp(b, ca[DISC * 3 + 2], pale);
+          }
+          now[i] = fromLab(L, a, b);
+        }
+      }
+
+      function drawSky(one, two, m, glow, sunY, shift, dusk) {
         const goneA = 255 * smooth(0.05, 0.8, m);
         const goneB = 255 * (1 - smooth(0.2, 0.95, m));
         const [sa, sb] = [skies[one], m > 0.2 ? skies[two] : null];
@@ -871,6 +1120,7 @@
           let ja = W - 1 - (Math.floor(age[one] * speed) % W);
           let jb = W - 1 - (Math.floor(age[two] * speed) % W);
           const row = y * W;
+          const base = Math.max(0, rise[y] - shift);
           let i = y * w;
           let n = (y + centre) * w;
           for (let x = 0; x < w; x++, i++, n++) {
@@ -886,10 +1136,10 @@
             let soft = 0.5 + (b - 0.5) * 0.7; // calm steps: dithered only where two colours meet
             if (lit >= 0) {
               soft = 0.5 + (b - 0.5) * 0.45;
-              v = Math.min(5, (lit / 255 + near[n] * 0.4) * 5);
+              v = Math.max(0, Math.min(5, (lit / 255 + near[n] * 0.4 - dusk * 0.2) * 5));
               first = CLOUD;
             } else {
-              v = Math.min(14, rise[y] + near[n] * glow);
+              v = Math.min(14, base + near[n] * glow);
               first = SKY;
             }
             const low = v | 0;
@@ -902,18 +1152,26 @@
       function drawStars(t, much) {
         for (const [x, y, size] of stars) {
           const i = y * w + x;
-          const lost = rise[y] / 9 + size * 0.75;
-          if (much <= lost || plain[i] >= CLOUD) continue;
+          const hidden = rise[y] / 9 + size * 0.75;
+          if (much <= hidden || plain[i] >= CLOUD) continue;
           dots[i] = size < 0.3 && Math.sin(t * 0.9 + x) > -0.85 ? STAR : FAINT;
         }
       }
 
-      function drawSun(sunY) {
-        const R = 10 * unit;
-        for (let y = Math.ceil(sunY - R); y < Math.min(horizon, sunY + R); y++) {
-          for (let x = Math.ceil(sunX - R); x < sunX + R; x++) {
+      // The disc, with the green rim on top. Haze lies across it when the air is stirred up.
+      function drawSun(t, sunY, R) {
+        const rim = green > 0.04 ? unit + green * 2.6 * unit : 0;
+        const halo = green * 5 * unit;
+        for (let y = Math.max(0, Math.floor(sunY - R - halo)); y < Math.min(horizon, sunY + R); y++) {
+          for (let x = Math.ceil(sunX - R - halo); x < sunX + R + halo; x++) {
             const i = y * w + x;
-            if ((x - sunX) ** 2 + (y - sunY) ** 2 < R * R && plain[i] < CLOUD) plain[i] = dots[i] = DISC;
+            const d = Math.hypot(x - sunX, y - sunY);
+            if (d >= R) {
+              if (y < sunY && plain[i] < CLOUD && (1 - (d - R) / halo) * green > 0.25 + BAYER[(y & 7) * 8 + (x & 7)]) dots[i] = plain[i] = FLASH;
+            } else if (plain[i] < CLOUD || plain[i] > CLOUD + 3) {
+              const haze = stir > 0.05 && noise((x - t * 4) / (26 * unit), y / (2.6 * unit), 3) > 0.42 - stir * 0.5;
+              plain[i] = dots[i] = haze ? CLOUD + 2 : d > R - rim && y < sunY ? FLASH : DISC;
+            }
           }
         }
       }
@@ -927,9 +1185,58 @@
         }
       }
 
+      // What passes far out now and then: a sail, and pelicans in a line
+      function drawFar(t) {
+        const dot = (x, y, c) => {
+          x = Math.round(x);
+          y = Math.round(y);
+          if (x >= 0 && x < w && y >= 0 && y < horizon) plain[y * w + x] = dots[y * w + x] = c;
+        };
+        const boat = ((t + 60) % 150) * 4.2 * unit - 20;
+        SAIL.forEach((row, j) => {
+          for (let i = 0; i < row.length; i++) if (row[i] !== ".") dot(boat + i, horizon - SAIL.length + j, row[i] === "l" ? CLOUD + 5 : BIRD);
+        });
+        const flight = Math.floor(t / 41);
+        const along = (t % 41) * 26 * unit - 30;
+        for (let n = 0; n < 5 + (flight % 3); n++) {
+          const x = along - n * 11 * unit;
+          const y = horizon - (30 + (flight % 4) * 9) * unit + 4 * unit * Math.sin(x / (46 * unit)) + (n % 2);
+          const beat = Math.sin(t * 5.5 - n * 0.75) * smooth(-0.3, 0.4, Math.sin(t * 0.8 - n * 0.16));
+          for (let k = -4; k <= 4; k++) dot((flight % 2 ? w - x : x) + k, y - Math.round((Math.abs(k) / 4) * beat * 2.6 - (k === 0 ? 0.6 : 0)), BIRD);
+          dot((flight % 2 ? w - x : x) + (flight % 2 ? -1 : 1), y + 1, BIRD);
+        }
+      }
+
+      // Where the last of the sun was, the green opens like an eye, and closes again
+      function drawBloom(much) {
+        if (much < 0.02) return;
+        const [rx, ry] = [44 * unit * much, 11 * unit * much];
+        for (let y = Math.max(0, Math.ceil(horizon - ry)); y < horizon; y++) {
+          for (let x = Math.ceil(sunX - rx); x < sunX + rx; x++) {
+            const d = Math.hypot((x - sunX) / rx, (y - horizon) / ry);
+            const i = y * w + x;
+            if (d < 1 && 1.35 - 1.5 * d > BAYER[(y & 7) * 8 + (x & 7)]) dots[i] = plain[i] = FLASH;
+          }
+        }
+      }
+
+      // Somebody was too quick: the sea heaves up in front of the sun
+      function drawSwell(t) {
+        if (stir < 0.05) return;
+        for (let x = 0; x < w; x++) {
+          const wide = Math.exp(-(((x - sunX) / (75 * unit)) ** 2));
+          const high = Math.min(1, stir) * wide * unit * (5 + 6 * noise(x / (13 * unit) - t * 0.8, t * 0.5) + 2 * noise(x / 4, t));
+          for (let k = 0; high > 1 && k < high; k++) {
+            const i = (horizon - 1 - k) * w + x;
+            plain[i] = CLOUD;
+            dots[i] = k > high - 1.2 ? ROAD : DEEP;
+          }
+        }
+      }
+
       // The water shows the sky upside down, pulled about by the waves. Waves that lean towards
       // us show the deep, and some of those near the road show the sun.
-      function drawWater(t, clock) {
+      function drawWater(t, clock, since) {
         for (let n = rings.length - 1; n >= 0; n--) {
           const { x, y, born, strong } = rings[n];
           const old = clock - born;
@@ -950,6 +1257,9 @@
             }
           }
         }
+        // The one long wave of the green flash starts under the sun and gets everywhere
+        const wave = since < 9 ? smooth(0.7, 7.5, since) * 330 * (h > w ? 1.4 : 1) : -99;
+        const shine = 0.35 + 0.65 * clamp((pull + 40) / 30);
         for (let y = horizon; y < h; y++) {
           const d = (y - horizon + 1) / unit;
           const close = 110 / (30 + d) / unit;
@@ -958,8 +1268,8 @@
           const row2 = ((v * 0.8 - t * 4 + 90) & 255) << 8;
           const row3 = ((v * 0.17 + t * 0.6) & 255) << 8;
           const swing = (0.7 + d * 0.045) / 60;
-          const half = 7 + d * 0.27;
-          const lowest = 128 - d * 0.6;
+          const narrow = 1 / (7 + d * 0.27) / unit;
+          const lowest = 128 - d * 0.6 - 190 * Math.exp(-d / 1.6); // the last water before the sky is dark
           for (let x = 0, i = y * w, k = (y - horizon) * w; x < w; x++, i++, k++) {
             const u = (x - sunX) * close + 512;
             const lane = 0.72 + waves[row3 | ((u * 0.33 + t * 0.8) & 255)] / 270; // calm and ruffled patches
@@ -969,12 +1279,58 @@
             else if (from >= horizon) from = horizon - 1;
             let c = MIRROR + plain[from * w + x];
             if (s > lowest) c = DEEP;
-            const g = Math.exp(-(((x - sunX) / unit / half) ** 2));
+            const e = (x - sunX) * narrow;
+            const g = e > -3 && e < 3 ? Math.exp(-e * e) * shine : 0;
             if (-s > 150 - g * 170) c = ROAD + (-s > 200 - g * 180 ? 1 : 0);
+            if (wave > 0) {
+              const q = (wave - Math.hypot((x - sunX) / unit, d * 2.7)) / (9 + d * 0.22);
+              if (q > 0 && q < 5) {
+                const light = q < 1 ? q : 1 - (q - 1) / 4;
+                if (light * 190 - s > 175) c = light * 190 - s > 235 ? FLASH : MIRROR + FLASH;
+              }
+            }
             dots[i] = c;
           }
         }
         if (rings.length) bump.fill(0);
+      }
+
+      // The way of the light, from 0 to 1: from under the sun, down its road and over to the one who sits there
+      function lightAt(q) {
+        const [x3, y3] = [seat + 2, ground(seat) - 9];
+        const [x1, y1, x2, y2] = [sunX - 6 * unit, lerp(horizon, h, 0.55), lerp(sunX, seat, 0.7), y3 + 18 * unit];
+        const p = 1 - q;
+        const mixed = (a, b, c, d) => p * p * p * a + 3 * p * p * q * b + 3 * p * q * q * c + q * q * q * d;
+        return [mixed(sunX, x1, x2, x3), mixed(horizon - 4 * unit, y1, y2, y3)];
+      }
+      function drawLight(t, dt, since) {
+        if (!lost) return;
+        const breath = 0.8 + 0.2 * Math.sin(t * 2.2);
+        let [x, y, much, half] = [0, 0, 0, false];
+        if (since < 99) {
+          [x, y] = lightAt(smooth(2.2, ARRIVES, since));
+          much = smooth(0.9, 2.2, since);
+        } else {
+          // Until then it only glimmers now and then beyond the horizon, or behind the land there
+          shy = Math.max(0, shy - dt);
+          x = Math.round(sunX + 34 * unit);
+          y = horizon - 1;
+          while (y > 0 && plain[y * w + x] >= FAR && plain[y * w + x] < MIRROR) y--;
+          much = shy ? 0 : smooth(0, 1.4, t % 8) * (1 - smooth(3.2, 5, t % 8)) * 0.9;
+          half = true;
+        }
+        if (much < 0.05) return;
+        const R = 7 * breath * much;
+        for (let j = -7; j <= 7; j++) {
+          for (let i = -7; i <= 7; i++) {
+            const [px, py] = [Math.round(x) + i, Math.round(y) + j];
+            if (px < 0 || px >= w || py < 0 || py >= h) continue;
+            if (half && (py >= horizon || (plain[py * w + px] >= FAR && plain[py * w + px] < MIRROR))) continue;
+            const d = Math.hypot(i, j);
+            if (d < 1.5 && much > 0.4) dots[py * w + px] = SPECK;
+            else if ((1 - d / R) * 0.95 > BAYER[(py & 7) * 8 + (px & 7)]) dots[py * w + px] = HALO;
+          }
+        }
       }
 
       function stamp(rows, x, y) {
@@ -988,17 +1344,36 @@
         }
       }
 
-      function drawFront(t) {
+      function drawFront(t, since) {
         for (let i = 0; i < front.length; i++) if (front[i]) dots[i] = LAND - 1 + front[i];
-        const seat = Math.round(w - 175 * unit);
-        stamp(SITTER, seat, Math.round(top(seat + 5)) + 1);
-        stamp(DOG, seat + 30, Math.round(top(seat + 35)) + 1);
+        stamp(SITTER, seat, ground(seat + 5));
+        // The dog keeps a place free. It wags its tail for the light, and for whoever comes
+        const dog = seat + 30;
+        const coming = friend === null ? 0 : Math.max(0, t - friend);
+        const glad = since < 9 || (coming > 0 && coming < 14 && !done) || t % 23 < 1.6;
+        stamp(DOG, dog, ground(dog + 5));
+        const tail = glad ? Math.round(1 + Math.sin(t * 9)) : 0;
+        for (let k = 0; k < 4; k++) {
+          const [x, y] = [dog + 11 + k, ground(dog + 5) - 1 - Math.round((k * tail) / 2)];
+          if (x < w) dots[y * w + x] = LAND - 1 + INK;
+        }
+        if (friend !== null && coming > 0) {
+          const from = w - seat - 60 * unit; // they come from behind the tree
+          const way = done ? 0 : Math.max(0, from - coming * 11);
+          const x = Math.round(seat + 15 + way);
+          if (way > 0) stamp(WALK[Math.floor(coming * 3.2) % 2], x, ground(x + 3));
+          else stamp(FRIEND, x, ground(x + 5));
+        }
         // gusts go through the meadow from left to right
-        for (const [x, y, move, c] of grass) {
-          const gust = noise(x / (60 * unit) - t * 0.35 * calm, t * 0.12) + 0.35 * noise(t * 0.7 * calm, x / 20);
-          const px = Math.round(x + move * unit * (0.4 + 1.6 * gust));
-          const py = Math.round(y);
-          if (px >= 0 && px < w && py >= 0 && py < h) dots[py * w + px] = LAND - 1 + c;
+        for (let i = 0; i < gusts.length; i++) {
+          const x = i * 8;
+          gusts[i] = unit * (0.4 + 1.6 * (noise(x / (60 * unit) - t * 0.35 * calm, t * 0.12) + 0.35 * noise(t * 0.7 * calm, x / 20)));
+        }
+        for (let i = 0; i < grass.length; i += 4) {
+          const x = grass[i];
+          const px = Math.round(x + grass[i + 2] * gusts[Math.max(0, x) >> 3]);
+          const py = grass[i + 1];
+          if (px >= 0 && px < w && py >= 0 && py < h) dots[py * w + px] = LAND - 1 + grass[i + 3];
         }
       }
 
