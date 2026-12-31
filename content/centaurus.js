@@ -1,5 +1,5 @@
-// The lines join the first 21 stars, one for each item, so there are none left over. The
-// next item would go on a bright star beside them.
+// The lines join the first 21 stars, and all of them have an item. The rest are bright stars
+// around them, for more items: the first one is right above the centaur's head.
 SECTIONS.push({
   constellation: "Centaurus",
   title: "media",
@@ -92,6 +92,12 @@ SECTIONS.push({
       below: "Poppy",
       cover: "3-36.png",
       link: "https://www.youtube.com/watch?v=6lXvrQzUhj4",
+    },
+    {
+      above: "Inside",
+      below: "Bo Burnham",
+      cover: "inside.png",
+      link: "https://www.imdb.com/title/tt14544192/",
     },
   ],
 });
