@@ -5,7 +5,7 @@ MOTES.list = [
   { id: "whale", title: "a whale as big as weather", glow: "#8fb4ff" },
   { id: "tree", title: "one tree, one year", glow: "#ffb7c5" },
   { id: "hole", title: "the edge of nowhere", glow: "#ff9a4d" },
-  { id: "koi", title: "a pond in the morning", glow: "#7fe0b0" },
+  { id: "koi", title: "koi under the maple", glow: "#7fe0b0" },
   { id: "rain", title: "the late train home", glow: "#6fc3d8" },
   { id: "sunsets", title: "one endless sunset", glow: "#ff8f6b" },
   { id: "aurora", title: "a clear night up north", glow: "#8dffb0" },

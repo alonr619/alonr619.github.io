@@ -10,15 +10,17 @@
   const WAVE_LIFE = 0.991; // how much of a ring is left after 1/60 second
   const BEND = 26; // how far a ring moves what is below it, in pixels
   const GLINT = 13; // how strongly a ring mirrors the sky on one side and the dark on the other
-  const NET = 20; // how strongly the swell gathers the light on the bottom
+  const NET = 25; // how strongly the swell gathers the light on the bottom
   const RING_LIGHT = 9; // and how strongly the rings do
   const DITHER = 0.5; // 0: hard steps between colours, 1: fully mixed
+  const SKY_DITHER = 0.3; // the same for the mirrored clouds
   const RARE = 27; // seconds between small events
   // The old one: how many seconds of stillness make the water calm, and how many win its trust.
   const CALM = 11;
   const TRUST = 21;
   const TREMBLE = 4; // pixels a still hand may move
   const CIRCLE = 17; // seconds that all of them swim in one circle when it is won
+  const AFTER = 0.1; // how much gold stays in the light for good
 
   // ---- colours -----------------------------------------------------------
   // The bottom seen through the water, from deep shade to the brightest line of light: as it
@@ -59,7 +61,7 @@
   // over it. 0 is the dark side of a wave, 1 plain, then more and more sky, then the maple.
   const SKY = [
     ["#062a35", 0.34], ["#000000", 0], ["#8fd0c4", 0.26], ["#b4e0d6", 0.5], ["#d9efe4", 0.74], ["#fdf9e6", 0.93],
-    ["#1d2a35", 0.72], ["#8c3038", 0.6], ["#c8553a", 0.6],
+    ["#1b2b38", 0.78], ["#7d2436", 0.74], ["#b8433a", 0.74],
   ];
   const [BARK, LEAF] = [6, 7];
 
@@ -75,9 +77,13 @@
   const [PAD0, PINK0, LILY0, STAMEN0, STONE0, MOSS0, RED0] = [PAD, PINK, LILY, STAMEN, STONE, MOSS, RED].map(add);
   const BASE = names.map((c) => (typeof c === "string" ? hex(c) : c));
   const SKY_RGB = SKY.map(([c, much]) => [hex(c), much]);
-  const SHELF = 512; // the look-up table has one shelf of this many colours for each step of SKY
+  const DOTS = {
+    r: RED0, o: RED0 + 2, n: STONE0, w: LILY0 + 2, d: MOSS0 + 1, g: MOSS0 + 3, l: MOSS0 + 5, y: STAMEN0 + 1,
+  };
+  const SHELF = 512; // the look-up tables have one shelf of this many colours for each step of SKY
   const SHADE = hex("#1b4a5c"); // what everything leans to under a cloud
-  const GILD = hex("#ffc94d"); // and what it leans to when the light is found
+  // and what it turns to when the light is found, from the darkest to the brightest colour
+  const GILD = ["#4a2c10", "#b8691c", "#f6ad32", "#ffe07a", "#fff8d8"].map(hex);
   const ink = (c) => (0xff000000 | (hex(c)[2] << 16) | (hex(c)[1] << 8) | hex(c)[0]) >>> 0;
   const [CORE, HALO] = [ink("#fffae6"), ink("#f5d391")];
 
@@ -163,6 +169,13 @@
     ],
     beni: ["r"],
   };
+  // Visitors, facing right: only one half, from the middle line outwards.
+  const DRAGONFLY = [
+    "rorororororroonn", "..........oooon.", ".........ww.ww..", ".........ww.ww..", "........www.ww..",
+    "........ww..ww..", "........ww..www.", ".......www...ww.", ".......ww....w..",
+  ];
+  const FROG = ["...ggllllggg.", "...gglllggg..", "....gglgggy..", "..ddgggd.g...", ".dggdgg.gg...", "..dgg........"];
+  const LEAP = [".....glllllgg", ".....gllllgg.", "....ggggggy..", ".ddggg..gg...", "gg.......g...", "..........g.."];
   const LETTERS = { ".": "white", r: "red", b: "black", g: "gold", s: "blue", l: "white" };
   const FINS = { showa: "dark", utsuri: "dark" };
   const SIDE_FIN = [0.94, 1, 0.97, 0.85, 0.66]; // how long a fin is along its edge
@@ -175,28 +188,73 @@
     const skin = new Uint8Array(LONG * WIDE);
     const [m, n] = [rows[0].length, rows.length];
     const old = rows[0] === "l";
-    const weight = {};
+    const patches = rows.map((row) => Array.from(row, (c) => FAMILIES.indexOf(LETTERS[c])));
+    const weight = new Float32Array(FAMILY);
     for (let y = 0; y < WIDE; y++) {
       const v0 = ((y + 0.5) / WIDE) * 2 - 1;
       for (let x = 0; x < LONG; x++) {
-        const u = ((x + 0.5) / LONG) * m - 0.5 + noise(x / 9, y / 9, seed) * 0.9;
-        const v = ((y + 0.5) / WIDE) * n - 0.5 + noise(x / 9, y / 9, seed + 9) * 0.5;
-        const [i, j] = [Math.floor(u), Math.floor(v)];
-        for (const c in weight) weight[c] = 0;
+        const u = ((x + 0.5) / LONG) * m - 0.5 + 0.35 * Math.sin(y / 3.1 + seed) + 0.25 * Math.sin(x / 5.3 + y / 4.1);
+        const v = ((y + 0.5) / WIDE) * n - 0.5 + 0.3 * Math.sin(x / 6.7 + seed * 2);
+        const i = Math.floor(u);
+        const j = Math.floor(v);
+        weight.fill(0);
         for (let k = 0; k < 4; k++) {
-          const [a, b] = [k & 1, k >> 1];
-          const c = rows[clamp(j + b, 0, n - 1)][clamp(i + a, 0, m - 1)];
-          weight[c] = (weight[c] || 0) + (a ? u - i : 1 - u + i) * (b ? v - j : 1 - v + j);
+          const a = k & 1;
+          const b = k >> 1;
+          weight[patches[clamp(j + b, 0, n - 1)][clamp(i + a, 0, m - 1)]] += (a ? u - i : 1 - u + i) * (b ? v - j : 1 - v + j);
         }
-        let best = rows[0][0];
-        for (const c in weight) if (weight[c] > (weight[best] || 0)) best = c;
+        let best = 0;
+        for (let c = 1; c < FAMILY; c++) if (weight[c] > weight[best]) best = c;
         const gill = Math.abs(x / LONG - 0.2 + 0.05 * v0 * v0) < 0.006 && Math.abs(v0) > 0.3;
         const row = Math.floor(y / 6);
         const scale = old && x > LONG * 0.22 && x < LONG * 0.94 && (x + (row & 1) * 4 + Math.abs((y % 6) - 2.5) * 0.9) % 8 < 1.6;
-        skin[y * LONG + x] = FAMILIES.indexOf(LETTERS[best]) * 4 + (gill || scale ? 1 : 0);
+        skin[y * LONG + x] = best * 4 + (gill || scale ? 1 : 0);
       }
     }
     return skin;
+  }
+
+  // Rounded cells of about `size` pixels: cushions of moss, or pebbles. Leaves in `lump` how far
+  // to the right and down of its middle this place is, and how deep inside.
+  const lump = { x: 0, y: 0, inside: 0, tint: 0 };
+  function lumpAt(x, y, size) {
+    const u = x / size;
+    const v = y / size;
+    let first = 9;
+    let second = 9;
+    for (let j = Math.floor(v) - 1; j <= v + 1; j++) {
+      for (let i = Math.floor(u) - 1; i <= u + 1; i++) {
+        const a = Math.sin(i * 127.1 + j * 311.7) * 43758.5;
+        const b = a * 7.13;
+        const dx = u - i - 0.15 - (a - Math.floor(a)) * 0.7;
+        const dy = v - j - 0.15 - (b - Math.floor(b)) * 0.7;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < first) {
+          second = first;
+          first = d;
+          lump.x = dx;
+          lump.y = dy;
+          lump.tint = b * 3 - Math.floor(b * 3);
+        } else if (d < second) second = d;
+      }
+    }
+    lump.inside = (second - first) * size;
+  }
+
+  // A picture of a slow function, worked out only at every `step`th pixel and smooth in between.
+  function coarse(w, h, step, value) {
+    const out = new Float32Array(w * h);
+    const across = Math.ceil(w / step) + 1;
+    const grid = new Float32Array(across * (Math.ceil(h / step) + 1));
+    for (let k = 0; k < grid.length; k++) grid[k] = value((k % across) * step, Math.floor(k / across) * step);
+    for (let y = 0, i = 0; y < h; y++) {
+      for (let x = 0; x < w; x++, i++) {
+        const k = Math.floor(y / step) * across + Math.floor(x / step);
+        const u = (x % step) / step;
+        out[i] = lerp(lerp(grid[k], grid[k + 1], u), lerp(grid[k + across], grid[k + across + 1], u), (y % step) / step);
+      }
+    }
+    return out;
   }
 
   // Half the width of a koi from its nose to the root of its tail, as a part of the widest place.
@@ -211,17 +269,21 @@
   // ---- where everything is -------------------------------------------------
   // Two compositions, wide and upright. Places are parts of the width and the height; sizes are
   // for a 480 by 300 picture and are scaled.
-  //   sky: middle and size of the part that mirrors the sky   home: where the koi like to be
+  //   sky: middle and size of the part that mirrors the sky   sunny: of the part with the net of light
+  //   home: where the koi like to be
   //   hide: the shade in which the old one lives
   //   stones: x, y, half width, half height, turned by, how tall
   //   pads: x, y, radius, where the notch points
   //   flowers: number of the pad, x and y on it, radius, white or not, opens only when the light is found
+  //   leaves: x and y of the fallen ones
+  //   perch: number of the pad where the dragonfly lands   frog: its two pads, x and y on them, heading
   //   limbs: of the maple in the mirror: x, y, heading, length, thickness
   //   koi: name, x, y, heading, length, depth
   const PLACES = {
     wide: {
       sky: [1.03, 0.06, 0.84],
-      home: [0.52, 0.56, 0.3, 0.34],
+      sunny: [0.3, 0.62, 0.62],
+      home: [0.52, 0.55, 0.36, 0.37],
       hide: [0.15, 0.04],
       stones: [
         [0.0, 0.98, 74, 50, 0.3, 1], [0.03, 0.62, 40, 34, -0.4, 0.8], [0.235, 1.03, 42, 24, 0.1, 0.62],
@@ -232,7 +294,10 @@
         [0.42, 0.03, 17, 1.9], [0.79, 0.86, 21, 3.9], [0.865, 0.94, 13, 5.4],
       ],
       flowers: [[1, -26, 0, 17, 0, 0], [5, 21, -5, 12, 1, 0], [2, 18, -15, 12, 0, 0], [3, 10, 9, 11, 0, 1], [4, 13, 7, 12, 1, 1], [6, 6, -10, 10, 0, 1]],
-      limbs: [[1.02, 0.3, 3.5, 190, 3.6], [0.86, -0.03, 2.2, 90, 2.2], [1.02, 0.62, 3.0, 90, 2], [0.55, 1.03, -1.2, 80, 1.8]],
+      leaves: [[0.63, 0.5], [0.9, 0.62], [0.36, 0.86]],
+      perch: 5,
+      frog: [[2, -3, 10, 0.5], [3, -4, -4, 0.9]],
+      limbs: [[1.02, 0.1, 2.75, 205, 4], [1.02, 0.5, 3.3, 130, 2.6], [0.62, 1.03, -1.9, 90, 2]],
       koi: [
         ["asagi", 0.4, 0.8, 2.7, 84, 0.8], ["utsuri", 0.66, 0.33, -2.5, 82, 0.72], ["beni", 0.29, 0.52, -0.9, 44, 0.6],
         ["hariwake", 0.72, 0.7, -2.7, 70, 0.5], ["showa", 0.52, 0.68, -0.35, 104, 0.45],
@@ -241,7 +306,8 @@
     },
     tall: {
       sky: [1.0, 0.1, 0.42],
-      home: [0.52, 0.5, 0.32, 0.3],
+      sunny: [0.35, 0.56, 0.34],
+      home: [0.5, 0.52, 0.32, 0.34],
       hide: [0.2, 0.04],
       stones: [[0.0, 0.99, 80, 62, 0.4, 1], [0.0, 0.83, 38, 34, -0.3, 0.8], [0.46, 1.02, 44, 24, 0.1, 0.6]],
       pads: [
@@ -249,7 +315,10 @@
         [0.93, 0.72, 22, 3.6], [0.86, 0.79, 12, 5.4],
       ],
       flowers: [[1, -24, 2, 17, 0, 0], [4, -5, -14, 12, 1, 0], [3, 9, 9, 11, 0, 1], [2, 14, -14, 12, 0, 1]],
-      limbs: [[1.05, 0.2, 2.9, 110, 3], [1.05, 0.42, 3.5, 80, 2]],
+      leaves: [[0.8, 0.6], [0.3, 0.7], [0.62, 0.3]],
+      perch: 4,
+      frog: [[2, 2, 8, 0.6], [5, -1, -1, 3]],
+      limbs: [[1.05, 0.12, 2.6, 150, 3.4], [1.05, 0.5, 3.5, 90, 2.2]],
       koi: [
         ["asagi", 0.4, 0.75, 2.7, 84, 0.8], ["utsuri", 0.7, 0.36, -2.3, 82, 0.72], ["beni", 0.24, 0.36, -0.9, 44, 0.6],
         ["showa", 0.55, 0.6, -0.8, 104, 0.45], ["sanke", 0.72, 0.87, 3.0, 66, 0.35],
@@ -369,14 +438,15 @@
           }
         }
         if (!half) return;
-        for (let k = W; k < cells - W; k++) blur[k] = nextLight[k] * 2 + nextLight[k - 1] + nextLight[k + 1];
-        for (let k = W; k < cells - W; k++) light[k] = (blur[k] * 2 + blur[k - W] + blur[k + W]) / 16;
+        for (let k = W; k < cells - W; k++) blur[k] = nextLight[k] * 4 + nextLight[k - 1] + nextLight[k + 1];
+        for (let k = W; k < cells - W; k++) light[k] = (blur[k] * 4 + blur[k - W] + blur[k + W]) / 36;
         nextLight.fill(0);
       }
 
       // ---- the parts that never move -------------------------------------------
       const base = new Float32Array(px); // how light the bottom is, as a place in SAND
       const solid = new Uint16Array(px); // stones and moss above the water
+      const land = new Uint8Array(cells); // 1 where a cell has some of it, or is at the edge of the picture
       const openSky = new Float32Array(cells); // how much sky the water mirrors when it is not calm
       const dim = new Float32Array(cells); // shadows of what never moves
       const reach = new Float32Array(cells); // how clearly the net of light shows here
@@ -386,7 +456,9 @@
       const inStone = (s, x, y) => {
         const dx = x - s.x;
         const dy = y - s.y;
-        return Math.hypot((dx * s.cos + dy * s.sin) / s.rx, (dy * s.cos - dx * s.sin) / s.ry);
+        const u = (dx * s.cos + dy * s.sin) / s.rx;
+        const v = (dy * s.cos - dx * s.sin) / s.ry;
+        return Math.sqrt(u * u + v * v);
       };
       function softSpot(into, x, y, r, much) {
         const cx = x / 2 + 0.75;
@@ -401,6 +473,7 @@
         }
       }
       {
+        const deep = coarse(w, h, 8, (x, y) => noise(x / 150 / S, y / 120 / S, 8) * 1.5);
         const tall = new Float32Array(px);
         const shore = new Float32Array(px).fill(200);
         for (let y = 0, i = 0; y < h; y++) {
@@ -408,7 +481,7 @@
             let close = 1e9;
             for (const s of stones) close = Math.min(close, inStone(s, x, y));
             if (close > 3) continue;
-            const rough = noise(x / 23, y / 23, 3) * 0.12 + noise(x / 9, y / 9, 5) * 0.035;
+            const rough = close > 1.3 ? 0 : (noise(x / 23, y / 23, 3) * 0.12 + noise(x / 9, y / 9, 5) * 0.035) * Math.min(1, (1.3 - close) * 6);
             for (const s of stones) {
               const d = inStone(s, x, y) + rough;
               shore[i] = Math.min(shore[i], (d - 1) * Math.min(s.rx, s.ry));
@@ -419,30 +492,50 @@
         for (let y = 0, i = 0; y < h; y++) {
           for (let x = 0; x < w; x++, i++) {
             const near = Math.exp(-Math.max(0, shore[i]) / (34 * S));
-            base[i] = 2.9 + near * 2 + noise(x / 150 / S, y / 120 / S, 8) * 1.7;
-            if (!tall[i]) continue;
+            base[i] = 3.3 + near * 1.9 + deep[i];
+            if (!tall[i]) {
+              if (near > 0.3) { // pebbles in the shallows
+                lumpAt(x, y, 7);
+                const much = Math.min(1, (near - 0.3) * 3);
+                base[i] += lump.inside < 1.2 ? -1.3 * much : (lump.tint * 1.3 - 0.5 + (lump.x * SUN.x + lump.y * SUN.y) * 0.9) * much;
+              }
+              if (shore[i] < 1.6) base[i] = 0.5;
+              continue;
+            }
             const dx = (x < w - 1 ? tall[i + 1] : tall[i]) - (x ? tall[i - 1] : tall[i]);
             const dy = (y < h - 1 ? tall[i + w] : tall[i]) - (y ? tall[i - w] : tall[i]);
             const th = (BAYER[(y & 7) * 8 + (x & 7)] - 0.5) * 0.4;
             let l = 0.5 - (dx * SUN.x + dy * SUN.y) * 0.2 + noise(x / 11, y / 11, 1) * 0.1;
             const mossy = noise(x / 31, y / 31, 12) + tall[i] / (46 * S) - 0.35;
             if (mossy > 0) {
-              l += noise(x / 2.6, y / 2.6, 2) * 0.32 + 0.1;
+              // Cushions, each round in the light, and darker where they meet and at their edge.
+              lumpAt(x + noise(x / 5, y / 5, 9) * 4, y + noise(x / 5, y / 5, 19) * 4, 7.5);
+              l = lerp(0.5, l, 0.7) + (lump.x * SUN.x + lump.y * SUN.y) * 0.42 + (lump.tint - 0.5) * 0.12;
+              if (lump.inside < 0.6 || mossy < 0.035) l -= 0.2;
               solid[i] = MOSS0 + clamp(Math.round(l * 5 + th), 0, 5);
-            } else solid[i] = STONE0 + clamp(Math.round(l * 5 + th), 0, 5);
+            } else {
+              const crack = Math.abs(noise(x / 46, y / 17, 6)) < 0.016;
+              solid[i] = STONE0 + clamp(Math.round(Math.min(l, 0.84) * 5 + th - (crack ? 1.4 : 0)), 0, 5);
+            }
           }
         }
+        const ragged = coarse(W, H, 8, (i, j) => noise(i / 35 / S, j / 25 / S, 21) * 0.12);
+        const patchy = coarse(W, H, 8, (i, j) => noise(i / 30 / S, j / 30 / S, 31) * 0.3);
         for (let j = 0; j < H; j++) {
           for (let i = 0; i < W; i++) {
             const x = clamp(i * 2 - 2, 0, w - 1);
             const y = clamp(j * 2 - 2, 0, h - 1);
             const rim = Math.min(i, j, W - 1 - i, H - 1 - j);
             keep[j * W + i] = solid[y * w + x] ? 0 : rim < 8 ? 0.9 + rim * 0.0125 : 1;
+            for (let n = 0; n < 4; n++) if (rim < 4 || solid[Math.min(y + (n >> 1), h - 1) * w + Math.min(x + (n & 1), w - 1)]) land[j * W + i] = 1;
             const [sx, sy, sr] = place.sky;
-            const far = Math.hypot((x / w - sx) * Math.min(1.6, w / h), y / h - sy) + noise(x / 70 / S, y / 50 / S, 21) * 0.12;
+            const far = Math.hypot((x / w - sx) * Math.min(1.6, w / h), y / h - sy) + ragged[j * W + i];
             const much = clamp((sr - far) / (sr * 0.55), 0, 1);
-            openSky[j * W + i] = much * 2.4;
-            reach[j * W + i] = clamp(1.05 + noise(x / 120 / S, y / 90 / S, 31) * 0.7 - 0.6 * much, 0.2, 1.1);
+            openSky[j * W + i] = much * 2.5;
+            // The net of light only shows where the sun gets through the trees. The rest is calm.
+            const [nx, ny, nr] = place.sunny;
+            const off = Math.hypot((x / w - nx) * Math.min(1.6, w / h), y / h - ny) / nr + patchy[j * W + i];
+            reach[j * W + i] = 1.15 * smooth(1, 0.55, off) + 0.05;
           }
         }
       }
@@ -451,13 +544,15 @@
       const mirror = new Uint8Array(px); // 0 sky, or the step of SKY for bark and leaves
       function maple(dot, x, y, r, turn) {
         const R = Math.ceil(r);
+        const lobes = [0.42, 0.72, 0.92, 1, 0.92, 0.72, 0.42].map((long, k) => ({
+          long: r * long, c: Math.cos(turn + (k - 3) * 0.62), s: Math.sin(turn + (k - 3) * 0.62),
+        }));
         for (let dy = -R; dy <= R; dy++) {
           for (let dx = -R; dx <= R; dx++) {
-            for (let k = -3; k <= 3; k++) {
-              const a = turn + k * 0.62;
-              const long = r * [1, 0.92, 0.72, 0.42][Math.abs(k)];
-              const u = (dx * Math.cos(a) + dy * Math.sin(a)) / long;
-              const v = Math.abs(dy * Math.cos(a) - dx * Math.sin(a));
+            for (let k = 0; k < 7; k++) {
+              const { long, c, s } = lobes[k];
+              const u = (dx * c + dy * s) / long;
+              const v = Math.abs(dy * c - dx * s);
               if (u >= -0.05 && u <= 1 && v <= r * 0.2 * Math.min(1, (1 - u) * 1.7) + 0.2) {
                 dot(Math.round(x) + dx, Math.round(y) + dy, k, v);
                 break;
@@ -475,7 +570,7 @@
           const steps = Math.ceil(long / 2);
           let bend = 0;
           for (let i = 0; i < steps; i++) {
-            bend = clamp(bend + (roll() - 0.5) * 0.09, -0.08, 0.08);
+            bend = clamp(bend + (roll() - 0.5) * 0.05, -0.03, 0.03);
             angle += bend;
             x += Math.cos(angle) * 2;
             y += Math.sin(angle) * 2;
@@ -483,30 +578,27 @@
             for (let dy = -Math.ceil(r); dy <= r; dy++) {
               for (let dx = -Math.ceil(r); dx <= r; dx++) if (dx * dx + dy * dy <= r * r) set(Math.round(x + dx), Math.round(y + dy), BARK);
             }
-            if (thick > 0.9 && i > 4 && i % 9 === 4) {
-              twig(x, y, angle + (i % 2 ? 1 : -1) * (0.5 + roll() * 0.5), long * (0.3 + roll() * 0.25), r * 0.55);
+            if (thick > 0.9 && i > 8 && i % 9 === 4) {
+              twig(x, y, angle + (i % 2 ? 1 : -1) * (0.5 + roll() * 0.4), long * (0.22 + roll() * 0.2), r * 0.5);
             }
-            if (thick < 1.6 && roll() < 0.26) leaves.push([x, y, angle + (roll() - 0.5) * 2.4]);
+            if (thick < 1.8 && i > steps * 0.3 && roll() < 0.2) leaves.push([x, y, angle + (roll() - 0.5) * 2.4]);
           }
           leaves.push([x, y, angle]);
         };
         for (const [x, y, angle, long, thick] of place.limbs) twig(x * w, y * h, angle, long * S, thick * S);
         for (const [x, y, angle] of leaves) {
           const tone = roll() < 0.4 ? LEAF : LEAF + 1;
-          const r = (6 + roll() * 4.5) * S;
+          const r = (6.5 + roll() * 5) * S;
           maple((a, b) => set(a, b, tone), x + Math.cos(angle) * r * 0.5, y + Math.sin(angle) * r * 0.5, r, angle);
         }
       }
       // Clouds, as a picture of 256 by 256 that repeats: how white the sky is, from 0 to 20.
-      const clouds = new Uint8Array(65536);
-      for (let y = 0, i = 0; y < 256; y++) {
-        for (let x = 0; x < 256; x++, i++) {
-          const [a, b] = [x / 256, y / 256]; // two copies faded into each other hide the seam
-          const at = (u, v) => fbm(u * 3.2, v * 5, 40, 3);
-          const n = lerp(lerp(at(a, b), at(a - 1, b), a), lerp(at(a, b - 1), at(a - 1, b - 1), a), b);
-          clouds[i] = clamp(n * 5 + 0.35, 0, 1) * 20;
-        }
-      }
+      const puff = (u, v) => fbm(u * 3.2, v * 5, 40, 3);
+      const clouds = Uint8Array.from(coarse(256, 256, 4, (x, y) => {
+        const a = x / 256; // two copies faded into each other hide the seam
+        const b = y / 256;
+        return lerp(lerp(puff(a, b), puff(a - 1, b), a), lerp(puff(a, b - 1), puff(a - 1, b - 1), a), b);
+      }), (n) => clamp(n * 6 + 0.2, 0, 1) * 20);
 
       // ---- lily pads and flowers -------------------------------------------------
       function sprite(size, dot) {
@@ -533,7 +625,7 @@
           return PAD0 + clamp(Math.round(l + (BAYER[(y & 7) * 8 + (x & 7)] - 0.5) * 0.4), 0, 5);
         });
         softSpot(dim, x * w - SUN.x * 17 * S, y * h - SUN.y * 17 * S, R, 1);
-        return { x: x * w, y: y * h, r: R, look, n };
+        return { x: x * w, y: y * h, look, n };
       });
       // A water lily: rings of pointed petals. `wide` from 0, a bud, to 1, fully open.
       const lily = (R, white, wide) => {
@@ -541,16 +633,15 @@
         const petals = [];
         for (const [ring, count, long, thick] of [[0, 9, 1, 0.3], [1, 8, 0.78, 0.27], [2, 7, 0.52, 0.22]]) {
           for (let k = 0; k < count; k++) {
-            petals.push([((k + ring * 0.5) / count) * TAU + ring * 0.2, long * R * lerp(0.42, 1, wide), thick * R * lerp(0.7, 1, wide), ring]);
+            const angle = ((k + ring * 0.5) / count) * TAU + ring * 0.2;
+            petals.push({ ax: Math.cos(angle), ay: Math.sin(angle), long: long * R * lerp(0.42, 1, wide), thick: thick * R * lerp(0.7, 1, wide), ring });
           }
         }
         return sprite(R + 1, (dx, dy) => {
           const d = Math.hypot(dx, dy) / R;
           if (d < 0.2 * wide) return STAMEN0 + (d < 0.1 ? 2 : (dx + dy) & 1);
           let c = 0;
-          for (const [angle, long, thick, ring] of petals) {
-            const ax = Math.cos(angle);
-            const ay = Math.sin(angle);
+          for (const { ax, ay, long, thick, ring } of petals) {
             const u = (dx * ax + dy * ay) / long;
             const v = dy * ax - dx * ay;
             if (u < 0 || u > 1) continue;
@@ -564,22 +655,47 @@
         });
       };
       const flowers = place.flowers.map(([pad, x, y, r, white, late]) => ({
-        pad: pads[pad], x: x * S, y: y * S, looks: [0, 0.33, 0.66, 1].map((o) => lily(r * S, white, o)), late, wide: late && !done ? 0 : 1,
+        pad: pads[pad], x: x * S, y: y * S, late, wide: late && !done ? 0 : 1,
+        looks: [0, 0.33, 0.66, 1].map((o) => (late || o === 1 ? lily(r * S, white, o) : null)),
       }));
+
+      // Fallen leaves of the maple, that drift and turn. Each look is one direction.
+      const fallen = Array.from({ length: 24 }, (_, n) => {
+        const R = 8.5 * S;
+        const look = sprite(R + 1, () => 0);
+        const mid = look.n >> 1;
+        maple((x, y, k, v) => {
+          const c = RED0 + (v < 0.5 ? 3 : (k - 3) * Math.sign(SUN.x + 0.1) > 0 ? 1 : 2);
+          if (Math.abs(x) <= mid && Math.abs(y) <= mid) look.dots[(y + mid) * look.n + x + mid] = c;
+        }, 0, 0, R, (n / 24) * TAU);
+        return look;
+      });
+      const leaves = place.leaves.map(([x, y], n) => ({ x: x * w, y: y * h, turn: n * 1.9, spin: 0.1 - 0.07 * n }));
+      function driftLeaf(leaf, dt) {
+        const k = cell(leaf.x, leaf.y);
+        leaf.x += (-2.1 * pace - clamp((now[k + 1] - now[k - 1]) * 60, -14, 14)) * dt;
+        leaf.y += (1.3 * pace - clamp((now[k + W] - now[k - W]) * 60, -14, 14)) * dt;
+        leaf.turn += leaf.spin * pace * dt;
+        if (!keep[k]) leaf.x += 6 * dt;
+        if (leaf.x < -9) leaf.x = w + 8;
+        if (leaf.y > h + 9) leaf.y = -8;
+      }
 
       // ---- colours of this moment ------------------------------------------------
       // Three tables: as it is, in a ring of gold, and after the light was found.
       const tables = [0, 1, 2].map(() => new Uint32Array(SHELF * SKY.length));
+      const gilt = [0, 0, 0];
       function fillTable(table, sun, gold) {
         for (let n = 0; n < SKY.length; n++) {
           const [c, much] = SKY_RGB[n];
           for (let i = 0; i < BASE.length; i++) {
             let out = 0;
+            const bright = lerp(BASE[i][0] * 0.3 + BASE[i][1] * 0.6 + BASE[i][2] * 0.1, c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, much) / 64;
+            const at = Math.min(GILD.length - 2, bright | 0);
+            for (let part = 0; part < 3; part++) gilt[part] = lerp(GILD[at][part], GILD[at + 1][part], bright - at);
             for (let part = 2; part >= 0; part--) {
-              let v = lerp(BASE[i][part], c[part], much);
-              v = lerp(v, SHADE[part], (1 - sun) * 0.3);
-              v = lerp(v, GILD[part], gold * (0.1 + (v / 255) * 0.35)) * (1 + gold * 0.16);
-              out = (out << 8) | clamp(v, 0, 255);
+              const v = lerp(lerp(BASE[i][part], c[part], much), SHADE[part], (1 - sun) * 0.3);
+              out = (out << 8) | clamp(lerp(v, gilt[part], gold), 0, 255);
             }
             table[n * SHELF + i] = out | 0xff000000;
           }
@@ -592,7 +708,7 @@
       const under = new Uint16Array(px); // the bottom and the koi
       const shade = new Float32Array(cells); // of the koi, on the bottom
       const newKoi = (name, x, y, heading, long, depth, n) => ({
-        name, n, x, y, heading, long, depth, layer: depth, wide: long * (name === "lamp" ? 0.135 : 0.128),
+        n, x, y, heading, long, depth, layer: depth, wide: long * (name === "lamp" ? 0.135 : 0.128),
         skin: paintSkin(KOI[name] || ["l"], n * 3), fin: FAMILIES.indexOf(FINS[name] || "fin"),
         angles: Float32Array.from({ length: BONES }, (_, i) => heading + Math.sin(i / 8 + n * 1.3) * 0.4 * (i / BONES)),
         px: new Float32Array(BONES), py: new Float32Array(BONES), nx: new Float32Array(BONES), ny: new Float32Array(BONES),
@@ -728,11 +844,14 @@
         const g = lerp(GIRTH[i], GIRTH[i + 1], f) * k.wide * v;
         const x = Math.floor(lerp(k.px[i], k.px[i + 1], f) + k.nx[i] * g);
         const y = Math.floor(lerp(k.py[i], k.py[i + 1], f) + k.ny[i] * g);
-        if (x >= 0 && y >= 0 && x < w && y < h) under[y * w + x] = colour;
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const i2 = y * w + x;
+        if (colour > 0) under[i2] = colour;
+        else under[i2] = ink + ((under[i2] - ink) & 60) + 1; // the shaded colour of the scales there
       };
       function drawKoi(k) {
-        ink = FISH0 + Math.min(DEPTHS - 1, Math.floor(k.depth * DEPTHS)) * FAMILY * 4;
-        finInk = ink + k.fin * 4;
+        ink = k === old ? LAMP0 : FISH0 + Math.min(DEPTHS - 1, Math.floor(k.depth * DEPTHS)) * FAMILY * 4;
+        finInk = k === old ? LAMP0 + 4 : ink + k.fin * 4;
         skin = k.skin;
         const { px, py, nx, ny } = k;
         body(k, -SUN.x * 6 * S, -SUN.y * 6 * S, paintOver);
@@ -752,7 +871,7 @@
         // The fin along the back, which leans over in a turn, and the eyes.
         const lean = clamp(k.turn * 0.16 + k.power * 0.1 * Math.sin(k.beat - 2.6), -0.22, 0.22);
         for (let u = 0.34; u < 0.68; u += 0.5 / k.long) {
-          spot(k, u, lean * Math.sin(((u - 0.34) / 0.34) * 2.6), finInk + (u < 0.4 ? 2 : 1));
+          spot(k, u, lean * Math.sin(((u - 0.34) / 0.34) * 2.6), -1);
         }
         for (let u = 0.085; u < (k.long > 60 ? 0.11 : 0.09); u += 0.015) {
           spot(k, u, 0.84, ink + 2 * 4);
@@ -769,6 +888,7 @@
       let won = done ? 1e3 : -1; // seconds since the old one touched the pointer
       let touchX = homeX;
       let touchY = homeY;
+      const ringSize = Math.min(92 * S, w * 0.36, h * 0.33);
       const wrap = (a) => a - TAU * Math.round(a / TAU);
       // The way to go to swim around x, y at a distance r.
       const around = (k, x, y, r, spin) => {
@@ -779,6 +899,10 @@
         // Away from the stones and from others at the same depth.
         let [ax, ay] = [Math.cos(want), Math.sin(want)];
         const [nose, noseY] = [k.x + Math.cos(k.heading) * k.long * 0.35, k.y + Math.sin(k.heading) * k.long * 0.35];
+        if (k !== old || won >= 0) { // and back into the picture
+          ax += 3 * (clamp(1 - nose / (24 * S)) - clamp(1 - (w - nose) / (24 * S)));
+          ay += 3 * (clamp(1 - noseY / (24 * S)) - clamp(1 - (h - noseY) / (24 * S)));
+        }
         for (const s of stones) {
           const d = inStone(s, nose, noseY);
           if (d < 1.5) {
@@ -796,13 +920,13 @@
           ax += (dx / d) * near * 1.4;
           ay += (dy / d) * near * 1.4;
         }
-        const sharp = lerp(0.55, 2.1, hurry) * Math.sqrt(90 / k.long);
+        const sharp = lerp(0.55, 2.1, Math.max(hurry, k.nimble || 0)) * Math.sqrt(90 / k.long);
         const turn = clamp(wrap(Math.atan2(ay, ax) - k.heading) * 1.5, -sharp, sharp);
         k.turn += (turn - k.turn) * (1 - Math.exp(-dt * lerp(2.2, 6, hurry)));
         k.heading += k.turn * dt;
 
         // A few strokes of the tail, then a glide.
-        const cruise = k.long * lerp(0.24, 1.15, hurry) * lerp(1, 0.55, calm) * pace;
+        const cruise = k.long * lerp(0.24, 1.15, hurry) * lerp(1, 0.55, calm) * pace * (k.haste || 1);
         if (k.speed < cruise * 0.72) k.kick = true;
         if (k.speed > cruise * 1.3) k.kick = false;
         const power = k.kick ? lerp(0.85, 1.25, hurry) : 0.14 + Math.abs(k.turn) * 0.2;
@@ -835,10 +959,12 @@
           const d = Math.hypot(f.x - k.px[0], f.y - k.py[0]);
           if (d < near) [near, best] = [d, f];
         }
+        k.haste = 1;
         if (won >= 0 && won < CIRCLE) {
-          const slot = around(k, touchX, touchY, (62 + (k.n % 3) * 17) * S, 1);
-          want = slot;
-          hurry = clamp(1 - won / 3) * 0.25;
+          // One great circle, with the same space between all of them, led by the old one.
+          want = around(k, touchX, touchY, ringSize * (1 + 0.1 * Math.sin(k.n * 2.4)), 1);
+          const place = Math.atan2(old.y - touchY, old.x - touchX) - ((k.slot + 1) / all.length) * TAU;
+          k.haste = 1.25 + clamp(wrap(place - Math.atan2(k.y - touchY, k.x - touchX)), -0.8, 1.6);
         } else if (best && best.age > 0.35 + k.n * 0.12 && near < 260 * S) {
           want = Math.atan2(best.y - k.py[0], best.x - k.px[0]);
           hurry = clamp(near / (60 * S), 0.25, 0.9);
@@ -855,14 +981,15 @@
         } else {
           k.bored -= dt;
           if (k.bored < 0 || Math.hypot(k.goalX - k.x, k.goalY - k.y) < 26 * S) {
-            // Somewhere new, of a few places the one that is most straight ahead.
-            let straight = 9;
-            for (let n = 0; n < 4; n++) {
+            // Somewhere new: of a few places one that is straight ahead and where nobody else goes.
+            let least = 1e9;
+            for (let n = 0; n < 6; n++) {
               const [a, r] = [roll() * TAU, Math.sqrt(roll())];
               const x = homeX + Math.cos(a) * r * place.home[2] * w;
               const y = homeY + Math.sin(a) * r * place.home[3] * h;
-              const off = Math.abs(wrap(Math.atan2(y - k.y, x - k.x) - k.heading));
-              if (off < straight) [straight, k.goalX, k.goalY] = [off, x, y];
+              let bad = Math.abs(wrap(Math.atan2(y - k.y, x - k.x) - k.heading));
+              for (const o of shoal) if (o !== k) bad += 1.2 * Math.max(0, 1 - Math.hypot(o.goalX - x, o.goalY - y) / (90 * S));
+              if (bad < least) [least, k.goalX, k.goalY] = [bad, x, y];
             }
             k.bored = 7 + roll() * 6;
             if (roll() < 0.12) k.speed += k.long * 0.7 * pace; // a sudden small burst
@@ -879,6 +1006,7 @@
       let trust = 0;
       let shy = 0; // seconds until it dares to come out again
       let fed = 0; // seconds for which it remembers that there was food
+      let late = 0; // seconds since it trusts the visitor completely
       function watch(pointer, dt) {
         mouse.moved = 0;
         if (pointer) {
@@ -887,75 +1015,97 @@
           const dx = pointer.x - mouse.restX;
           const dy = pointer.y - mouse.restY;
           const far = Math.hypot(dx, dy);
-          if (far > TREMBLE) {
+          if (far > TREMBLE + 0.01) {
             mouse.moved = far - TREMBLE;
             mouse.restX += (dx / far) * mouse.moved;
             mouse.restY += (dy / far) * mouse.moved;
           }
-          mouse.x = pointer.x;
-          mouse.y = pointer.y;
-          mouse.rest = mouse.moved ? 0 : mouse.rest + dt;
-          const speed = Math.hypot(pointer.dx, pointer.dy);
-          if (mouse.moved) drop(pointer.x, pointer.y, 1.7, clamp(speed / 14, 0.05, 0.5));
+          // Where they swim to: the pointer, or if that is on a stone, the water next to it.
+          let ashore = 0;
+          do {
+            mouse.x = lerp(pointer.x, homeX, ashore);
+            mouse.y = lerp(pointer.y, homeY, ashore);
+            ashore += 0.05;
+          } while (ashore < 1 && stones.some((s) => inStone(s, mouse.x, mouse.y) < 1.45));
+          mouse.rest = mouse.moved > 0.2 ? 0 : mouse.rest + dt;
+          // A furrow from the last place to this one, in small steps.
+          const steps = Math.ceil(mouse.moved / 4);
+          for (let n = 0; n < steps; n++) {
+            drop(pointer.x - (pointer.dx * n) / steps, pointer.y - (pointer.dy * n) / steps, 2.1, 0.13);
+          }
         } else mouse.rest = 0;
         mouse.on = clamp(mouse.on + (pointer ? dt / 2 : -dt / 3));
-        if (done || won >= 0) return;
+        if (won >= 0 && won < CIRCLE) return;
         const still = pointer && mouse.rest > 0.4;
         calm = clamp(calm + (still ? dt / CALM : pointer ? 0 : -dt / 14) - (mouse.moved / S) * 0.004);
+        if (won >= 0) return;
         trust = clamp(trust + (still && calm > 0.2 ? (dt / TRUST) * (0.5 + calm * 0.8) : pointer ? 0 : -dt / 40) - (mouse.moved / S) * 0.0014,
           0, fed > 0 ? 1 : 0.42);
         fed -= dt;
-        shy = mouse.moved > 2.5 * S ? 2.5 : shy - dt;
+        shy = mouse.moved / dt > 140 * S ? 2.5 : shy - dt;
       }
       function thinkOld(dt) {
         const k = old;
         if (won >= 0) {
           if (won < CIRCLE) {
+            k.layer = 0.14;
             k.depth += (0.12 - k.depth) * dt;
-            swim(k, around(k, touchX, touchY, 70 * S, 1), 0, dt);
+            k.haste = 1.1;
+            k.nimble = 0.3;
+            swim(k, around(k, touchX, touchY, ringSize, 1), 0, dt);
           } else think(k, dt);
           return;
         }
         const out = shy > 0 ? 0 : smooth(0.16, 0.75, trust);
+        k.haste = lerp(0.6, 1, out);
         const x = lerp(hideX, mouse.x, out);
         const y = lerp(hideY, mouse.y, out);
-        const r = lerp(36 + trust * 60, 74, out) * lerp(1, 0.35, smooth(0.75, 1, trust)) * S;
+        const r = lerp(30 + trust * 60, 74, out) * lerp(1, 0.35, smooth(0.75, 1, trust)) * S;
         let want = around(k, x, y, r, 1);
         const nose = Math.hypot(k.px[0] - mouse.x, k.py[0] - mouse.y);
-        if (trust >= 1 && shy <= 0) want = Math.atan2(mouse.y - k.py[0], mouse.x - k.px[0]);
+        k.nimble = 0.4 * (1 - out);
+        if (trust >= 1 && shy <= 0) {
+          want = Math.atan2(mouse.y - k.py[0], mouse.x - k.px[0]);
+          k.nimble = 0.8;
+          k.haste = 0.9;
+        }
         k.depth += (lerp(0.42, 0.1, out) - k.depth) * dt * 0.6;
         const away = Math.hypot(k.x - hideX, k.y - hideY) / (90 * S);
         swim(k, want, shy > 0 ? clamp(away - 1, 0, 0.8) : 0.12 * out, dt);
-        if (trust >= 1 && mouse.on > 0 && nose < 14 * S) {
+        late = trust >= 1 ? late + dt : 0; // if it keeps missing, almost is enough
+        if (trust >= 1 && mouse.on > 0 && nose < Math.max(12, 14 * S) + Math.max(0, late - 6) * 3) {
           won = 0;
-          touchX = lerp(mouse.x, homeX, 0.35);
-          touchY = lerp(mouse.y, homeY, 0.35);
+          touchX = clamp(mouse.x, ringSize * 1.25, w - ringSize * 1.25);
+          touchY = clamp(mouse.y, ringSize * 1.25, h - ringSize * 1.25);
           speck.x = k.px[4];
           speck.y = k.py[4];
           drop(mouse.x, mouse.y, 4, 2.2);
+          const behind = (o) => (Math.atan2(old.y - touchY, old.x - touchX) - Math.atan2(o.y - touchY, o.x - touchX) + TAU * 2) % TAU;
+          [...shoal].sort((a, b) => behind(a) - behind(b)).forEach((o, n) => (o.slot = n));
         }
       }
 
       // ---- the lost light, inside the old one ----------------------------------------------
       const speck = { x: 0, y: 0, told: done };
-      function drawSpeck(t) {
+      function drawSpeck(t, dt) {
         if (speck.told) return;
         if (won < 0) {
           speck.x = old.px[6];
           speck.y = old.py[6];
         } else {
-          speck.x += (touchX - speck.x) * 0.02;
-          speck.y += (touchY - speck.y) * 0.02;
+          speck.x += (touchX - speck.x) * dt;
+          speck.y += (touchY - speck.y) * dt;
         }
-        const size = (won < 0 ? 5.5 : 9) * (1 + 0.16 * Math.sin(t * 1.7));
+        const size = lerp(5.5, 15, clamp(won / 2)) * (1 + 0.14 * Math.sin(t * 1.7));
         const [cx, cy] = [Math.round(speck.x), Math.round(speck.y)];
-        for (let y = -11; y <= 11; y++) {
-          for (let x = -11; x <= 11; x++) {
+        for (let y = -17; y <= 17; y++) {
+          for (let x = -17; x <= 17; x++) {
             const d = Math.hypot(x, y);
             if (d > size || cx + x < 0 || cx + x >= w || cy + y < 0 || cy + y >= h) continue;
             const i = (cy + y) * w + cx + x;
-            if (d < 1.5) pic.data[i] = CORE;
-            else if ((1 - d / size) * 1.1 > BAYER[((cy + y) & 7) * 8 + ((cx + x) & 7)]) pic.data[i] = HALO;
+            const th = BAYER[((cy + y) & 7) * 8 + ((cx + x) & 7)];
+            if (d < 1.5 || 1 - d / size > th * 0.6 + 0.4) pic.data[i] = CORE;
+            else if ((1 - d / size) * 1.1 > th) pic.data[i] = HALO;
           }
         }
       }
@@ -969,7 +1119,7 @@
         for (let k = j0 * W; k < j1 * W; k++) {
           const dark = shade[k] > dim[k] ? shade[k] : dim[k];
           const l = light[k] - 1;
-          blur[k] = (l < 0 ? l * 0.8 : l > 2.2 ? 3.1 : l * 1.4) * reach[k] * (1 - dark * 0.85) * (0.4 + 0.6 * sun) - dark * 1.7 * sun;
+          blur[k] = (l < 0 ? l * 0.7 : l > 2 ? 3.8 : l * 1.9) * reach[k] * (1 - dark * 0.85) * (0.4 + 0.6 * sun) - dark * 1.7 * sun;
         }
         for (let y = from, i = from * w; y < to; y++) {
           const r1 = ((y >> 1) + 1) * W;
@@ -1012,7 +1162,7 @@
               const dx = i * 2 - 2 - mouse.x;
               const dy = j * 2 - 2 - mouse.y;
               const d = Math.sqrt(dx * dx + dy * dy);
-              const g = Math.min(2.1, Math.min((R - d) / 26, (d - 14) / 40));
+              const g = Math.min(2.1, Math.min((R - d) / 26, (d - 14) / 60));
               if (g > v) v = g;
             }
             glass[k] = v;
@@ -1021,21 +1171,52 @@
       }
       function paintSurface(t) {
         const out = pic.data;
+        const a = now; // held here because that makes the loops below a lot faster
+        const plain = table;
         const drift = Math.floor(t * 2.2 * pace);
-        const rowEnd = w - 1;
+        const golden = won >= 0 && won < 12;
         for (let j = 1; j < H - 1; j++) {
           for (let i = 1; i < W - 1; i++) {
             const k = j * W + i;
             const x0 = i * 2 - 2;
             const y0 = j * 2 - 2;
-            const gx = now[k + 1] - now[k - 1];
-            const gy = now[k + W] - now[k - W];
+            const gx = a[k + 1] - a[k - 1];
+            const gy = a[k + W] - a[k - W];
             const sx = swellX[k];
             const sy = swellY[k];
-            const rough = gx > 0.006 || gx < -0.006 || gy > 0.006 || gy < -0.006;
             const sky = glass[k];
-            let T = table;
-            if (won >= 0 && won < 8) T = tables[goldAt(x0, y0)];
+            const T = golden ? tables[goldAt(x0, y0)] : plain;
+            const rough = (gx > 0.014 || gx < -0.014 || gy > 0.014 || gy < -0.014) && j > 1 && j < H - 2;
+            if (!rough && !land[k]) { // most of the water: one bend for four pixels
+              const p = y0 * w + x0;
+              const q = p + Math.floor(sy * 4 + 0.5) * w + Math.floor(sx * 4 + 0.5);
+              if (sky < 0.2) {
+                out[p] = T[SHELF + under[q]];
+                out[p + 1] = T[SHELF + under[q + 1]];
+                out[p + w] = T[SHELF + under[q + w]];
+                out[p + w + 1] = T[SHELF + under[q + w + 1]];
+                continue;
+              }
+              const mx = x0 + Math.floor(sx * 16);
+              const my = y0 + Math.floor(sy * 16);
+              const m0 = clamp(my, 0, h - 2) * w + clamp(mx, 0, w - 2);
+              const tilt = 1.5 + (gx * SUN.x + gy * SUN.y) * GLINT;
+              for (let n = 0; n < 4; n++) {
+                const o = n > 1 ? w + n - 2 : n;
+                const c = under[q + o];
+                const m = mirror[m0 + o];
+                const th = BAYER[((y0 + (n >> 1)) & 7) * 8 + ((x0 + (n & 1)) & 7)] - 0.5;
+                let step = 1;
+                if (c >= LAMP0) step = 1;
+                else if (m) step = sky + th * 0.3 > 0.9 ? m : 1;
+                else {
+                  const white = clouds[(((my + (n >> 1)) & 255) << 8) | ((mx + drift + (n & 1)) & 255)];
+                  step = Math.min(5, (tilt + th * SKY_DITHER + sky * (0.38 + white * 0.055)) | 0);
+                }
+                out[p + o] = T[step * SHELF + c];
+              }
+              continue;
+            }
             for (let n = 0; n < 4; n++) {
               const x = x0 + (n & 1);
               const y = y0 + (n >> 1);
@@ -1050,26 +1231,25 @@
               if (rough) { // between the cells, so that the rings are fine lines
                 const o = n & 1 ? k + 1 : k - 1;
                 const q = n > 1 ? W : -W;
-                ax = (gx * 9 + (now[o + 1] - now[o - 1] + now[k + q + 1] - now[k + q - 1]) * 3 + now[o + q + 1] - now[o + q - 1]) / 16;
-                ay = (gy * 9 + (now[o + W] - now[o - W] + now[k + q + W] - now[k + q - W]) * 3 + now[o + q + W] - now[o + q - W]) / 16;
+                ax = (gx * 9 + (a[o + 1] - a[o - 1] + a[k + q + 1] - a[k + q - 1]) * 3 + a[o + q + 1] - a[o + q - 1]) / 16;
+                ay = (gy * 9 + (a[o + W] - a[o - W] + a[k + q + W] - a[k + q - W]) * 3 + a[o + q + W] - a[o + q - W]) / 16;
               }
-              let u = (x + ax * BEND + sx * 4 + 0.5) | 0;
-              let v = (y + ay * BEND + sy * 4 + 0.5) | 0;
-              u = u < 0 ? 0 : u > rowEnd ? rowEnd : u;
+              let u = Math.floor(x + ax * BEND + sx * 4 + 0.5);
+              let v = Math.floor(y + ay * BEND + sy * 4 + 0.5);
+              u = u < 0 ? 0 : u >= w ? w - 1 : u;
               v = v < 0 ? 0 : v >= h ? h - 1 : v;
               const c = under[v * w + u];
               const th = BAYER[(y & 7) * 8 + (x & 7)] - 0.5;
               let leaf = 0;
               let step = 1.5 + (ax * SUN.x + ay * SUN.y) * GLINT + th * DITHER;
               if (sky > 0.2 && c < LAMP0) {
-                let mx = (x + ax * 40 + sx * 16) | 0;
-                let my = (y + ay * 40 + sy * 16) | 0;
-                mx = mx < 0 ? 0 : mx > rowEnd ? rowEnd : mx;
+                let mx = Math.floor(x + ax * 40 + sx * 16);
+                let my = Math.floor(y + ay * 40 + sy * 16);
+                mx = mx < 0 ? 0 : mx >= w ? w - 1 : mx;
                 my = my < 0 ? 0 : my >= h ? h - 1 : my;
                 const m = mirror[my * w + mx];
-                if (m) {
-                  if (sky + th > 0.8) leaf = m;
-                } else step += sky * (0.62 + clouds[((my & 255) << 8) | ((mx + drift) & 255)] * 0.045);
+                if (!m) step += sky * (0.38 + clouds[((my & 255) << 8) | ((mx + drift) & 255)] * 0.055) - th * (DITHER - SKY_DITHER);
+                else if (sky + th * 0.3 > 0.9) leaf = m;
               }
               step = leaf || (step < 0 ? 0 : step > 5 ? 5 : step | 0);
               out[p] = T[step * SHELF + c];
@@ -1080,11 +1260,13 @@
       // Which table colours the water when the rings of gold run over it.
       let reachAll = 1; // pixels from the touch to the farthest corner
       function goldAt(x, y) {
-        const behind = (won / 4.6) * reachAll - Math.hypot(x - mouse.goldX, y - mouse.goldY) + (BAYER[((y >> 1) & 7) * 8 + ((x >> 1) & 7)] - 0.5) * 6;
-        if (behind < 0) return 0;
-        return behind < 20 || (behind > 44 && behind < 56) || (behind > 82 && behind < 89) ? 1 : 2;
+        const far = Math.hypot(x - mouse.goldX, y - mouse.goldY) - BAYER[((y >> 1) & 7) * 8 + ((x >> 1) & 7)] * 6;
+        if (far < ((won - 7) / 4) * reachAll) return 2; // the morning comes back, a little warmer
+        const behind = (won / 4.4) * reachAll - far;
+        return behind > 78 || (behind > 36 && behind < 58) || (behind > 0 && behind < 16) ? 1 : 0;
       }
       function put(look, x, y, shadow) {
+        const golden = won >= 0 && won < 12;
         const { n, dots } = look;
         const x0 = Math.round(x) - (n >> 1);
         const y0 = Math.round(y) - (n >> 1);
@@ -1093,19 +1275,118 @@
             const c = dots[j * n + i];
             if (!c) continue;
             const p = (y0 + j) * w + x0 + i;
-            pic.data[p] = shadow ? table[under[p]] : table[SHELF + c];
+            const T = golden ? tables[goldAt(x0 + i, y0 + j)] : table;
+            pic.data[p] = shadow ? T[under[p]] : T[SHELF + c];
           }
         }
       }
 
+      // One of the small visitors, turned and at any size. `into` is the picture, or what is under water.
+      function stamp(rows, x, y, angle, size, into, shelf) {
+        const c = Math.cos(angle) / size;
+        const s = Math.sin(angle) / size;
+        const R = Math.ceil(10 * size);
+        const [x0, y0] = [Math.round(x), Math.round(y)];
+        for (let dy = -R; dy <= R; dy++) {
+          for (let dx = -R; dx <= R; dx++) {
+            if (x0 + dx < 0 || x0 + dx >= w || y0 + dy < 0 || y0 + dy >= h) continue;
+            const row = rows[Math.round(Math.abs(dy * c - dx * s))];
+            const letter = row && row[Math.round(dx * c + dy * s + row.length / 2 - 0.5)];
+            if (!letter || letter === ".") continue;
+            const i = (y0 + dy) * w + x0 + dx;
+            const T = won >= 0 && won < 12 ? tables[goldAt(x0, y0)] : table;
+            if (into === under) under[i] = DOTS[letter];
+            else if (shelf) pic.data[i] = T[SHELF + DOTS[letter]];
+            else pic.data[i] = T[under[i]];
+          }
+        }
+      }
+
+      // ---- small rare things ---------------------------------------------------------
+      const rare = { kind: -1, next: 0, age: 0, wait: reduced ? 1e9 : 11 };
+      const LASTS = [24, 9, 12, 14]; // a dragonfly, the frog, a shower, a cloud
+      const rain = [];
+      const fly = { x: 0, y: 0, angle: 0, up: 1 };
+      const frogs = place.frog.map(([pad, x, y, heading]) => ({ x: pads[pad].x + x * S, y: pads[pad].y + y * S, heading }));
+      const frog = { at: 0, x: frogs[0].x, y: frogs[0].y, angle: frogs[0].heading, art: FROG, size: S, wet: false };
+      function rareThings(dt) {
+        const quiet = calm > 0.25 && won < 0; // nothing that disturbs a still pond
+        if (rare.kind < 0) {
+          rare.wait -= dt;
+          if (quiet && calm > 0.4 && rare.wait < RARE - 6) [rare.kind, rare.age] = [0, 0];
+          else if (rare.wait < 0 && !quiet) [rare.kind, rare.age, rare.next] = [rare.next, 0, (rare.next + 1) % 4];
+          return;
+        }
+        rare.age += dt;
+        const age = rare.age;
+        if (rare.kind === 0) {
+          // It darts from place to place, stands in the air, sits on a leaf, and leaves.
+          const perch = pads[place.perch];
+          const stops = [
+            [w + 20, h * 0.3], [w * 0.8, h * 0.42], [w * 0.66, h * 0.7], [perch.x - 3 * S, perch.y - 4 * S],
+            [perch.x - 3 * S, perch.y - 4 * S], [w * 0.72, h * 0.5], [w * 0.55, -30],
+          ];
+          const legs = [0, 1.8, 3.8, 5.8, 18, 20, 22.5];
+          let n = 0;
+          while (n < 5 && age > legs[n + 1]) n++;
+          const go = smooth(0, n === 3 ? 1 : 0.6, (age - legs[n]) / (legs[n + 1] - legs[n]));
+          const [from, to] = [stops[n], stops[n + 1]];
+          if (n !== 3) fly.angle += wrap(Math.atan2(to[1] - from[1], to[0] - from[0]) - fly.angle) * Math.min(1, dt * 6);
+          fly.x = lerp(from[0], to[0], go);
+          fly.y = lerp(from[1], to[1], go) + (n === 3 ? 0 : Math.sin(age * 5) * 1.2);
+          fly.up = n === 3 ? 0 : n === 2 ? 1 - go : n === 4 ? go : 1;
+        } else if (rare.kind === 1) {
+          const [from, to] = [frogs[frog.at], frogs[1 - frog.at]];
+          const dive = [from.x + (homeX - from.x) * 0.3, from.y + (homeY - from.y) * 0.3];
+          const hop = (ax, ay, bx, by, at) => {
+            [frog.x, frog.y, frog.angle] = [lerp(ax, bx, at), lerp(ay, by, at), Math.atan2(by - ay, bx - ax)];
+            frog.size = S * (1 + 0.5 * Math.sin(at * Math.PI));
+            frog.art = LEAP;
+          };
+          const wasWet = frog.wet;
+          const shore = [lerp(to.x, dive[0], 0.35), lerp(to.y, dive[1], 0.35)];
+          frog.wet = age > 0.55 && age < 7;
+          if (age <= 0.55) hop(from.x, from.y, dive[0], dive[1], age / 0.55);
+          else if (frog.wet) {
+            hop(dive[0], dive[1], shore[0], shore[1], smooth(0.4, 6.6, age));
+            frog.size = S;
+            frog.art = Math.sin(age * 5) > 0 ? LEAP : FROG;
+          } else if (age < 7.4) hop(shore[0], shore[1], to.x, to.y, (age - 7) / 0.4);
+          else [frog.x, frog.y, frog.angle, frog.art, frog.size] = [to.x, to.y, to.heading, FROG, S];
+          if (wasWet !== frog.wet) drop(frog.x, frog.y, frog.wet ? 3 : 2, frog.wet ? 1.9 : 0.8);
+        } else if (rare.kind === 2) {
+          if (quiet) rare.age = Math.max(rare.age, 9);
+          const much = smooth(0, 3, age) * smooth(11, 8, age) * 17 * dt * (px / 144000);
+          for (let n = much; n > roll(); n--) {
+            const [x, y] = [roll() * w, roll() * h];
+            drop(x, y, 1.9, 0.75);
+            if (rain.length > 9) rain.shift();
+            rain.push(Math.floor(y) * w + Math.floor(x));
+          }
+        }
+        if (rare.age < LASTS[rare.kind]) return;
+        if (rare.kind === 1) frog.at = 1 - frog.at;
+        rare.kind = -1;
+        rare.wait = RARE - 12 + roll() * 8;
+        rain.length = 0;
+      }
+      let filled = 1;
+      function changeLight(dt) {
+        const dull = won >= 0 && won < CIRCLE ? 1 : rare.kind === 2 ? 0.5 : rare.kind === 3 ? 0.25 : 1;
+        sun += (rare.kind >= 0 && rare.age > LASTS[rare.kind] - 4 ? 1 - sun : dull - sun) * dt * 0.8;
+        if (Math.abs(sun - filled) < 0.02) return;
+        filled = sun;
+        fillTable(tables[won < 0 ? 0 : 2], sun, won < 0 ? 0 : AFTER);
+      }
+
       fillTable(tables[0], 1, 0);
-      fillTable(tables[1], 1, 1);
-      fillTable(tables[2], 1, 0.22);
+      fillTable(tables[1], 1, 0.92);
+      fillTable(tables[2], 1, AFTER);
       if (done) table = tables[2];
       drop(w * 0.7, h * 0.4, 3, 1.2);
-      for (let i = 0; i < 50; i++) stepWater(WAVE_LIFE);
+      for (let i = 0; i < 40; i++) stepWater(WAVE_LIFE);
       drop(w * 0.36, h * 0.6, 3, 1);
-      for (let i = 0; i < 30; i++) stepWater(WAVE_LIFE);
+      for (let i = 0; i < 25; i++) stepWater(WAVE_LIFE);
       throwLight(0, 0, 1);
       throwLight(1, 0, 1);
       for (const k of all) {
@@ -1128,7 +1409,7 @@
             }
             won += dt;
             if (won > 0.5 && won < 6) calm = Math.max(0, calm - dt * 0.3);
-            if (won > 8) table = tables[2];
+            if (won > 12) table = tables[2];
             if (won > 5 && !speck.told) {
               speck.told = true;
               found(speck.x, speck.y);
@@ -1136,6 +1417,8 @@
           }
           clock += dt;
           for (; clock >= 1 / 60; clock -= 1 / 60) stepWater(lerp(WAVE_LIFE, 0.97, won < 0 ? calm : 0));
+          rareThings(dt);
+          changeLight(dt);
           for (const k of shoal) think(k, dt);
           thinkOld(dt);
           for (const k of all) pose(k);
@@ -1148,28 +1431,39 @@
           half = 1 - half;
           under.set(floor);
           warmFloor();
+          if (frog.wet) stamp(LEAP, frog.x, frog.y, frog.angle, S, under);
           all.sort((a, b) => b.depth - a.depth);
           for (const k of all) drawKoi(k);
           spreadGlass();
           paintSurface(t);
-          if (won < 0) drawSpeck(t);
+          if (won < 0) drawSpeck(t, dt);
+          for (const leaf of leaves) {
+            driftLeaf(leaf, dt);
+            const look = fallen[((Math.round((leaf.turn / TAU) * 24) % 24) + 24) % 24];
+            put(look, leaf.x - 1, leaf.y + 2, true);
+            put(look, leaf.x, leaf.y);
+          }
+          if (rare.kind === 0) stamp(DRAGONFLY, fly.x - 14 * S * fly.up, fly.y + 18 * S * fly.up, fly.angle, 1, pic, false);
           for (const p of pads) {
-            const x = p.x + 1.3 * Math.sin(t * 0.21 + p.n * 2);
-            const y = p.y + 1.3 * Math.sin(t * 0.17 + p.n * 3);
-            put(p.look, x - 1.5, y + 2, true);
-            put(p.look, x, y);
+            p.nowX = p.x + 1.3 * Math.sin(t * 0.21 + p.n * 2);
+            p.nowY = p.y + 1.3 * Math.sin(t * 0.17 + p.n * 3);
+            put(p.look, p.nowX - 1.5, p.nowY + 2, true);
+            put(p.look, p.nowX, p.nowY);
           }
           for (const f of flowers) {
             if (f.late && won > 1) f.wide = Math.min(1, f.wide + dt * 0.4);
-            put(f.looks[Math.round(f.wide * 3)], f.pad.x + f.x, f.pad.y + f.y);
+            put(f.looks[Math.round(f.wide * 3)], f.pad.nowX + f.x, f.pad.nowY + f.y);
           }
           for (let n = food.length - 1; n >= 0; n--) {
             const f = food[n];
             f.age += dt;
             if (f.age > 25) food.splice(n, 1);
-            else if (f.age > 0) pic.set(f.x, f.y, table[SHELF + STAMEN0 + (n % 3)]);
+            else for (let k = 0; k < 4; k++) pic.set(f.x + (k & 1), f.y + (k >> 1), table[SHELF + STAMEN0 + [2, 1, 1, 0][k]]);
           }
-          if (won >= 0) drawSpeck(t);
+          if (!frog.wet) stamp(frog.art, frog.x, frog.y, frog.angle, frog.size, pic, true);
+          if (rare.kind === 0) stamp(DRAGONFLY, fly.x, fly.y, fly.angle, 1, pic, true);
+          for (const i of rain) pic.data[i] = table[SHELF + LILY0 + 4];
+          if (won >= 0) drawSpeck(t, dt);
           pic.show();
         },
         press(x, y) {
