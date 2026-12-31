@@ -23,6 +23,7 @@
   };
   const ONE_LOUD = {
     peek: 0.12, fall: 0.7, rise: 0.7, found: 0.4, purr: 0.19, creak: 0.14, paper: 0.24, night: 0.05,
+    whistle: 0.1,
   };
 
   const AHEAD = 1.6; // seconds that are planned ahead, so that a busy page is never heard
@@ -993,6 +994,20 @@
       const board = body(touches(long + 0.2, hits, 0.0007), uneven(wood, 0.5));
       k.once(board, k.way(1, [k.filter("lowpass", 3200)], 0.5), k.start, 1, either(0.5));
       return long + 0.2;
+    },
+
+    // The toy train: two little pipes at once, blown twice.
+    whistle(k) {
+      const high = pick([0.97, 1.03]);
+      const blow = (long) =>
+        shaped(long, (t, part) => {
+          const breath = Math.min(1, part * 14) * Math.min(1, (1 - part) * 7);
+          const pitch = high * (0.97 + 0.03 * Math.min(1, part * 9));
+          const pipes = [880, 1108].map((f) => Math.sin(Math.PI * 2 * f * pitch * t) + 0.12 * Math.sin(Math.PI * 6 * f * pitch * t));
+          return breath * (0.4 * (pipes[0] + pipes[1]) + either(0.12));
+        });
+      k.once(together([[0, 1, blow(0.16)], [0.24, 1, blow(0.42)]]), k.way(1, [k.filter("lowpass", 3000)], 0.35), k.start);
+      return 0.7;
     },
 
     // A page is turned: it is lifted, slides over the others, and falls flat.

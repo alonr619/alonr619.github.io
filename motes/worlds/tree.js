@@ -533,7 +533,7 @@
             if (d > 1.6) continue;
             const much = WIND.pointer * Math.exp(-d * d * 1.6);
             blowX[j * cols + i] = clamp(blowX[j * cols + i] + pointer.dx * much, -1.8, 1.8);
-            blowY[j * cols + i] = clamp(blowY[j * cols + i] + pointer.dy * much, -1.8, 1.8);
+            blowY[j * cols + i] = clamp(blowY[j * cols + i] + pointer.dy * much * (pointer.dy > 0 ? 0.3 : 1), -1.8, 1.8); // the hand has to come down again
           }
         }
       }

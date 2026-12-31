@@ -11,7 +11,8 @@
 //
 //   frame(t, dt, pointer)        draws the picture. t is the time in seconds since the world
 //                                opened, dt the time since the last picture. pointer is
-//                                { x, y, down }, or null when there is none
+//                                { x, y, dx, dy, down }, or null when there is none. dx and
+//                                dy are how far it came since the last picture
 //   press(x, y)                  a click or a tap
 //   close()                      the visitor has left
 //   caption()                    gives a third line of text
