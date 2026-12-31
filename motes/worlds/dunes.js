@@ -1254,7 +1254,6 @@
 
       // ---- once in a while -----------------------------------------------------------
       // A hawk is only a shadow on the sand, and a small dark bird against the sky.
-      const HAWK = ["...x...", "...x...", "xxxxxxx", ".xxxxx.", "...x...", "..xxx.."];
       function hawk(at) {
         const x = lerp(-0.9, 0.9, at) * 100, z = lerp(120, 84, at) + 9 * Math.sin(at * 7);
         // every pixel near it asks whether its own bit of sand lies in the shadow, so it has no holes
@@ -1262,8 +1261,9 @@
         for (let py = Math.max(1, cy - much); py < Math.min(h, cy + much); py++) {
           for (let px = Math.max(0, cx - much); px < Math.min(w, cx + much); px++) {
             const i = py * w + px;
-            const c = Math.floor((eyeX + across[px] * Z[i] - x) / 1.26 + 3.5), r = Math.floor((z - Z[i]) / 1.9 + 3);
-            if (HZ[i] > Z[i] && r >= 0 && r < 6 && HAWK[r][c] === "x") data[i] = palette[darker(i)];
+            const side = Math.abs(eyeX + across[px] * Z[i] - x), along = Z[i] - z;
+            const wing = Math.abs(along + side * 0.45 - 1) < 1.5 - side * 0.3, body = side < 0.5 - along * 0.12 && Math.abs(along) < 3;
+            if (HZ[i] > Z[i] && (wing || body)) data[i] = palette[darker(i)];
           }
         }
         const by = Math.round(horizon * (0.62 - 0.25 * at)), bx = Math.round(lerp(-0.05, 1.05, at) * w), flap = Math.sin(at * 60) > 0.75 ? -1 : 0;
