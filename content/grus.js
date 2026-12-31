@@ -31,5 +31,11 @@ SECTIONS.push({
       cover: "i-wanted-to-die.png",
       link: "https://www.youtube.com/watch?v=n7v7HvNjm5E",
     },
+    {
+      above: "Gravity",
+      below: "Randall Munroe",
+      cover: "gravity.png",
+      link: "https://xkcd.com/2712/",
+    },
   ],
 });
