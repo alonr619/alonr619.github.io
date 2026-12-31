@@ -156,7 +156,7 @@
   );
 
   const BIRD = drawing(
-    { k: ["bird", 0.3], j: ["bird", 0.52], g: ["leaf", 0.55], v: ["pink", 0.36], w: ["paper", 0.86], l: ["clay", 0.62] },
+    { k: ["bird", 0.42], j: ["bird", 0.68], g: ["leaf", 0.55], v: ["pink", 0.36], w: ["paper", 0.86], l: ["clay", 0.62] },
     `
     .kkggk.......
     .kgwvkjj.....
@@ -172,8 +172,8 @@
   );
   // Its head: looking on, singing, and with the feathers up.
   const HEADS = [
-    drawing({ k: ["bird", 0.32], j: ["bird", 0.56], e: ["paper", 1], y: ["lamp", 0.62] }, "..kjj.\n.kkekj\nyykkkk\n..kkkk"),
-    drawing({ k: ["bird", 0.32], j: ["bird", 0.56], e: ["paper", 1], y: ["lamp", 0.62] }, "y.kjj.\nyykekj\n.ykkkk\n..kkkk"),
+    drawing({ k: ["bird", 0.44], j: ["bird", 0.7], e: ["paper", 1], y: ["lamp", 0.62] }, "..kjj.\n.kkekj\nyykkkk\n..kkkk"),
+    drawing({ k: ["bird", 0.44], j: ["bird", 0.7], e: ["paper", 1], y: ["lamp", 0.62] }, "y.kjj.\nyykekj\n.ykkkk\n..kkkk"),
   ];
 
   const CAMEL = drawing(
@@ -205,10 +205,10 @@
     `
   );
   const HOUSES = [
-    drawing({ r: ["red", 0.72], s: ["red", 0.5], w: ["paper", 0.9], d: ["paper", 0.6], y: ["lamp", 0.55] }, ".rr.\nrrss\nwydd"),
-    drawing({ r: ["blue", 0.6], s: ["blue", 0.42], w: ["paper", 0.95], d: ["paper", 0.64], y: ["lamp", 0.55] }, "..r..\n..r..\n.rrs.\n.wdd.\nrwydd"),
-    drawing({ r: ["clay", 0.8], s: ["clay", 0.55], w: ["paper", 0.86], d: ["paper", 0.6], y: ["lamp", 0.55] }, "rrs\nywd"),
-    drawing({ a: ["leaf", 0.8], b: ["leaf", 0.5], c: ["fur", 0.3] }, ".a.\naab\nabb\n.c."),
+    drawing({ r: ["red", 0.8], s: ["red", 0.55], w: ["paper", 0.95], d: ["paper", 0.6], y: ["lamp", 0.55] }, ".rrs.\nrrrss\n.wyd.\n.wdd."),
+    drawing({ r: ["blue", 0.72], s: ["blue", 0.5], w: ["paper", 1], d: ["paper", 0.64], y: ["lamp", 0.55] }, ".r...\n.r...\nrrs..\nwdrss\nwdwyd\nwdwdd"),
+    drawing({ r: ["sand", 0.8], s: ["sand", 0.55], w: ["paper", 0.9], d: ["paper", 0.6], y: ["lamp", 0.55] }, "rrrs\nwydd"),
+    drawing({ a: ["leaf", 0.95], b: ["leaf", 0.66], c: ["fur", 0.4] }, ".a.\naab\naab\nabb\n.c."),
   ];
 
   // ---- the keepsakes -----------------------------------------------------
@@ -655,7 +655,7 @@
           land[j * 64 + i] = b < -0.75 || v > 0.05 ? (v > 0.3 ? 2 : 1) : 0;
         }
       }
-      const village = [[1, 0], [0, 1.6], [3, 2.7], [2, 3.9], [3, 5.1]];
+      const village = [[1, 0], [0, 1.8], [3, 3.1], [2, 4.3], [3, 5.3]];
       let turn = 0;
       return {
         box: [x - 13, y - 30, x + 13, y],
@@ -787,6 +787,7 @@
       paw: [-13, -2.4, 4, 2.4, 1], tail: [12, -3.4, Math.PI * 2, -1.5, 36],
     },
   };
+  const BAT = [28, -9, Math.PI * 1.52, 0.9, 38]; // its tail when it goes for a mote of dust
   const PARTS = ["back", "hip", "neck", "head", "paw"];
   const EARS = [[-8, -4.5, -10.5, -14, -2, -7.4], [1.5, -7.4, 6, -15, 8.5, -4.6]]; // three corners each, from the middle of the head
 
@@ -810,6 +811,7 @@
     let purrs = -99; // and until when it purrs
     let looks = { until: -99, x: 0, y: 0 };
     let sitting = sits ? 70 : 0; // seconds it still wants to sit
+    let lying = 0; // and for how long it has not
     let bat = -99; // when its tail last hit at a mote
     let ear = -99;
     let asks = false; // is the pointer near?
@@ -864,13 +866,13 @@
               const [ex, ey] = [px - ox, py - oy];
               const eye = Math.abs(Math.abs(ex + 0.5) - 4.4);
               if (face === "away") v -= ey < 0 && Math.abs(((ex + 21) % 3.6) - 1.8) < 0.6 ? 0.13 : 0;
-              else if (face === "awake" && eye < 2.2 && Math.abs(ey) < 2.1 && Math.hypot(eye, ey) < 2.3) {
-                const pupil = Math.abs(Math.abs(ex + 0.5 - gaze[0]) - 4.4) < 0.75 && Math.abs(ey - gaze[1]) < 1.7;
-                [v, what] = pupil ? [0, 3] : [0.95, 2];
+              else if (face === "awake" && Math.hypot(eye, ey) < 2.3) {
+                const pupil = Math.abs(Math.abs(ex + 0.5 - gaze[0]) - 4.4) < 1.15 && Math.abs(ey - gaze[1]) < 1.6;
+                [v, what] = pupil ? [0, 3] : [0.86, 2];
               } else if (face === "asleep" && Math.abs(ey - 0.6 + eye * 0.45) < 0.62 && eye < 2.3) v = 0.06;
               else if (face === "happy" && Math.abs(ey + 0.4 - eye * 0.7) < 0.66 && eye < 2.6) v = 0.06;
               else if (Math.abs(ex + 0.5) < 1 && ey > 2 && ey < 3.3) [v, what] = [0.62, 4];
-              else if (Math.abs(ex + 0.5) < 3.6 - (ey < 2.6 ? 1.4 : 0) && ey > 2) [v, what] = [v + 0.3, 1];
+              else if (Math.hypot(Math.abs(ex + 0.5) - 1.7, ey - 4) < 2.3) [v, what] = [0.62 + v * 0.5, 1];
               else if (ey < -3 && Math.abs(((ex + 21) % 3.4) - 1.7) < 0.6) v -= 0.15;
             }
             light[at] = v;
@@ -888,9 +890,10 @@
         }
       }
       // The tail, one round after the other.
-      const [tx, ty, way, curl, long] = now.tail;
       const lifts = clock - bat;
-      const hit = lifts < 2.6 ? Math.sin(Math.min(1, lifts / 0.7) * Math.PI * 0.5) * smooth(2.6, 1.9, lifts) * (1.5 + (lifts > 0.7 && lifts < 1.7 ? 0.5 * Math.sin((lifts - 0.7) * 11) : 0)) : 0;
+      const up = smooth(0, 0.9, lifts) * smooth(3.4, 2.3, lifts);
+      const [tx, ty, way, curl, long] = now.tail.map((v, i) => lerp(v, BAT[i], up));
+      const hit = up * 1.1 * Math.exp(-((lifts - 1.45) ** 2) * 14); // one quick flick
       const idle = 0.12 * Math.sin(clock * 0.9) + (clock < purrs ? 0.7 + 0.25 * Math.sin(clock * 2.4) : 0) + (pose === "sits" ? 0.3 * Math.sin(clock * 0.8) : 0);
       let [cx, cy] = [tx, ty];
       const steps = 40;
@@ -935,6 +938,8 @@
       frame(p, dt, pointer, watch) {
         clock += dt;
         sitting = Math.max(0, sitting - dt);
+        lying = sitting ? 0 : lying + dt;
+        if (sits && lying > 80) sitting = 50;
         const near = pointer && Math.hypot(pointer.x - x, pointer.y - y + 14 * big) < 34 * big;
         if (near && (!asks || clock - ear > 2.4)) ear = clock;
         asks = near;
@@ -976,11 +981,11 @@
             p.dot(x + i - LEFT, y + j - TOP, line ? "fur" : MIX[stuff[at]], v);
           }
         }
-        // The mote it bats at comes down in front of its nose, and is gone again.
+        // The mote it bats at comes down behind it, and is gone again.
         const age = clock - bat;
-        if (age < 3.2) {
-          const hitAt = 1;
-          const [mx, my] = age < hitAt ? [-31 + Math.sin(age * 4), -26 + age * 10] : [-31 - (age - hitAt) * 13, -16 - (age - hitAt) * 16 + (age - hitAt) ** 2 * 6];
+        if (age < 3.4) {
+          const after = age - 1.45;
+          const [mx, my] = after < 0 ? [50 + Math.sin(age * 4), -50 + age * 7] : [50 + after * 20, -40 - after * 17 + after ** 2 * 7];
           p.dot(x + mx * big, y + my * big, "lamp", 0.95, 0.2);
           p.dot(x + mx * big + 1, y + my * big, "lamp", 0.7);
         }

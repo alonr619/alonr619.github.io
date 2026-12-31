@@ -10,23 +10,23 @@
 
   // ---- things worth tuning -----------------------------------------------
   const BIRDS = 4200; // on a 480 by 300 picture. Smaller pictures get fewer, never under 3000
-  const GHOSTS = 3; // birds that only copy a steered one, a few pixels off. They make the smoke
+  const GHOSTS = 4; // birds that only copy a steered one, a few pixels off. They make the smoke
   const DUSK = 150; // seconds for the light to go and come back
-  const ROOST = { first: 44, every: 100, sleep: 5 }; // seconds
+  const ROOST = { first: 44, every: 100, sleep: 1.5 }; // seconds
   const HERON = { first: 12, every: 75, speed: 17 };
   const HUNT = { first: 26, every: 44, long: 5 }; // when the falcon goes out by itself
   const GREAT = { every: 80, long: 8.5 }; // the great bird, once the light has been found
   const GAME = {
     reach: 34, // pixels (on a 480 by 300 picture) that count as "through the light"
     dives: 3, // before it stays loose
-    beside: 2.8, // seconds wing to wing
-    forget: 14, // seconds until one dive is undone again
+    beside: 3.6, // seconds wing to wing
+    forget: 24, // seconds until one dive is undone again
   };
 
   // Low in the sky to high in the sky, while it is light and when it is nearly gone.
   const SKY = [
     ["#f8cf98", "#e0a27c"], ["#f2b67e", "#cc8a6e"], ["#e69e6b", "#b2766a"], ["#d68a62", "#986868"],
-    ["#c67f66", "#835e68"], ["#b97c70", "#735768"], ["#aa7a7a", "#645168"], ["#997682", "#554a66"],
+    ["#c07e69", "#835e68"], ["#b07b73", "#735768"], ["#a3797c", "#645168"], ["#997682", "#554a66"],
     ["#877086", "#484461"], ["#756885", "#3d3e5b"], ["#646080", "#343854"], ["#555878", "#2c324c"],
     ["#484f6e", "#252c45"], ["#3e4664", "#1f263d"],
   ];
@@ -62,13 +62,14 @@
   function plan(w, h) {
     const tall = h > w * 1.2;
     const horizon = Math.round(h * 0.68);
-    const unit = tall ? 0.7 : clamp(Math.min(h / 300, w / 440), 0.68, 1.25);
+    const unit = tall ? 0.77 : clamp(Math.min(h / 300, w / 440), 0.68, 1.25);
     return {
       w, h, tall, horizon, unit,
       glow: w * (tall ? 0.36 : 0.33), // where the sun went down
       church: Math.round(w * (tall ? 0.52 : 0.415)),
       roost: w * (tall ? 0.7 : 0.69),
       post: { foot: [w * 0.18, lerp(horizon, h, 0.7)], top: [w * 0.18 + h * 0.055, horizon - h * 0.045] },
+      star: [Math.round(w * 0.79), Math.round(horizon * 0.17)],
       middle: [w * 0.5, horizon * 0.5],
       roam: tall ? [w * 0.24, h * 0.15, 60 * unit] : [w * 0.25, horizon * 0.19, 72 * unit],
     };
@@ -166,12 +167,13 @@
     };
   }
 
-  function drawShore({ w, church, tall }, dot) {
+  function drawShore({ w, church, tall, glow }, dot) {
     const [FAR, NEAR] = [BLACK + 6, BLACK + 5];
     const r = random(4);
     for (let x = 0; x < w; x++) {
-      const hedge = 2.5 + 2.2 * noise(x / 31, 5) + 1.2 * noise(x / 6, 8);
-      for (let y = 0; y < hedge; y++) dot(x, y, y < 1 ? 1 + (x % 5 > 2) : FAR);
+      const hedge = 2.2 + 7 * Math.max(0, noise(x / 27, 5) - 0.12) + 1.4 * noise(x / 5, 8);
+      dot(x, 0, Math.min(5, Math.round((Math.abs(x - glow) / w) * 6))); // mist on the water
+      for (let y = 1; y < hedge; y++) dot(x, y, FAR);
     }
     // the church: a tower with a spire, and the long roof of the nave
     for (let y = 1; y < 22; y++) {
@@ -208,14 +210,16 @@
     y: [[0.6, 0.37, 2.1], [0.4, 0.73, 0.4], [0.22, 1.21, 0]],
     z: [[0.8, 0.29, 1.1], [0.4, 0.51, 4]],
   };
-  const NODES = 72;
-  const REACH = 13; // seconds of path that are kept
+  const TEMPO = 0.82; // how fast it flies along its path
+  const NODES = 84;
+  const REACH = 16; // seconds of path that are kept
   function makePath({ middle, roam, unit }) {
     const at = new Float32Array(NODES * 18); // middle, span, bend, and how fast each changes
-    const point = (t, out, o) => {
+    const point = (now, out, o) => {
+      const t = now * TEMPO;
       const turn = 0.52 * t + 1.3 * Math.sin(0.23 * t) + 0.6;
-      const wide = unit * (44 + 17 * Math.sin(0.83 * t + 2) + 9 * Math.sin(0.31 * t));
-      const bend = unit * (26 + 14 * Math.sin(0.37 * t));
+      const wide = unit * (50 + 19 * Math.sin(0.83 * t + 2) + 10 * Math.sin(0.31 * t));
+      const bend = unit * (30 + 16 * Math.sin(0.37 * t));
       out[o] = middle[0] + roam[0] * waves(t, PATH.x);
       out[o + 1] = middle[1] + roam[1] * waves(t, PATH.y);
       out[o + 2] = roam[2] * waves(t, PATH.z);
@@ -247,12 +251,12 @@
   function greatPlaces(count) {
     const r = random(21);
     const places = new Float32Array(count * 2);
-    const wrist = [0.44, -0.3];
+    const wrist = [0.42, -0.26];
     for (let i = 0; i < count; i++) {
       const mirror = r() < 0.5 ? -1 : 1;
       const part = r();
       let x, y;
-      if (part < 0.1) { // body and head
+      if (part < 0.09) { // body and head
         const a = r() * TAU;
         const far = Math.sqrt(r());
         [x, y] = r() < 0.2
@@ -264,13 +268,13 @@
         [x, y] = [Math.sin(a) * far, 0.08 + Math.cos(a) * far];
       } else if (part < 0.55) { // the arm, and the feathers that hang from it
         const a = r();
-        const hang = r() * (0.34 - 0.05 * a);
+        const hang = r() * (0.27 - 0.03 * a);
         [x, y] = [lerp(0.05, wrist[0], a) + hang * 0.16, lerp(-0.12, wrist[1], Math.sqrt(a)) + hang];
       } else { // the hand: seven long feathers spread like fingers
         const f = Math.floor(r() * 7);
-        const a = -0.16 + f * 0.235 + (r() - 0.5) * 0.05;
-        const far = r() * (0.6 - Math.abs(f - 1.5) * 0.036);
-        const thick = (r() - 0.5) * 0.045;
+        const a = -0.22 + f * 0.24 + (r() - 0.5) * 0.03;
+        const far = r() * (0.62 - Math.abs(f - 1.5) * 0.045);
+        const thick = (r() - 0.5) * 0.05 * (1.15 - far);
         [x, y] = [wrist[0] + Math.cos(a) * far - Math.sin(a) * thick, wrist[1] + Math.sin(a) * far + Math.cos(a) * thick];
       }
       places[i * 2] = x * mirror;
@@ -280,19 +284,19 @@
   }
 
   // ---- the birds -----------------------------------------------------------
-  const FEEL = {
-    home: 1.7, // how hard a bird is pulled to its place in the body
+  const FEEL = { // pixels are those of a 480 by 300 picture
+    home: 2.1, // how hard a bird is pulled to its place in the body
     match: 1.3, // and to the speed the body has there
     neighbours: 7,
-    room: 6, // pixels: nearer than this is too near
-    push: 70,
-    copy: 1.5, // how much it turns with its neighbours
+    room: 5, // pixels: nearer than this is too near
+    push: 26,
+    copy: 0.8, // how much it turns with its neighbours
     fear: 46, // pixels: how far the falcon is felt
     flee: 900,
     rest: 2.4, // seconds before a bird passes on another alarm
   };
   const STEP = 1 / 60;
-  const FALL = 4.4; // seconds from the body of the flock down into the reeds
+  const FALL = 5.2; // seconds from the body of the flock down into the reeds
 
   function makeFlock(place, reduced) {
     const { w, h, horizon, unit, roost, tall } = place;
@@ -336,14 +340,16 @@
     const lean = [0, 0];
     const great = greatPlaces(count);
     let [pourAt, riseAt, greatAt] = [Infinity, Infinity, -Infinity];
-    let long = 6; // seconds from the first bird to the last
-
+    let long = 8; // seconds from the first bird to the last
+    let clock = 0;
+    let truce = false; // when falcon and starling fly together, nobody is afraid
+    let grip = 1; // more than 1 where a shape matters more than flying freely
     const aim = (i, t) => {
+      grip = 1;
       const bunched = lag[i] + 0.05 * Math.sin(lag[i] * 11 - t * 0.7);
       const f = clamp(((bunched * long) / REACH) * (NODES - 1), 0, NODES - 1.001);
       const n = Math.floor(f);
-      const [k, a, s] = [f - n, path.at, side[i]];
-      const q = s * s - 0.33;
+      const k = f - n, a = path.at, s = side[i], q = s * s - 0.33;
       for (let d = 0; d < 3; d++) {
         const o = n * 18 + d;
         const p0 = a[o] + a[o + 3] * s + a[o + 6] * q;
@@ -357,10 +363,13 @@
       goal[0] += offX[i] + Math.sin(drift) * 3 * unit + lean[0];
       goal[1] += offY[i] + Math.sin(drift * 0.83) * 3 * unit + lean[1];
       goal[2] += offZ[i];
-      if (t > pourAt && t < riseAt + beat[i] * 2.4) pour(i, t);
+      const top = horizon * 0.17; // up there the sky pushes back a little
+      if (goal[1] < top) goal[1] = top - (top - goal[1]) * 0.4;
+      if (t > pourAt && t < riseAt + waking(i)) pour(i, t);
       if (t < greatAt + GREAT.long + 2) gather(i, t - greatAt);
       if (light.loose && i < FRIENDS) {
         const o = i * GHOSTS * 2;
+        grip = 3;
         goal[0] = light.x - light.vx * i * 0.05 + ghost[o] * 1.4;
         goal[1] = light.y - light.vy * i * 0.05 + ghost[o + 1] * 1.4;
         goal[2] = light.z + ghost[o + 2];
@@ -369,6 +378,9 @@
         goal[5] = light.vz;
       }
     };
+
+    // they come up again like smoke, the first ones first
+    const waking = (i) => lag[i] * 3.6 + beat[i] * 1.2;
 
     // To roost, the birds leave the path one after the other where the first one left it, so
     // the whole body runs out of the sky at one place, like water over an edge.
@@ -379,41 +391,44 @@
       const s = side[i];
       for (let d = 0; d < 3; d++) from[d] = lip[d] + lip[d + 3] * s + lip[d + 6] * (s * s - 0.33);
       funnel(i, q + 0.02);
-      const [x, y, z] = spout;
+      const x = spout[0], y = spout[1], z = spout[2];
       funnel(i, q);
       goal.set(spout);
+      grip = 5;
       goal[3] = (x - spout[0]) / 0.02 / FALL;
       goal[4] = (y - spout[1]) / 0.02 / FALL;
       goal[5] = (z - spout[2]) / 0.02 / FALL;
     };
     const funnel = (i, q) => {
       q = clamp(q);
-      const close = smooth(0, 0.62, q);
-      const turn = side[i] * 1.5 + q * 5 + beat[i] * 2;
-      const round = unit * (3 + 16 * (1 - q) * (1 - q) + 22 * smooth(0.8, 1, q));
-      spout[0] = lerp(from[0], lerp(lip[0], roost, smooth(0.05, 0.85, q)) + Math.cos(turn) * round, close);
-      spout[1] = lerp(from[1], horizon + 2, Math.pow(q, 1.5)) + Math.sin(turn) * round * 0.3 * (1 - q);
+      const close = smooth(0, 0.42, q);
+      const turn = side[i] * 1.5 + q * 7 + beat[i] * 2.5;
+      // a wide mouth, a narrow spout that sways like a rope, and a splash of birds at the bottom
+      const round = unit * (2 + 26 * Math.pow(1 - q, 4) + 24 * smooth(0.84, 1, q));
+      const sway = Math.sin(q * 5 + clock * 0.9) * 13 * unit * q * (1 - q) * 4;
+      spout[0] = lerp(from[0], lerp(lip[0], roost, smooth(0.1, 0.9, q)) + sway + Math.cos(turn) * round, close);
+      spout[1] = lerp(from[1], horizon + 2, Math.pow(q, 1.4)) + Math.sin(turn) * round * 0.35 * (1 - q);
       spout[2] = lerp(from[2], Math.sin(turn) * round, close);
     };
 
     // The great bird, `t` seconds after it was called. It beats its wings slowly, and the tips
     // come later than the shoulders.
-    const wing = tall ? w * 0.47 : Math.min(w * 0.4, horizon * 0.78);
+    const wing = tall ? w * 0.47 : Math.min(w * 0.37, horizon * 0.8);
     const gather = (i, t) => {
       const much = smooth(0, 1.8, t - lag[i] * 1.6) * (1 - smooth(0, 2, t - GREAT.long + 0.5 - beat[i]));
-      if (much <= 0) return 0;
-      const [x, y] = [great[i * 2], great[i * 2 + 1]];
-      const far = Math.abs(x);
-      const phase = t * 1.9 - far * 1.1 + 0.6;
-      const lift = Math.pow(far, 1.3) * 0.5;
-      const [gx, gy] = [w * 0.5 + x * wing * (1 - 0.1 * Math.abs(Math.sin(phase)) * far), horizon * 0.54 + (y - lift * Math.sin(phase)) * wing];
+      if (much <= 0) return;
+      grip = 1 + 3 * much;
+      const x = great[i * 2], y = great[i * 2 + 1], far = Math.abs(x);
+      const phase = t * 1.7 - far * 1.0 - 0.6;
+      const lift = Math.pow(far, 1.4) * 0.22;
+      const gx = w * 0.5 + x * wing * (1 - 0.1 * Math.abs(Math.sin(phase)) * far);
+      const gy = horizon * 0.55 + (y - lift * (0.1 + Math.sin(phase))) * wing;
       goal[0] = lerp(goal[0], gx, much);
       goal[1] = lerp(goal[1], gy, much);
       goal[2] = lerp(goal[2], 0, much);
       goal[3] *= 1 - much;
-      goal[4] = lerp(goal[4], -lift * Math.cos(phase) * 1.9 * wing, much);
+      goal[4] = lerp(goal[4], -lift * Math.cos(phase) * 1.7 * wing, much);
       goal[5] *= 1 - much;
-      return much;
     };
 
     // ---- neighbours
@@ -438,25 +453,28 @@
       for (let i = count - 1; i >= 0; i--) sorted[--starts[inBox[i]]] = i;
     }
 
-    // What bird i does about its neighbours.
-    const near = (FEEL.room * unit) ** 2;
+    // What bird i does about its neighbours. This and what follows runs thousands of times a
+    // frame, so it is written the plain way, without making any lists.
+    const room = FEEL.room * unit;
+    const near = room * room;
     function look(i) {
-      const [x, y, z] = [X[i], Y[i], Z[i]];
+      const x = X[i], y = Y[i], z = Z[i];
       const bx = clamp(Math.floor(x / box + 5.5), 0, bw - 2);
       const by = clamp(Math.floor(y / box + 2.5), 0, bh - 2);
       const bz = clamp(Math.floor(z / box + 12.5), 0, bd - 2);
-      let [seen, ax, ay, az, vx, vy, vz, scared] = [0, 0, 0, 0, 0, 0, 0, false];
+      let seen = 0, ax = 0, ay = 0, az = 0, vx = 0, vy = 0, vz = 0, scared = false;
       for (let n = 0; n < 8 && seen < FEEL.neighbours; n++) {
         const m = (n + i) & 7; // everyone starts looking in another corner
         const c = ((bz + (m >> 2)) * bh + by + ((m >> 1) & 1)) * bw + bx + (m & 1);
-        for (let s = starts[c]; s < starts[c + 1] && seen < FEEL.neighbours; s++) {
+        const end = starts[c + 1];
+        for (let s = starts[c]; s < end && seen < FEEL.neighbours; s++) {
           const j = sorted[s];
-          const [dx, dy, dz] = [x - X[j], y - Y[j], z - Z[j]];
+          const dx = x - X[j], dy = y - Y[j], dz = z - Z[j];
           const d2 = dx * dx + dy * dy + dz * dz;
           if (d2 > near || j === i) continue;
           seen++;
           const d = Math.sqrt(d2) + 0.01;
-          const push = (FEEL.push * unit * (1 - d / (FEEL.room * unit))) / d;
+          const push = (FEEL.push * unit * (1 - d / room)) / d;
           ax += dx * push;
           ay += dy * push;
           az += dz * push;
@@ -478,10 +496,10 @@
     }
 
     // ---- one step of time
-    let [clock, tick, owed, nextAlarm, nextPour] = [0, 0, 0, 0, 0];
+    let [tick, owed, nextAlarm, nextPour] = [0, 0, 0, 0];
     function plans(busy) {
       if (pourAt < Infinity) {
-        if (clock > riseAt + 2.6) {
+        if (clock > riseAt + 7) {
           asleep.fill(0);
           [pourAt, riseAt] = [Infinity, Infinity];
         }
@@ -490,7 +508,7 @@
         path.point(clock, lip, 0);
         if (Math.abs(lip[0] - roost) < 34 * unit && lip[1] > horizon * 0.3) {
           pourAt = clock;
-          riseAt = clock + 1.35 * long + FALL + 1 + ROOST.sleep;
+          riseAt = clock + 0.95 * long + FALL + ROOST.sleep;
           nextPour = clock + ROOST.every;
         }
       }
@@ -504,7 +522,7 @@
 
     function step(falcon, busy) {
       clock += STEP;
-      long = 6.6 + 1.8 * Math.sin(clock * 0.19 + 1) + 0.9 * Math.sin(clock * 0.43);
+      long = 8 + 2.2 * Math.sin(clock * 0.16 + 1) + 1.1 * Math.sin(clock * 0.35);
       if (tick % 2 === 0) path.frame(clock);
       plans(busy);
       sortIntoBoxes();
@@ -512,27 +530,32 @@
       tick++;
       const gathered = clock < greatAt + GREAT.long + 1;
       const reach = FEEL.fear * unit * falcon.scare;
-      const fear = falcon.out && !gathered;
+      const fear = falcon.out && !(truce && gathered);
       // where the falcon is, at the depth it is at
       const size = 300 / (300 + falcon.z / unit);
-      const [fx, fy] = [w / 2 + (falcon.x - w / 2) / size, horizon + (falcon.y - horizon) / size];
+      const fx = w / 2 + (falcon.x - w / 2) / size, fy = horizon + (falcon.y - horizon) / size, fz = falcon.z;
       if (fear && clock > pourAt + 9 && clock < riseAt && Math.hypot(fx - roost, fy - horizon) < 50 * unit) riseAt = clock;
       for (let i = light.loose ? 1 : 0; i < count; i++) {
         aim(i, clock);
         if (asleep[i]) {
-          if (clock < riseAt + beat[i] * 2.4) {
-            [X[i], Y[i], Z[i], VX[i], VY[i], VZ[i]] = [goal[0], goal[1], goal[2], 0, -46 * unit, 0];
+          if (clock < riseAt + waking(i)) {
+            X[i] = goal[0];
+            Y[i] = goal[1];
+            Z[i] = goal[2];
+            VX[i] = VZ[i] = 0;
+            VY[i] = -46 * unit; // ready to go up
             continue;
           }
           asleep[i] = 0;
         }
-        let [ax, ay, az] = [AX[i], AY[i], AZ[i]];
-        let [dx, dy, dz] = [goal[0] - X[i], goal[1] - Y[i], goal[2] - Z[i]];
-        const far = Math.hypot(dx, dy, dz);
-        const eager = gathered || (light.loose && i < FRIENDS) ? 3 : 1;
-        const most = 50 * unit * Math.sqrt(eager);
-        const pull = FEEL.home * eager * (far > most ? most / far : 1);
-        const match = FEEL.match * Math.sqrt(eager);
+        const mind = grip > 1 ? 0.25 : 1; // in a shape they fly closer together
+        let ax = AX[i] * mind, ay = AY[i] * mind, az = AZ[i] * mind;
+        let dx = goal[0] - X[i], dy = goal[1] - Y[i], dz = goal[2] - Z[i];
+        const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const firm = Math.sqrt(grip);
+        const most = 50 * unit * firm;
+        const pull = FEEL.home * grip * (far > most ? most / far : 1);
+        const match = FEEL.match * firm;
         ax += dx * pull + (goal[3] - VX[i]) * match;
         ay += dy * pull + (goal[4] - VY[i]) * match;
         az += dz * pull + (goal[5] - VZ[i]) * match;
@@ -540,8 +563,8 @@
         if (fear) {
           dx = X[i] - fx;
           dy = Y[i] - fy;
-          dz = (Z[i] - falcon.z) * 0.6;
-          const d = Math.hypot(dx, dy, dz) + 0.1;
+          dz = (Z[i] - fz) * 0.6;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.1;
           if (d < reach) {
             const much = (FEEL.flee * unit * (1 - d / reach) ** 2) / d;
             ax += dx * much;
@@ -564,14 +587,14 @@
         Y[i] += VY[i] * STEP;
         Z[i] += VZ[i] * STEP;
         // a bird that turns shows its whole wings
-        roll[i] += (Math.hypot(ax, ay) / (60 * unit) - roll[i]) * 0.12;
+        roll[i] += (Math.sqrt(ax * ax + ay * ay) / (60 * unit) - roll[i]) * 0.12;
       }
     }
 
     const FAR = 300 * unit;
     const flock = {
       light,
-      get clock() { return clock; },
+      heart: [w * 0.5, horizon * 0.55 - wing * 0.08], // of the great bird
       get down() { return pourAt < Infinity; }, // on the way to the reeds, in them or coming up
       start(t) {
         clock = t;
@@ -583,7 +606,11 @@
           [X[i], Y[i], Z[i], VX[i], VY[i], VZ[i]] = goal;
         }
       },
-      gather: () => (greatAt = clock),
+      gather(together) {
+        greatAt = clock;
+        truce = !!together;
+        riseAt = Math.min(riseAt, clock); // in case they were asleep
+      },
       // everybody near the light takes fright at once
       fright() {
         for (let i = 0; i < count; i++) if (Math.abs(lag[i] - lag[0]) < 0.05) alarm[i] = 0;
@@ -593,7 +620,7 @@
         for (const [d, to] of [[0, light.x - w * 0.5], [1, light.y - horizon * 0.5]]) {
           lean[d] += (to * light.call - lean[d]) * dt * 0.8;
         }
-        owed += dt;
+        owed += reduced ? dt * 0.6 : dt;
         for (; owed >= STEP - 1e-4; owed -= STEP) step(falcon, busy);
         if (light.loose) [X[0], Y[0], Z[0], VX[0], VY[0], VZ[0]] = [light.x, light.y, light.z, light.vx, light.vy, light.vz];
         else [light.x, light.y, light.z, light.vx, light.vy, light.vz] = [X[0], Y[0], Z[0], VX[0], VY[0], VZ[0]];
@@ -606,7 +633,7 @@
         light.loose = was;
         return goal;
       },
-      asleep: () => asleep[0],
+      asleep: () => asleep[0] && !light.loose,
       // how far away the birds around x, y are
       depth(x, y, was) {
         let [sum, seen] = [0, 0];
@@ -637,9 +664,10 @@
         const put = (x, y, much) => {
           if (x >= 0 && x < w && y >= 0 && y < horizon) ink[(y | 0) * w + (x | 0)] += much;
         };
-        const g8 = clock - greatAt;
-        const tight = smooth(0.5, 3, g8) * (1 - smooth(GREAT.long - 0.5, GREAT.long + 1, g8));
-        const [spread, copies] = [1 - 0.65 * tight, tight > 0.5 ? 2 : 1];
+        // the great bird is darker and has sharper edges
+        const since = clock - greatAt;
+        const tight = smooth(0.5, 3, since) * (1 - smooth(GREAT.long - 0.5, GREAT.long + 1, since));
+        const [spread, copies] = [1 - 0.35 * tight, 1 + Math.round(2 * tight)];
         for (let i = 0; i < count; i++) {
           if (asleep[i]) continue;
           const size = FAR / (FAR + Z[i]);
@@ -666,9 +694,9 @@
   // ---- the falcon ----------------------------------------------------------
   // It sits on the old post until there is something to fly to. In the air it has weight: it
   // can only turn so fast, so it swings past what it wants and comes round again.
-  const PERCHED = [
-    "..###...", ".#####..", "##.###..", "..####..", ".#####..", ".######.", ".######.", ".######.",
-    "..######", "..######", "...#####", "...####.", "...#.###", "......##", "......##",
+  const PERCHED = [ // looking left. o: the pale cheek and breast
+    "...###...", "..#####..", ".##o###..", "#..####..", "...####..", "..######.", ".########", ".#o######", ".oo######", ".oo######",
+    ".ooo#####", ".#oo#####", "..oo####.", "..#oo###.", "...#####.", "...#.###.", "...#..##.", "......##.", "......##.", ".......#.",
   ];
   function makeFalcon(place) {
     const { unit, post } = place;
@@ -713,27 +741,36 @@
       draw(dot) {
         const { x, y, facing } = falcon;
         if (!falcon.out) {
-          PERCHED.forEach((row, j) => [...row].forEach((c, i) => c === "#" && dot(px + (facing > 0 ? 4 - i : i - 4), py - 12 + j)));
+          PERCHED.forEach((row, j) => [...row].forEach((c, i) => {
+            if (c !== ".") dot(px + (facing > 0 ? 4 - i : i - 4), py - 16 + j, c === "#" ? BLACK : BLACK + 5);
+          }));
           return;
         }
-        // a stick bird in three dimensions: along, across, up
+        // Wings like a scythe, worked out in three dimensions: along the way it flies, across, and up.
+        const put = (a, b) => dot(a, b, BLACK);
         const v = Math.hypot(falcon.vx, falcon.vy) + 0.01;
         const [ax, ay] = [falcon.vx / v, falcon.vy / v];
-        const fold = falcon.rush ? 0.45 : 1 - 0.35 * smooth(FAST * 0.75, FAST, v);
-        const wave = Math.sin(flap) * (v > FAST * 0.85 ? 0.25 : 0.8);
-        const big = Math.max(0.85, Math.min(1.15, unit));
+        const glide = falcon.rush || v > FAST * 0.85;
+        const fold = falcon.rush ? 0.5 : 1 - 0.25 * smooth(FAST * 0.75, FAST, v);
+        const wave = Math.sin(flap) * (glide ? 0.2 : 0.75) - 0.15;
+        const big = Math.max(0.85, Math.min(1.2, unit));
+        const at = (along, across) => [x + (ax * along + across[0]) * big, y + (ay * along + across[1]) * big];
         for (const s of [-1, 1]) {
-          // across: towards us and away, seen a little from below, and rolled by the bank
-          const up = -wave + s * bank * 0.9;
-          const [cx, cy] = [-ay * s * (0.55 + 0.45 * Math.abs(bank)), ax * s * 0.55 + up * 0.8];
-          const [wx, wy] = [x + (ax * 1.5 + cx * 5 * fold) * big, y + (ay * 1.5 + cy * 5 * fold) * big];
-          const [ex, ey] = [x + (-ax * 4 + cx * 10.5 * fold) * big, y + (-ay * 4 + cy * 10.5 * fold) * big];
-          line(x, y, wx, wy, dot);
-          line(x - ax, y - ay, wx - ax, wy - ay, dot);
-          line(wx, wy, ex, ey, dot);
+          // the wings go towards us and away from us, seen a little from below, and roll with the turn
+          const open = 0.5 + 0.4 * Math.abs(bank);
+          const lift = wave - s * bank * 0.8;
+          const across = (far) => [-ay * s * far * open * fold, (ax * s * open - lift * 0.9) * far * fold];
+          const [wx, wy] = at(2.6, across(5)); // the wrist
+          const [ex, ey] = at(-5, across(12)); // the tip
+          for (let n = 0; n <= 5; n++) {
+            const [bx, by] = at(2.4 - n * 0.9, [0, 0]);
+            const [mx, my] = [wx - ax * n * 0.75 * big, wy - ay * n * 0.75 * big];
+            line(bx, by, mx, my, put);
+            if (n < 4) line(mx, my, ex, ey, put);
+          }
         }
-        line(x - ax * 6 * big, y - ay * 6 * big, x + ax * 3.5 * big, y + ay * 3.5 * big, dot);
-        line(x - ax * 2 - ay * 0.7, y - ay * 2 + ax * 0.7, x + ax * 2 - ay * 0.7, y + ay * 2 + ax * 0.7, dot);
+        line(...at(-7.5, [0, 0]), ...at(4, [0, 0]), put);
+        line(...at(-7, [-ay, ax]), ...at(2, [-ay * 0.7, ax * 0.7]), put);
       },
     });
   }
@@ -776,7 +813,7 @@
         const tallness = high * (1 - 0.55 * Math.abs(u)) * (0.55 + 0.6 * r());
         stalks.push({
           x: x + u * wide, high: tallness, bow: -tallness * (0.1 + 0.22 * r()),
-          paint: BLACK + (r() < 0.35), plume: r() < 0.6 ? (10 + r() * 8) * Math.max(0.75, unit) : 0, phase: r() * 6,
+          paint: BLACK + (r() < 0.35), plume: r() < 0.6 ? (11 + r() * 8) * Math.max(0.75, unit) : 0, phase: r() * 6,
           leaves: Array.from({ length: 2 + Math.floor(r() * 3) }, () => [0.25 + r() * 0.5, r() < 0.65 ? -1 : 1, 9 + r() * 14]),
         });
       }
@@ -786,12 +823,7 @@
     clump(w * 0.6, w * 0.045, 6, h * 0.1);
 
     return {
-      draw(t, data, colours, still) {
-        const dot = (x, y, paint) => {
-          x = Math.round(x);
-          y = Math.round(y);
-          if (x >= 0 && x < w && y >= 0 && y < h) data[y * w + x] = colours[paint];
-        };
+      draw(t, dot, still) {
         // reed bed and its reflection
         for (let x = 0; x < w; x++) {
           const high = bed[x];
@@ -811,10 +843,11 @@
         for (let y = Math.round(y1); y <= y0; y++) {
           const u = (y - y1) / (y0 - y1);
           const x = lerp(x1, x0, u);
-          for (let k = 0; k < thick + u * 1.5; k++) {
+          const wide = thick - 1.2 + u * 2.7;
+          for (let k = 0; k < wide; k++) {
             if (y - y1 < k * 0.8 - 1.5) continue; // rotted away on one side
-            const lit = k > thick - 1.2 + u * 1.5 && u < 0.75;
-            const crack = (k === 2 && (y * 5) % 31 < 17) || (k === 4 && (y * 7) % 41 < 11);
+            const lit = k > wide - 1.2 && u < 0.75;
+            const crack = (k === 1 && y % 29 < 17) || (k === 3 && (y + 9) % 37 < 13);
             dot(x + k - thick / 2, y, lit ? EDGE : crack ? BLACK + 3 : BLACK + (u < 0.6));
           }
         }
@@ -840,13 +873,13 @@
               dot(lx + way * n * 0.75 - v * v * 2, ly - long * 0.75 * v * (1.25 - v), s.paint);
             }
           }
-          // the plume nods over, and its strands hang from it
+          // the plume leans over like a flag, its strands blown out on one side
           const [tx, ty] = [at(1), h - s.high];
           for (let n = 0; n < s.plume; n++) {
             const v = n / s.plume;
-            const [cx, cy] = [tx - n * 0.62, ty - Math.sin(v * 2.1) * s.plume * 0.3 + v * v * s.plume * 0.42];
-            const strand = 1.5 + 3.4 * Math.sin(Math.PI * Math.pow(v, 0.7));
-            for (let k = 0; k < strand; k++) dot(cx - k * 0.35, cy + k, k < 1 && (n * 5 + s.x) % 3 < 1.4 ? EDGE : s.paint + 1 + (k > strand - 1.5));
+            const [cx, cy] = [tx - n * (0.25 + 0.5 * v), ty - n * (0.95 - 0.55 * v)];
+            const strand = (1 + 5 * Math.pow(Math.sin(Math.PI * (0.06 + 0.9 * v)), 0.8)) * (n % 3 ? 1 : 0.6);
+            for (let k = 0; k < strand; k++) dot(cx - k * 0.8, cy + k * 0.75, k > strand - 1.3 && n % 4 < 2 ? EDGE : s.paint + 1);
           }
         }
         // the dark they grow out of
@@ -866,6 +899,8 @@
   function makeLight(place, flock, falcon, found) {
     const { w, horizon, unit } = place;
     const { light } = flock;
+    // how many times it was torn loose, seconds it stays out, how close you two are from 0 to 1,
+    // seconds until the next dive counts, and how tired it is
     const reach = Math.max(GAME.reach * unit, 26);
     let [dives, free, bond, wait, tired] = [0, 0, 0, 0, 0];
     let [cover, bright, climb, gone] = [1, 0, -1, false];
@@ -923,7 +958,7 @@
           const up = smooth(0, 3, climb);
           const round = climb * 3.2;
           const wide = lerp(10, 5, up) * unit;
-          const [cx, cy] = [w * 0.5, horizon * lerp(0.5, 0.46, up)];
+          const [cx, cy] = flock.heart;
           const [mx, my] = [lerp(light.fromX, cx, up) + Math.cos(round) * wide * 1.6, lerp(light.fromY, cy, up) + Math.sin(round) * wide * 0.7];
           [light.vx, light.vy] = [(mx - light.x) * 6, (my - light.y) * 6];
           light.x += light.vx * dt;
@@ -940,9 +975,9 @@
         }
 
         if (hunting && !wait && near < reach && speed > 70 * unit && !flock.asleep() && dives < GAME.dives) {
-          dives = Math.min(GAME.dives, Math.floor(dives) + 1);
-          wait = 1.3;
-          free = 1.6 + dives * 1.6;
+          dives = Math.min(GAME.dives, Math.ceil(dives - 0.5) + 1); // half forgotten still counts
+          free = 1.4 + dives * 1.3;
+          wait = free + 1.5; // it has to be among the others again before it can be torn loose again
           light.loose = 1;
           // thrown out sideways, away from where the falcon came from
           const kick = 110 * unit;
@@ -950,7 +985,7 @@
           light.vy += (falcon.vy / speed) * kick * 0.6 - kick * 0.4;
           flock.fright();
         }
-        if (!hunting || near > 90 * unit) dives = Math.max(0, dives - dt / GAME.forget);
+        if (!wait && (!hunting || near > 90 * unit)) dives = Math.max(0, dives - dt / GAME.forget);
 
         if (light.loose) {
           const out = free > 0 || dives > GAME.dives - 1;
@@ -965,19 +1000,24 @@
             if (Math.hypot(home[0] - light.x, home[1] - light.y) < 9 * unit) light.loose = 0;
           }
           const beside = hunting && near < reach * 1.25;
-          bond = clamp(bond + (beside ? (dives > GAME.dives - 1 ? 1 : 0.4) / GAME.beside : -1 / 9) * dt);
+          // before the third dive it only gets a little used to you
+          if (beside && (out || bond > 0)) bond = Math.max(bond, Math.min(dives > GAME.dives - 1 ? 1 : 0.12 * dives, bond + dt / GAME.beside));
+          else bond = Math.max(0, bond - dt / 9);
         } else bond = Math.max(0, bond - dt / 9);
         tired = Math.max(tired - dt / 12, bond);
         light.call = 0.35 * bond;
         if (bond >= 1) {
           climb = 0;
           [light.fromX, light.fromY] = [light.x, light.y];
-          flock.gather();
+          flock.gather(true);
         }
       },
 
       draw(t, dt, ink, dot) {
-        if (gone || flock.asleep()) return;
+        if (gone || flock.asleep()) {
+          bright = 0.1;
+          return;
+        }
         const [x, y] = flock.see(light.x, light.y, light.z).map(Math.round);
         // how many birds are in front of it, taken slowly so that it glimmers and does not flicker
         let sum = 0;
@@ -989,19 +1029,21 @@
         }
         cover += (clamp(sum / 60) - cover) * Math.min(1, dt * 3);
         const breath = 0.5 + 0.5 * Math.sin(t * 1.7);
-        const want = climb >= 0 ? 1.6 : light.loose ? 0.62 + 0.12 * dives + 0.4 * bond : 0.5 - 0.3 * cover;
+        const want = climb >= 0 ? 1.3 : light.loose ? 0.62 + 0.12 * dives + 0.4 * bond : 0.5 - 0.3 * cover + 0.1 * dives;
         bright += (want - bright) * Math.min(1, dt * 2.5);
 
-        // it lights up the birds around it, and the air a little
-        const wide = (5 + 11 * bright + 1.5 * breath) * Math.max(0.8, unit);
-        for (let j = Math.ceil(-wide); j <= wide; j++) {
-          for (let i = Math.ceil(-wide); i <= wide; i++) {
-            const v = 1 - Math.hypot(i, j) / wide;
+        // it lights up the wings of the birds around it, and the air close by
+        const size = Math.max(0.85, unit);
+        const air = (2.5 + 3.2 * bright + 0.8 * breath) * size;
+        const wings = (5 + 9 * bright) * size;
+        for (let j = Math.ceil(-wings); j <= wings; j++) {
+          for (let i = Math.ceil(-wings); i <= wings; i++) {
             const [px, py] = [x + i, y + j];
-            if (v <= 0 || px < 0 || px >= w || py < 0 || py >= horizon) continue;
+            if (px < 0 || px >= w || py < 0 || py >= horizon) continue;
+            const off = Math.hypot(i, j);
             const mark = BAYER[(py & 7) * 8 + (px & 7)];
-            const bird = ink[py * w + px] > 1;
-            if (bird ? v * 1.5 * (0.5 + bright) > mark + 0.1 : v * v * bright * 1.3 > mark + 0.25) dot(px, py, bird ? (v > 0.55 ? 1 : 3) : HALO);
+            if (1 - off / air > mark * 0.9) dot(px, py, HALO);
+            else if (ink[py * w + px] > 2 && (1 - off / wings) * 1.3 > mark + 0.12) dot(px, py, off < wings * 0.45 ? 2 : 4);
           }
         }
         // a thread of light behind it, longer the closer you two are
@@ -1012,8 +1054,17 @@
           const [px, py] = trail[trail.length - 1 - n];
           if (1 - n / long > BAYER[(py & 7) * 8 + (px & 7)]) dot(px, py, HALO);
         }
-        if (bright > 0.3) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dot(x + i, y + j, bright > 0.7 ? WHITE : HALO);
+        if (bright > 0.45) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dot(x + i, y + j, bright > 0.75 || i > 0 ? WHITE : HALO);
         dot(x, y, bright > 0.18 + 0.1 * breath ? WHITE : HALO);
+      },
+
+      // while the flock sleeps, a glimmer between the stems
+      glimmer(t, dot) {
+        if (gone || !flock.asleep()) return;
+        const breath = Math.sin(t * 1.7);
+        const [x, y] = [place.roost, horizon + 2];
+        if (breath > -0.7) dot(x, y, breath > 0.5 ? WHITE : HALO);
+        if (breath > 0) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dot(x + i, y + j, breath > 0.6 ? HALO : EDGE);
       },
     };
   }
@@ -1037,16 +1088,18 @@
         found?.(x, y);
       });
       if (done) sky.window();
+      const deep = h - horizon; // of water
+      const squash = (horizon * 0.92) / deep; // it shows nearly the whole sky, so a little flatter
       const ink = new Uint8ClampedArray(w * horizon);
       const colours = new Uint32Array(PAINTS.length);
       const lit = new Uint32Array(behind.length); // [paint, how many birds] -> colour now
-      flock.start(20);
+      flock.start(104); // a good moment to walk in on
 
       let last = null; // where the pointer was, and how long ago
       let away = 9;
       let huntUntil = 0;
       let nextHunt = HUNT.first;
-      let nextGreat = 40;
+      let nextGreat = done ? 35 : Infinity;
       let heron = { from: HERON.first, way: 1 };
 
       // What the falcon flies to: the pointer, its own idea of a hunt, or nothing.
@@ -1077,9 +1130,16 @@
         return null;
       }
 
+      const dot = (x, y, paint) => {
+        x = Math.round(x);
+        y = Math.round(y);
+        if (x >= 0 && x < w && y >= 0 && y < h) data[y * w + x] = colours[paint];
+      };
+      const mirror = (y) => horizon + (horizon - y) / squash; // where in the water something shows
+
       return {
-        press(x, y) {
-          falcon.rush = 0.8;
+        press() {
+          falcon.rush = 0.8; // it folds its wings and stoops
         },
         frame(t, dt, pointer) {
           const night = (0.5 - 0.5 * Math.cos((t / DUSK) * TAU)) * (1 - 0.8 * (light?.warm || 0));
@@ -1094,10 +1154,11 @@
           } else falcon.frame(dt, wish(t, dt, pointer));
           if (falcon.out) falcon.z += (flock.depth(falcon.x, falcon.y, falcon.z) - falcon.z) * Math.min(1, dt * 4);
           flock.frame(dt, falcon, light?.busy || t < huntUntil);
-          light?.frame(t, dt, !!pointer && falcon.out);
-          if ((done || light?.gone) && t > nextGreat && !flock.down) {
+          light?.frame(t, dt, away < 2 && falcon.out); // a finger may let go for a moment
+          if (light?.gone && nextGreat === Infinity) nextGreat = t + GREAT.every;
+          if (t > nextGreat && !flock.down) {
             nextGreat = t + GREAT.every;
-            if (t > 30) flock.gather();
+            flock.gather();
           }
 
           ink.fill(0);
@@ -1111,33 +1172,49 @@
             if (x > w + 20) heron = { from: t + HERON.every, way: -heron.way };
           }
 
+          if (falcon.out) falcon.draw((x, y) => {
+            if (x >= 0 && x < w && y >= 0 && y < horizon) ink[(y | 0) * w + (x | 0)] = 9;
+          });
+
           const { base } = sky;
           for (let i = 0; i < ink.length; i++) data[i] = lit[(base[i] << 4) | (ink[i] > 15 ? 15 : ink[i])];
-          const dot = (x, y, paint) => {
-            x = Math.round(x);
-            y = Math.round(y);
-            if (x >= 0 && x < w && y >= 0 && y < h) data[y * w + x] = colours[paint];
-          };
+          // the first star, when it is dark enough for it
+          const star = clamp((night - 0.6) * 4);
+          const [sx, sy] = place.star;
+          if (star > 0 && ink[sy * w + sx] < 3) {
+            dot(sx, sy, star > 0.5 ? WHITE : HALO);
+            if (star > 0.9 && Math.sin(t * 0.9) > -0.4) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dot(sx + i, sy + j, LAST - 5);
+          }
           light?.draw(t, dt, ink, dot);
 
           // still water: the same picture upside down, a little darker the nearer it is
-          const deep = h - horizon;
-          const squash = (horizon * 0.92) / deep;
           for (let y = horizon; y < h; y++) {
             const down = (y - horizon) / deep;
             const wobble = Math.round(Math.sin(y * 1.9 + t * 1.3) * down * 2.4);
             const from = clamp(horizon - 1 - Math.round((y - horizon) * squash + wobble), 0, horizon - 2) * w;
             const shift = Math.round(Math.sin(y * 0.7 - t * 0.9) * (0.4 + down * 1.6));
+            // here and there a breath of wind leaves a long pale streak
+            const breeze = noise(y * 0.31, t * 0.045, 5) - 0.3;
+            const [mid, half] = [w * (0.5 + 0.6 * noise(y * 0.17, t * 0.02, 9)), breeze * w * 0.7];
             for (let x = 0; x < w; x++) {
               const s = from + clamp(x + shift, 0, w - 1);
               const k = Math.min(9, (Math.max(ink[s], ink[s + w]) * 0.8) | 0);
               let p = base[s];
-              if (p <= LAST) p = Math.min(LAST, p + ((0.8 + down * 2.2 + BAYER[(y & 7) * 8 + (x & 7)]) | 0));
+              if (p <= LAST) p = Math.min(LAST, p + ((0.8 + down * 2.2 - (Math.abs(x - mid) < half ? 1.3 : 0) + BAYER[(y & 7) * 8 + (x & 7)]) | 0));
               data[y * w + x] = lit[(p << 4) | k];
             }
           }
-          reeds.draw(t, data, colours, reduced ? 0.4 : 1);
-          falcon.draw((x, y) => dot(x, y, BLACK));
+          // the light and the star break up into a few glints on it
+          const glint = (x, y, long, paint) => {
+            for (let k = 0; k < long; k++) {
+              if (Math.sin(k * 2.3 + t * 1.9) > -0.35) dot(x + Math.round(Math.sin(k * 1.4 + t * 1.2)), mirror(y) + k * 2 - long, paint);
+            }
+          };
+          if (star > 0.5) glint(sx, sy, 2, LAST - 6);
+          if (light && !light.gone && !flock.asleep()) glint(...flock.see(flock.light.x, flock.light.y, flock.light.z), light.loose || light.climbing ? 6 : 3, HALO);
+          reeds.draw(t, dot, reduced ? 0.4 : 1);
+          light?.glimmer(t, dot);
+          falcon.draw(dot);
           pic.show();
         },
       };

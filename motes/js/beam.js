@@ -25,22 +25,22 @@
   // `tint` what the light does to the colours of other things.
   const HOURS = [
     {
-      at: 0, sun: 1, air: 1, lamps: 0.62, tint: "#fff0d8",
+      at: 0, sun: 1, air: 1, lamps: 0.85, tint: "#fff0d8",
       room: ["#070914", "#0b0e20", "#12142c", "#1c1a38", "#2a2142", "#3d2a48", "#55354a", "#704348", "#8f5647", "#b07049", "#cd8f54", "#e5b26c", "#f5d391", "#fdebbf", "#fffae6"],
       sky: ["#7a4540", "#a05e46", "#c17e4c", "#d99c5e", "#ecb974", "#f7d698", "#fdecc0", "#fffae6"],
     },
     {
-      at: 3, sun: 1, air: 1, lamps: 0.7, tint: "#ffe2bc",
+      at: 3, sun: 1, air: 1, lamps: 0.88, tint: "#ffe2bc",
       room: ["#080815", "#0e0c22", "#17122f", "#23183b", "#341e43", "#4a2646", "#663045", "#853d40", "#a54f3b", "#c3673a", "#db8440", "#eda554", "#f8c878", "#fde5aa", "#fff7dc"],
       sky: ["#6e3440", "#97453f", "#bd5c3e", "#dc7d42", "#f0a255", "#fac77a", "#fde6ac", "#fff8de"],
     },
     {
-      at: 6, sun: 0.95, air: 1, lamps: 0.8, tint: "#ffd2cc",
+      at: 6, sun: 0.95, air: 1, lamps: 0.92, tint: "#ffd2cc",
       room: ["#080817", "#0d0d27", "#151537", "#211b47", "#331f54", "#4b265c", "#682f60", "#873c62", "#a64e62", "#c26564", "#d9806c", "#ea9f7c", "#f5c096", "#fcdfbb", "#fff5e4"],
       sky: ["#4f2a5c", "#753668", "#9f486c", "#c76170", "#e38377", "#f3a987", "#fbd0a4", "#fff0d2"],
     },
     {
-      at: 8.5, sun: 0.84, air: 1, lamps: 0.9, tint: "#e0cdf4",
+      at: 8.5, sun: 0.84, air: 1, lamps: 0.96, tint: "#e0cdf4",
       room: ["#06081a", "#0a0e2a", "#11163c", "#1a1f4e", "#28285f", "#3a316d", "#503b78", "#69477f", "#845684", "#a06889", "#ba7d8f", "#d19799", "#e4b4aa", "#f3d3c4", "#fdf0e4"],
       sky: ["#2a2560", "#3f3076", "#5a3d88", "#7b4f96", "#a0669c", "#c585a0", "#e3aaa8", "#f8d6c2"],
     },
@@ -122,22 +122,22 @@
           books: { x: w * 0.62, y: h * 0.925 },
           cat: { x: w * 0.25, y: h * 0.945 },
           scope: { x: w * 0.85, y: h * 0.965 },
-          shelf: { x: w * 0.68, y: h * 0.715, wide: w * 0.33 },
+          shelf: { x: w * 0.63, y: h * 0.715, wide: w * 0.36 },
           trunk: { x: w * 0.27, y: ground + 7, wide: 50, tall: 22 },
           whale: { x: 27, y: h * 0.31 },
           sunsets: { x: 3, y: h * 0.44 },
-          tree: { x: 13, y: ground + 14 },
-          aurora: { x: w * 0.93, y: ground + 5 },
+          tree: { x: 14, y: ground + 14 },
+          aurora: { x: w * 0.2, y: ground + 4 },
         }
       : {
-          string: [[X(-0.8) - 6, small ? 50 : h * 0.2], [X(-0.45), small ? 47 : h * 0.18], [X(-0.12), h * 0.075], [X(0.265), 8]],
+          string: [[X(small ? -1.06 : -0.82), small ? 50 : h * 0.2], [X(-0.45), small ? 47 : h * 0.18], [X(-0.12), h * 0.075], [X(0.265), 8]],
           books: { x: X(-0.64), y: h * 0.9 },
           cat: { x: X(-0.33), y: h * 0.922 },
           scope: { x: X(0.58), y: h * 0.945 },
           shelf: { x: X(-0.77), y: h * 0.545, wide: h * 0.33 },
           trunk: { x: X(0.17), y: ground + 9, wide: 56, tall: 25 },
           whale: { x: X(-0.31), y: h * 0.33 },
-          sunsets: { x: X(-0.76), y: h * 0.29 },
+          sunsets: { x: X(small ? -1.03 : -0.76), y: h * (small ? 0.42 : 0.29) },
           tree: { x: X(0.1), y: h * 0.885 },
           aurora: { x: X(0.72), y: ground + 7 },
         };
@@ -177,7 +177,7 @@
           const board = (((-l + 200) % 15) + 15) % 15;
           room[i] = 0.07 + near * 0.13 + noise(s * 0.05, l * 0.4, 9) * 0.02 - (board < 1 ? 0.06 : board < 2 ? -0.025 : 0);
           const rafter = (((s + half * 3) % (half * 0.98)) + half) % (half * 0.98);
-          if (Math.abs(s) > half + 5 && rafter < 7) room[i] = rafter < 1 ? 0.16 * near + 0.05 : 0.035;
+          if (Math.abs(s) > half + 5 && rafter < 7) room[i] = rafter < 1 ? 0.16 * near + 0.1 : 0.04;
           if (upright) room[i] *= 0.75;
           if (Math.abs(s) < half + 4 && -l < deep) {
             outside.push({ i, line: y & 3, d: -l, s, side: (pane(s) * (2 * half)) / PANES < 2 });
@@ -382,7 +382,7 @@
           if (grain > here * 1.5) return;
           if (grain > here * 1.5 - 0.5) {
             what = id.lamp;
-            light = 0.72 + light * 0.2;
+            light = 0.5 + light * 0.4;
             own = 0.2;
           } else own += (1 - here) * 0.3;
         }
@@ -439,11 +439,11 @@
     const lamps = MOTES.list.map((one, i) => {
       const [a, b] = [put.string[0][0], put.string.at(-1)[0]];
       const x = Math.round(lerp(Math.max(a, 0), b, (i + (upright ? 0.55 : 0.5)) / all));
-      return { id: one.id, x, y: Math.round(hang(x)) + 5, lit: home.has(one.id) ? 1 : 0, swing: 0, speed: 0, way: null };
+      return { id: one.id, x, y: Math.round(hang(x)) + 5, lit: home.has(one.id) ? 1 : 0, flare: 0, swing: 0, speed: 0, way: null };
     });
     // Where they end up: a string of stars, seen through the panes.
     const STARS = upright
-      ? [[-70, 10], [-62, 19], [-52, 23], [-44, 10], [-36, 6], [-31, 19], [-20, 23], [-16, 11], [-9, 6], [-4, 18]]
+      ? [[-70, 10], [-63, 19], [-54, 23], [-47, 11], [-40, 6], [-33, 10], [-31, 21], [-20, 24], [-16, 11], [-9, 6], [-4, 18]]
       : [[-36, 12], [-28, 26], [-20, 33], [-10, 28], [-3, 15], [6, 9], [15, 14], [22, 28], [40, 30], [48, 16], [57, 10]];
     const starry = STARS.map(([s, d]) => {
       const k = upright ? 1 : h / 300;
@@ -453,6 +453,7 @@
 
     // How the light of a lamp falls off, as a stamp.
     const FAR = 58;
+    const strength = upright ? 0.5 : 1; // they hang closer together there
     const stamp = new Float32Array((FAR * 2 + 1) ** 2);
     for (let y = -FAR, i = 0; y <= FAR; y++) {
       for (let x = -FAR; x <= FAR; x++, i++) {
@@ -468,16 +469,26 @@
         for (let x = Math.max(0, x0 - FAR); x <= Math.min(w - 1, x0 + FAR); x++, i++, k++) warm[i] += stamp[k] * much;
       }
     }
+    let turnOf = -1; // which quarter of the lines fillRoom does next, or -1 for all of them
+    const comes = { x: 0, y: 0, much: 0 }; // the light around a keepsake that is just arriving
     let shone = -1;
     function lampLight() {
       // Only when something about them has changed.
-      const now = lamps.reduce((sum, l) => sum * 1.7 + l.lit * (l.x + l.y * 3), day.lamps);
+      const now = lamps.reduce((sum, l) => sum * 1.7 + (l.lit + l.flare) * (l.x + l.y * 3), day.lamps) + comes.much;
       if (now === shone) return;
       shone = now;
+      turnOf = -1; // every line has to be new now
       warm.fill(0);
-      for (const l of lamps) if (l.lit) shine(l.x, l.y, l.lit * day.lamps);
+      for (const l of lamps) if (l.lit) shine(l.x, l.y, (l.lit * day.lamps + l.flare) * strength);
+      if (comes.much > 0.01) shine(comes.x, comes.y, comes.much);
       for (let y = 0, i = 0; y < h; y++) {
         for (let x = 0; x < w; x++, i++) {
+          if (warm[i] === 0) {
+            warmed[i] = 0;
+            continue;
+          }
+          // Many of them together are not that much lighter than one, and in the sun they are nothing.
+          warm[i] = (warm[i] / (1 + warm[i] * 0.65)) * (1 - 1.1 * Math.min(0.7, beam[i] * day.sun));
           const much = warm[i] * 7;
           warmed[i] = much > 0.02 && BAYER[(x & 7) * 8 + ((y + 3) & 7)] < (much / (much + 0.8 * day.air)) * (1 - beam[i] * day.sun) ? 1 : 0;
         }
@@ -517,7 +528,6 @@
     // The empty room with its light changes slowly, so a quarter of the lines is new each time.
     const still = new Float32Array(w * h);
     const stillMade = new Uint8Array(w * h);
-    let turnOf = -1; // -1: all of them, the first time
     function fillRoom(t) {
       // Leaves move somewhere outside, and their shadows run through the rays.
       for (let i = 0; i < 256; i++) {
@@ -568,7 +578,7 @@
     });
     const faint = Array.from({ length: 60 }, () => [Math.floor(r() * outside.length), r(), r() * TAU]);
     function fillWindow(t) {
-      const lift = sash * 8;
+      const lift = sash * 11;
       const lit = 0.24 + 0.36 * sunny;
       for (const { i, line, d: d0, s, side } of outside) {
         if (turnOf >= 0 && line !== turnOf) continue;
@@ -578,7 +588,7 @@
         if (bar) still[i] = d < 1.3 || (d > deep / 2 - 1.2 && d < deep / 2 - 0.2) ? lit : 0.1;
         else {
           const cloud = noise(s * 0.03 + t * 0.012, d0 * 0.09, t * 0.008);
-          still[i] = 0.46 + (d0 / deep) * -0.16 + (s / half) * 0.1 + smooth(-0.05, 0.5, cloud) * 0.42 + (d < 0 ? 0.12 : 0);
+          still[i] = 0.46 + (d0 / deep) * -0.16 + (s / half) * 0.1 + smooth(-0.05, 0.5, cloud) * 0.42 + (d < 0 ? 0.25 : 0);
         }
       }
     }
@@ -737,12 +747,13 @@
     // Warm dust that falls from the lamp to where the keepsake will be.
     const sparks = [];
     function sprinkle(lamp, box) {
-      for (let i = 0; i < (reduced ? 0 : 46); i++) {
+      for (let i = 0; i < (reduced ? 0 : 70); i++) {
         sparks.push({
           from: [lamp.x + (r() - 0.5) * 6, lamp.y + 2],
           to: [lerp(box[0], box[2], r()), lerp(box[1], box[3], r())],
           bend: (r() - 0.5) * 50,
-          age: -r() * 0.9,
+          age: -r() * 1.1,
+          big: r() < 0.4,
           long: 1 + r() * 0.7,
         });
       }
@@ -762,6 +773,7 @@
         const x = lerp(s.from[0], s.to[0], u) + Math.sin(u * Math.PI) * s.bend;
         const y = lerp(s.from[1], s.to[1], u ** 1.3);
         p.dot(x, y, "lamp", k > 1 ? 0.5 : 0.94);
+        if (s.big && k < 1) for (const [a, b] of [[1, 0], [0, 1], [1, 1]]) p.dot(x + a, y + b, "lamp", a * b ? 0.6 : 0.8);
         p.dot(x - Math.sign(s.to[0] - s.from[0]), y - 1, "lamp", 0.5);
       }
     }
@@ -898,8 +910,9 @@
             b.vx *= 1 - dt * 0.2;
           }
           const flat = lies ? 0 : Math.round(Math.sin(b.age * 2.1 + b.k));
-          for (const k of [-1, 0, 1]) p.dot(b.x + k, b.y + k * flat, b.k > 3 ? "clay" : "leaf", k > 0 ? 0.92 : 0.7);
-          if (!lies) p.dot(b.x, b.y - 1, b.k > 3 ? "clay" : "leaf", 0.8);
+          const what = b.k > 3 ? "clay" : "leaf";
+          for (const k of [-2, -1, 0, 1, 2]) p.dot(b.x + k, b.y + Math.round(k * 0.7) * flat, what, k > 0 ? 0.95 : 0.74, 0.08);
+          for (const k of [-1, 0, 1]) p.dot(b.x + k, b.y - 1 + k * flat, what, 0.84, 0.08);
         } else {
           b.x += b.vx * dt;
           b.y += b.vy * dt;
@@ -932,7 +945,6 @@
       const rr = random(5);
       const lowest = reach * (upright ? 0.95 : 0.93);
       const keep = [...taken.map((b) => [b.left - 2, b.top - 2, b.right + 2, b.bottom + 2]), ...boxes];
-      const free = new Uint8Array(w * h);
       const fits = [];
       for (let y = wide + 4; y < Math.min(h - wide - 4, ground - wide * 1.1); y++) {
         for (let x = wide + 4; x < w - wide - 4; x++) {
@@ -940,39 +952,25 @@
           if (l < wide * 1.25 || l > lowest || Math.abs(across(x, y)) > half - wide * (upright ? 0.4 : 0.8)) continue;
           // A round thing next to a box: from its middle to the nearest spot of the box.
           if (keep.some((b) => Math.hypot(x - clamp(x, b[0], b[2]), y - clamp(y, b[1], b[3])) < wide - 1)) continue;
-          free[y * w + x] = 1;
-          if (rr() < 0.2) fits.push([x, y]);
+          if (rr() < 0.08) fits.push([x, y]);
         }
       }
       if (!fits.length) return list;
-      list.push([...fits[0]]);
-      while (list.length < count) {
-        let best = null;
+      // The best spot for one is the one farthest from its nearest neighbour.
+      const freest = (others) => {
+        let best = fits[0];
         let far = -1;
         for (const f of fits) {
           let d = Infinity;
-          for (const q of list) d = Math.min(d, Math.hypot(f[0] - q[0], f[1] - q[1]));
+          for (const q of others) d = Math.min(d, (f[0] - q[0]) ** 2 + (f[1] - q[1]) ** 2);
           if (d > far) [best, far] = [f, d];
         }
-        list.push([...best]);
-      }
-      // Then let them push each other to an even distance.
-      for (let k = 0; k < 200; k++) {
-        for (const one of list) {
-          let [fx, fy] = [0, 0];
-          for (const q of list) {
-            if (one === q) continue;
-            const [dx, dy] = [one[0] - q[0], one[1] - q[1]];
-            const d = Math.hypot(dx, dy) || 1;
-            fx += (dx / d) * (900 / (d * d));
-            fy += (dy / d) * (900 / (d * d));
-          }
-          const [x, y] = [one[0] + clamp(fx, -1, 1), one[1] + clamp(fy, -1, 1)];
-          if (free[Math.round(y) * w + Math.round(x)]) [one[0], one[1]] = [x, y];
-          else if (free[Math.round(y) * w + Math.round(one[0])]) one[1] = y;
-          else if (free[Math.round(one[1]) * w + Math.round(x)]) one[0] = x;
-        }
-      }
+        return best;
+      };
+      while (list.length < count) list.push(freest(list));
+      // Then everyone looks for a better one a few times, now that the others are there.
+      for (let k = 0; k < 6; k++) list.forEach((_, i) => (list[i] = freest(list.filter((__, j) => j !== i))));
+      for (let i = 0; i < list.length; i++) list[i] = [...list[i]];
       // The page takes the fourth from the top for the pale blue dot.
       const high = [...list].sort((a, b) => a[1] - b[1])[Math.min(3, list.length - 1)];
       dot = { x: high[0], y: high[1], w, h };
@@ -1011,17 +1009,22 @@
       }
       was = pointer && { x: pointer.x, y: pointer.y };
       lamps.forEach((l, i) => {
-        if (l.lit < 1 && home.has(l.id) && !l.way) l.lit = Math.min(1, l.lit + dt / 1.2);
+        if (l.lit < 1 && home.has(l.id) && !l.way) l.lit = Math.min(1, l.lit + dt / 0.6);
+        l.flare = l.flare > 0.01 ? l.flare * Math.exp(-dt * 1.1) : 0;
         if (stir && Math.hypot(stir.x - l.x, stir.y - l.y) < 12) l.speed += stir.vx * dt * 0.8;
         l.speed += (-l.swing * 22 - l.speed * 1.1 + Math.sin(t * 0.6 + i) * 3) * dt;
         l.swing = clamp(l.swing + l.speed * dt, -3, 3);
         if (night >= 0) flight(l, i);
       });
       if (night >= 0) aim = lerp(rest, skyward, smooth(NIGHT.turn, NIGHT.ready - 0.6, night));
+      const young = spots.reduce((a, b) => (b.age >= 0 && (a.age < 0 || b.age < a.age) ? b : a));
+      comes.much = young.age >= 0 && young.age < 6 ? 0.9 * smooth(0.9, 2.2, young.age) * smooth(6, 3, young.age) : 0;
+      comes.x = (young.box[0] + young.box[2]) / 2;
+      comes.y = (young.box[1] + young.box[3]) / 2;
       lampLight();
       const opens = now - opened < 14 ? 1 : 0;
       sash += clamp(opens - sash, -dt * 0.9, dt * 0.9);
-      if (opens && sash > 0.8 && r() < dt * 0.7) {
+      if (opens && sash > 0.6 && r() < dt * (now - opened < 2.5 ? 3 : 0.6)) {
         const [x, y] = at(2, (r() * 1.2 - 0.6) * half);
         blow({ leaf: true, x: Math.min(x, w - 4), y: Math.max(y, 0), vx: -14 - r() * 16, age: 0, k: r() * 6, floor: ground + 6 + r() * (h - ground - 14) });
       }
@@ -1062,7 +1065,10 @@
       for (const one of spots) if (one.age >= 0) one.others++;
       const one = thing(name);
       const lamp = lamps.find((l) => l.id === name);
-      if (lamp) lamp.speed += 14;
+      if (lamp) {
+        lamp.speed += 14;
+        lamp.flare = 1.6;
+      }
       if (one) {
         one.age = 0;
         if (lamp) sprinkle(lamp, one.box);
@@ -1087,14 +1093,14 @@
         lamp.speed += x < lamp.x ? 26 : -26;
         return "peek";
       }
+      if (inBox(x, y, [books.x - 18, books.y - 42, books.x - 5, books.y - 32], 1)) {
+        steams = now;
+        return "peek";
+      }
       const one = [...spots].reverse().find((it) => it.age > 2 && it.name !== "rain" && inBox(x, y, it.box));
       if (one) {
         one.poked = 0;
         return one.sound || "peek";
-      }
-      if (inBox(x, y, [books.x - 18, books.y - 42, books.x - 1, books.y - 31])) {
-        steams = now;
-        return "peek";
       }
       if (inBox(x, y, [books.x - 19, books.y - 31, books.x + 19, books.y], 1)) {
         slides = slides ? 0 : 1;
