@@ -59,23 +59,22 @@
   });
   intro.append(links);
 
-  // ---- bottom right corner: re-centre, and a button for the other scene ---
-  // js/speed-slider.js puts its slider above these, and js/sound.js the crickets in between.
-  const foot = el("div", "");
-  foot.id = "foot";
+  // ---- top right corner: a button for the other scene, and recenter -------
+  const views = el("div", "");
+  views.id = "views";
   const button = (className, text, onClick) => {
     const b = el("button", className, text);
     b.type = "button";
     b.addEventListener("click", onClick);
     return b;
   };
-  const recentre = button("recentre", "re-centre", () => Sky.recentre());
+  const recentre = button("recentre", "recenter", () => Sky.recentre());
   recentre.hidden = true;
   const switches = Object.entries(SITE.scenes || {}).map(([name, scene]) => ({
     name,
     element: button("scene", scene.text, () => Sky.show(name)),
   }));
-  foot.append(recentre, ...switches.map((s) => s.element));
+  views.append(...switches.map((s) => s.element), recentre);
   const updateSwitches = () => {
     const focused = switches.some((s) => s.element === document.activeElement);
     switches.forEach((s) => (s.element.hidden = s.name === Sky.scene));
@@ -84,6 +83,12 @@
   };
   updateSwitches();
   Sky.on("scene", updateSwitches);
+  intro.after(views); // the order the Tab key goes in
+
+  // ---- bottom right corner -------------------------------------------------
+  // js/speed-slider.js puts its slider here, and js/sound.js the crickets under it.
+  const foot = el("div", "");
+  foot.id = "foot";
   document.body.append(foot);
 
   // ---- bottom left corner: the list of sections --------------------------
@@ -126,15 +131,15 @@
   // Step aside if the name would land on the words in the corners: past them or
   // over them (under them at the top), whichever is the shorter way.
   function dodge(x, y, box) {
-    for (const words of [intro, index, foot]) {
+    for (const words of [intro, views, index, foot]) {
       const r = words.getBoundingClientRect();
       const left = r.left - MARGIN - box.width;
       const right = r.right + MARGIN;
       const above = r.top - MARGIN - box.height;
       const below = r.bottom + MARGIN;
       if (x <= left || x >= right || y <= above || y >= below) continue;
-      const aside = words === foot ? left : right;
-      const over = words === intro ? below : above;
+      const aside = words === foot || words === views ? left : right;
+      const over = words === intro || words === views ? below : above;
       const fits = aside >= MARGIN && aside + box.width <= innerWidth - MARGIN;
       if (fits && Math.abs(aside - x) < Math.abs(over - y)) x = aside;
       else y = over;

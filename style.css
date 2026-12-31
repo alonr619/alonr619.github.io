@@ -66,7 +66,7 @@ canvas, .icon {
 [hidden] { display: none !important; }
 
 /* a "\n" in any text from content/ is a line break */
-#intro, #index, #foot, #name-tag, #heading, #labels { white-space: pre-line; }
+#intro, #views, #index, #foot, #name-tag, #heading, #labels { white-space: pre-line; }
 
 #sky { position: fixed; inset: 0; touch-action: none; }
 .dragging #sky { cursor: grabbing !important; }
@@ -120,13 +120,26 @@ canvas, .icon {
 #index button { padding-left: 18px; text-indent: -18px; } /* wrapped lines start after the + */
 #index button::before { content: "+ "; color: var(--gold); }
 #foot { position: fixed; right: var(--side); flex-direction: column; align-items: flex-end; }
-#intro a:hover, #index button:hover, #foot > button:hover { color: var(--gold); }
-.zoomed #intro, .zoomed #index, .zoomed #foot { visibility: hidden; }
+#views { /* the other sky, and recenter under it */
+  position: fixed;
+  top: var(--top);
+  right: var(--side);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--dim);
+  pointer-events: none;
+}
+#views button { pointer-events: auto; text-align: right; }
+#intro a:hover, #index button:hover, #views button:hover { color: var(--gold); }
+.zoomed :is(#intro, #views, #index, #foot) { visibility: hidden; }
 
 /* ---- while flying (js/flight/): nothing but the view, and a way out ---- */
-.flying :is(#intro, #index, #foot, #heading, #name-tag, #labels) { visibility: hidden; }
-:is(#intro, #index, #foot) { transition: opacity 1.2s steps(6); } /* they come back slowly */
-.flying :is(#intro, #index, #foot) { opacity: 0; transition: none; }
+.flying :is(#intro, #views, #index, #foot, #heading, #name-tag, #labels) { visibility: hidden; }
+/* they come back slowly */
+:is(#intro, #views, #index, #foot) { transition: opacity 1.2s steps(6); }
+.flying :is(#intro, #views, #index, #foot) { opacity: 0; transition: none; }
 .flying #sky { pointer-events: none; }
 .flying { cursor: default; }
 #skip { position: fixed; right: var(--side); bottom: var(--bottom); color: var(--dim); }
@@ -508,16 +521,13 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #intro h1 { font-size: 33px; line-height: 36px; }
   #intro .links, #sound { --px: 2px; }
   #heading .description { margin-top: 4px; line-height: 24px; } /* leaves the stars more room */
-  /* the speed of the sky (js/speed-slider.js) and the cricket share a row. Under them are
-     the buttons: re-centre on the left, the other sky on the right */
+  /* the speed of the sky (js/speed-slider.js) and the cricket share a row */
   #foot { left: var(--side); flex-flow: row wrap; gap: 4px 18px; }
-  #foot > button { order: 1; }
-  #foot .scene { margin-left: auto; }
   #sound { margin: 0 0 0 auto; }
   #sound button { padding: 10px 7px 4px; margin: -10px -7px -4px; }
-  #sound .name { right: 0; top: calc(100% + 4px); bottom: auto; }
-  /* what the cricket does is written over the other buttons, so they step aside */
-  #foot:has(#sound button:focus-visible) > button { opacity: 0; }
+  #sound .name { bottom: 3px; }
+  /* what the cricket does is written over the speed of the sky, so that steps aside */
+  #foot:has(#sound button:focus-visible) #speed { opacity: 0; }
   #index { bottom: 62px; }
   #words h2 { font-size: 55px; line-height: 50px; }
 }
@@ -528,7 +538,7 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
 }
 
 @media (hover: hover) and (max-width: 699px), (hover: hover) and (max-height: 479px) {
-  #foot:has(#sound button:hover) > button { opacity: 0; } /* in a small window with a mouse */
+  #foot:has(#sound button:hover) #speed { opacity: 0; } /* in a small window with a mouse */
 }
 
 /* ---- phones held upright: the volume has a row of its own, over the speed of the sky ---- */
@@ -538,7 +548,22 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #volume input { flex: 1; }
   .zoomed #volume { display: none; } /* it would be in the way of the words */
   #foot:has(#volume:not([hidden])) :is(#speed, #sound) { margin-top: 34px; }
-  body:has(#volume:not([hidden])) #index { bottom: 126px; } /* everything moves up */
+  body:has(#volume:not([hidden])) #index { bottom: 96px; } /* everything moves up */
+}
+
+/* ---- narrow phones: the other sky takes two lines beside your name, and recenter goes
+   beside the links, because the quote between them is too wide ---- */
+@media (max-width: 439px) {
+  #views .scene { max-width: 110px; text-wrap: balance; }
+  #views .recentre { margin-top: 40px; }
+}
+@media (max-width: 349px) { /* no room beside your name, so it moves down a line */
+  #intro { top: 46px; }
+  #intro .links { gap: 10px; }
+  #intro .links a::after { inset: -7px -5px; }
+  #views .scene { max-width: none; }
+  #views .recentre { margin-top: 96px; }
+  #sorry { top: max(25%, 172px); }
 }
 
 /* ---- phones held sideways: words on the left, stars on the right ---- */
@@ -546,9 +571,7 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #index { bottom: var(--bottom); gap: 0; line-height: 24px; }
   /* as wide as the list of sections leaves room for, with the cricket last */
   #foot { left: auto; max-width: calc(100vw - 290px); justify-content: flex-end; }
-  #foot .scene, #sound { margin-left: 0; }
-  #sound { order: 2; }
-  #sound .name { right: calc(100% + 14px); top: auto; bottom: 3px; }
+  #sound { margin-left: 0; }
   #volume { display: none; } /* no room */
   #heading { max-width: 46vw; }
   #heading h2 { font-size: 22px; line-height: 26px; }

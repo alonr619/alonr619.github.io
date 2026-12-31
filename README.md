@@ -2,7 +2,7 @@
 
 A pixel art night sky. Every constellation is real, and some of them are parts of me.
 
-There are two versions of the sky, showing the same sections on the same page. The button in the bottom right corner switches between them:
+There are two versions of the sky, showing the same sections on the same page. The button in the top right corner switches between them:
 
 - `field`: lying in the grass, looking up
 - `chart`: the whole sky in one circle
@@ -158,7 +158,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/labels.js` | text around a star, and its links |
 | `js/pictures.js` | the photos and covers beside stars, in big pixels |
 | `js/photos.js` | the pop-up that shows a photo |
-| `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
+| `js/hud.js` | name, links, section list, headings, and the buttons in the top right corner |
 | `js/speed-slider.js` | the slider for how fast the sky turns |
 | `js/sound.js` | turns the crickets on and off, with their button and the volume slider |
 | `js/crickets.js` | how the crickets sing |

@@ -21,7 +21,7 @@
   let place = null; // the window, in art pixels
 
   function prepare(scale, pole) {
-    for (const id of ["intro", "index", "foot"]) {
+    for (const id of ["intro", "views", "index", "foot"]) {
       const r = document.getElementById(id).getBoundingClientRect();
       if (r.width) corners.set(id, [r.left, r.top, r.right, r.bottom].map((n) => n / Sky.px));
     }

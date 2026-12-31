@@ -165,7 +165,7 @@
   show();
   slider.append("volume", range);
   corner.append(slider, button);
-  document.querySelector("#foot .recentre").after(corner); // above the way to the other scene
+  document.getElementById("foot").append(corner);
 
   // ---- the first click anywhere ---------------------------------------------
   // It starts the crickets, unless they were turned off before.
