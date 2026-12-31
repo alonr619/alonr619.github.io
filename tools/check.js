@@ -115,6 +115,9 @@ for (const s of box.Sky.sections) {
     console.log(`  ${star.name.padEnd(22)} ${text}`);
 
     const name = item.photo || item.above;
+    if (!s.con.figure.includes(star)) {
+      problems.push(`${s.con.name}: "${name}" is on ${star.name}, which no line joins`);
+    }
     const needed = item.photo ? "caption" : "above";
     if (!item[needed]) {
       problems.push(`${s.con.name}: the item on ${star.name} has no "${needed}" text`);

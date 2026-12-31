@@ -1,14 +1,14 @@
-// The lines join the first 14 stars: the teapot, and a little loop above its handle. The
-// rest are bright stars around them, to use last. Both go from the most room to the least.
+// All of these are joined by the lines. They go from the most room to the least, so that a cover
+// does not hide the next star.
 SECTIONS.push({
   constellation: "Sagittarius",
   title: "books",
-  description: "I used to read a lot of books, now I read much fewer but I still try to stay literate.\nhere are some of my best reads.",
+  tilt: 0, // keep him standing up
   stars: [
-    "Kaus Australis", "Nunki", "Ascella", "Polis", "Kaus Media", "Kaus Borealis", "Albaldah",
-    "Heryibwia", "Alnasl", "Kenemu", "Jian", "Tau Sagittarii", "Nandou", "Alqiladah",
-    "Iota Sagittarii", "Gouguo", "Theta 1 Sagittarii", "Arkab Posterior", "52 Sagittarii",
-    "3 Sagittarii", "Rukbat", "Tianyue", "Terebellum", "Upsilon Sagittarii",
+    "Kaus Australis", "Nunki", "Polis", "Alnasl", "Kenemu", "Jian", "52 Sagittarii",
+    "Gouguo", "Theta 1 Sagittarii", "Iota Sagittarii", "Arkab Prior", "Kaus Borealis",
+    "Ascella", "Rukbat", "Kaus Media", "Albaldah", "Tau Sagittarii", "Heryibwia", "Nandou",
+    "Alqiladah",
   ],
   items: [
     {

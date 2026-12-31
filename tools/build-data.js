@@ -3,15 +3,15 @@
 // You only need this if you want more/fewer background stars.
 //
 //   npm pack d3-celestial && tar xzf d3-celestial-*.tgz
-//   node tools/build-data.js package/data path/to/modern_iau/constellationship.fab
+//   node tools/build-data.js package/data path/to/skycultures
 //
 // The stars and their catalogue names come from d3-celestial (BSD-3,
 // https://github.com/ofrohn/d3-celestial).
 //
-// The figures are the ones on the charts of the International Astronomical Union, which
-// it made with Sky & Telescope magazine. They come from Stellarium 23
-// (https://stellarium.org, CC BY-SA 4.0), where the file is in skycultures/modern_iau of
-// its data folder, or in the Ubuntu package stellarium-data.
+// The lines between the stars are nobody's law, and every chart draws them a little
+// differently. This takes the most connected version of three charts: see CHARTS below. They
+// come from Stellarium 23 (https://stellarium.org, CC BY-SA 4.0), out of the folder
+// skycultures in its data folder, or in the Ubuntu package stellarium-data.
 //
 // Run tools/build-distances.py after it, for how far away the same stars are.
 //
@@ -20,14 +20,32 @@
 const fs = require("fs");
 const path = require("path");
 
-const [SRC, FIGURES] = process.argv.slice(2);
+const [SRC, CULTURES] = process.argv.slice(2);
 const OUT = path.join(__dirname, "..", "data");
 const FAINTEST = 6.5; // naked-eye limit
 const FAINTEST_ZOOMED = 8; // for data/faint-stars.js, and as far as stars.8.json goes
 
-if (!SRC || !FIGURES) {
+// The charts, best first. A constellation gets the version that is in the fewest pieces, of
+// those the one with the most stars, and then the first one.
+const CHARTS = [
+  "modern_iau", // the International Astronomical Union, with Sky & Telescope magazine
+  "modern", // Stellarium's own
+  "modern_rey", // the book "The Stars" by H. A. Rey
+];
+// Figures drawn by hand instead, as chains of Hipparcos ids.
+const BY_HAND = {
+  // The whole archer, and not only the teapot in the middle of him.
+  Sgr: [
+    [89341, 90496, 89931, 88635, 90185, 89931, 92041, 90496], // the bow and the arrow
+    [89642, 90185, 93506, 92041, 92855, 93864, 93506], // the rest of the teapot
+    [92855, 93683, 94141, 95168], [93683, 93085], // his head
+    [93864, 96465, 98688, 98412, 98032, 95347, 95241, 98032], // his back and his legs
+  ],
+};
+
+if (!SRC || !CULTURES) {
   console.error(
-    "usage: node tools/build-data.js <path to d3-celestial/data> <path to constellationship.fab>"
+    "usage: node tools/build-data.js <path to d3-celestial/data> <Stellarium's skycultures>"
   );
   process.exit(1);
 }
@@ -119,22 +137,42 @@ function chainsOf(pairs) {
   return chains;
 }
 
-// Each line of the file: a constellation, how many lines it has, and the two stars at the
-// ends of each, by Hipparcos id.
+// Each line of a chart's file: a constellation, how many lines it has, and the two stars at
+// the ends of each, by Hipparcos id. A version with a star we do not have is left out.
 const known = new Set(stars.map((s) => s.hip));
-const used = new Set(); // stars that are part of a figure
-for (const row of fs.readFileSync(FIGURES, "utf8").split("\n")) {
-  const [id, count, ...hips] = row.trim().split(/\s+/);
-  if (!id || id.startsWith("#")) continue;
-  const pairs = [];
-  for (let i = 0; i < hips.length; i += 2) pairs.push([+hips[i], +hips[i + 1]]);
-  if (!cons[id] || pairs.length !== +count) throw new Error(`cannot read the figure of ${id}`);
-  for (const hip of pairs.flat()) {
-    if (!known.has(hip)) throw new Error(`HIP ${hip} in ${id} is not in the star catalogue`);
-    used.add(hip);
+function readChart(chart) {
+  const figures = {};
+  const file = path.join(CULTURES, chart, "constellationship.fab");
+  for (const row of fs.readFileSync(file, "utf8").split("\n")) {
+    const [id, count, ...hips] = row.trim().split(/\s+/);
+    if (!cons[id]) continue;
+    const pairs = [];
+    for (let i = 0; i < hips.length; i += 2) pairs.push([+hips[i], +hips[i + 1]]);
+    if (pairs.length !== +count) throw new Error(`cannot read the figure of ${id} in ${chart}`);
+    const chains = pairs.flat().every((hip) => known.has(hip)) ? chainsOf(pairs) : [];
+    if (chains.length) figures[id] = chains;
   }
-  cons[id].lines = chainsOf(pairs);
+  return figures;
 }
+
+function piecesOf(chains) {
+  const pieces = [];
+  for (const chain of chains) {
+    const touching = pieces.filter((p) => chain.some((hip) => p.has(hip)));
+    touching.forEach((p) => pieces.splice(pieces.indexOf(p), 1));
+    pieces.push(new Set([...chain, ...touching.flatMap((p) => [...p])]));
+  }
+  return pieces.length;
+}
+const sizeOf = (chains) => new Set(chains.flat()).size;
+
+const charts = CHARTS.map(readChart);
+for (const [id, c] of Object.entries(cons)) {
+  const versions = charts.map((figures) => figures[id]).filter(Boolean);
+  versions.sort((a, b) => piecesOf(a) - piecesOf(b) || sizeOf(b) - sizeOf(a));
+  c.lines = BY_HAND[id] || versions[0] || [];
+}
+const used = new Set(Object.values(cons).flatMap((c) => c.lines.flat())); // in a figure
 for (const [id, c] of Object.entries(cons)) {
   if (!c.lines.length) throw new Error(`there is no figure for ${id}`);
 }
@@ -173,9 +211,9 @@ for (const hip of labelled) desig[hip] = designation(hip) || `HIP ${hip}`;
 const banner =
   "// Generated by tools/build-data.js from d3-celestial (BSD-3). Do not edit by hand.\n";
 const figuresFrom =
-  "// The figures are those of the charts of the International Astronomical Union and Sky &\n" +
-  "// Telescope, taken from Stellarium (https://stellarium.org) and joined into chains. They\n" +
-  "// are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).\n";
+  "// The figures are the most connected ones of the charts of the International Astronomical\n" +
+  "// Union, Stellarium (https://stellarium.org) and H. A. Rey, taken from Stellarium and joined\n" +
+  "// into chains. They are CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).\n";
 const r2 = (x) => +x.toFixed(2);
 fs.writeFileSync(
   path.join(OUT, "stars.js"),

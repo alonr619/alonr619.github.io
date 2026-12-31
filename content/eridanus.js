@@ -5,7 +5,6 @@
 SECTIONS.push({
   constellation: "Eridanus",
   title: "chasing sunsets",
-  description: "",
   // Stars right next to another one are left out, so that a finger can tell them apart.
   stars: [
     "Cursa", "Nu Eridani", "Beid", "Zaurak", "Ran", "Azha", "Tau 1 Eridani", "Tau 3 Eridani",

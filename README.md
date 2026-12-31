@@ -20,7 +20,7 @@ Almost everything you would normally edit is in `content/`.
 | `content/moon.js` | the text on the Moon, when you click on it |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
 | `photos/` | the photos of the sunsets in `content/eridanus.js` |
-| `covers/` | the covers of the books in `content/sagittarius.js`, and of the movies and tv shows in `content/virgo.js` |
+| `covers/` | the covers of the books, movies, tv shows and other media |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
 A section looks like this:
@@ -110,7 +110,7 @@ After editing, you can check your work (this needs Node.js):
 node tools/check.js
 ```
 
-It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, photos and covers that are missing or not used, footnotes that do not exist, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
+It lists the star each item landed on, then any problems: star names that do not exist, items on stars that no line joins, options or icons that are misspelled, photos and covers that are missing or not used, footnotes that do not exist, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
 
 ### Changing the links
 
@@ -209,4 +209,4 @@ The drawings of the constellations are by Johan Meuris, made for [Stellarium](ht
 
 The covers in `covers/` are tiny pixel versions of the real ones and of posters and photos from the same shows, without their words, and belong to their publishers and studios. Where a cover was nothing but words, there is a scene instead: `dont-look-up` is from its trailer, and `sapiens` was drawn for this site.
 
-Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). The constellation figures are those of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, taken from [Stellarium](https://stellarium.org) (CC BY-SA 4.0) and joined into chains in `data/constellations.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
+Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). Every chart draws the lines between the stars a little differently. Here each constellation has the most connected version of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, of [Stellarium](https://stellarium.org), and of H. A. Rey, all taken from Stellarium (CC BY-SA 4.0), except for Sagittarius, which is drawn by hand in `tools/build-data.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
