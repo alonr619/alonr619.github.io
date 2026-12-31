@@ -1000,7 +1000,7 @@
 
   // ---- the mouse ---------------------------------------------------------
   // It lives behind the skirting board. Once in a while there are two eyes in its hole, then it
-  // runs along the wall as far as the trunk, and back. It is gone at once if a hand comes near.
+  // runs along the wall and back. It is gone at once if a hand comes near.
   function mouse({ x, y, to, reduced }) {
     const r = random(77);
     let wait = 20 + r() * 25;

@@ -138,10 +138,11 @@
           shelf: { x: X(-0.77), y: h * 0.545, wide: h * 0.33 },
           trunk: { x: X(0.17), y: ground + 9, wide: 56, tall: 25 },
           whale: { x: X(-0.31), y: h * 0.33 },
-          sunsets: { x: X(small ? -1.03 : -0.76), y: h * (small ? 0.42 : 0.29) },
+          sunsets: { x: X(small ? -1.05 : -0.76), y: h * (small ? 0.42 : 0.29) },
           tree: { x: X(0.1), y: h * 0.885 },
           aurora: { x: X(0.72), y: ground + 7 },
-          mouse: { x: X(0.47), y: ground - 1, to: X(0.38) },
+          // On a low window there is no room between the trunk and the hole, so it runs the other way.
+          mouse: { x: X(small ? 0.5 : 0.47), y: ground - 1, to: X(small ? 0.8 : 0.38) },
         };
     for (const one of Object.values(put)) if (!Array.isArray(one)) for (const k in one) one[k] = Math.round(one[k]);
     {

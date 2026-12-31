@@ -35,12 +35,12 @@
     ["#141322", "#0c0f1c"], ["#1d1a2c", "#121526"], ["#292438", "#1a1c30"], ["#3a2f45", "#25253c"],
     ["#4e3b4e", "#312e47"], ["#664a56", "#403951"], ["#80595b", "#54455a"],
   ];
-  const LIGHT = [["#fffae6", "#fffae6"], ["#f5d391", "#f5d391"], ["#a8664e", "#7c5550"]];
+  const LIGHT = [["#fffae6", "#fffae6"], ["#f5d391", "#f5d391"], ["#a8664e", "#7c5550"], ["#b9bdd8", "#c9d0ea"]];
   const PAINTS = [...SKY, ...INK, ...LIGHT].map((pair) => pair.map(hex));
   const LAST = SKY.length - 1;
   const BLACK = SKY.length; // the first of the dark ones; BLACK + 6 is the palest
-  const WHITE = BLACK + INK.length; // the light itself, then its halo, then a lit edge
-  const [HALO, EDGE] = [WHITE + 1, WHITE + 2];
+  const WHITE = BLACK + INK.length; // the light itself, then its halo, a lit edge, and the star
+  const [HALO, EDGE, COLD] = [WHITE + 1, WHITE + 2, WHITE + 3];
 
   // What a paint becomes behind so many birds: always another paint from the same box.
   const DARKER = [0, 0.24, 0.42, 0.56, 0.67, 0.76, 0.83, 0.89, 0.93, 0.97, 1, 1, 1, 1, 1, 1];
@@ -159,7 +159,9 @@
     return {
       base,
       // somebody is at home in the church: only after the light was found
-      window: () => (shore[(horizon - 9) * w + place.church] = HALO),
+      window() {
+        for (const y of [8, 9]) shore[(horizon - y) * w + place.church] = base[(horizon - y) * w + place.church] = HALO;
+      },
       // clouds hardly move, so a few rows a frame are enough
       frame(t) {
         for (let n = 0; n < 3; n++) row((next = (next + 7) % horizon), t);
@@ -1188,7 +1190,7 @@
           const star = clamp((night - 0.6) * 4);
           const [sx, sy] = place.star;
           if (star > 0 && ink[sy * w + sx] < 3) {
-            dot(sx, sy, star > 0.5 ? WHITE : HALO);
+            dot(sx, sy, star > 0.5 ? COLD : LAST - 6);
             if (star > 0.9 && Math.sin(t * 0.9) > -0.4) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dot(sx + i, sy + j, LAST - 5);
           }
           light?.draw(t, dt, ink, dot);
