@@ -1,15 +1,8 @@
-// Photos on stars, for items with a `photo`. js/labels.js shows a small version made of
-// big pixels while you point at the star. Clicking it opens a pop-up with the photo itself:
-// the small version flies to the middle, and grows and gets sharp on the way.
-//
-// The small version is made here, so a photo only has to be put in photos/. A page opened
-// from a file may draw a photo on a canvas but never read it back, so the canvas itself is
-// what goes on the page.
+// The pop-up for photos. Clicking a star with a `photo` opens the photo itself: the small
+// version beside the star (js/pictures.js) flies to the middle, and grows and gets sharp on
+// the way.
 (function () {
   // ---- things worth tuning -----------------------------------------------
-  const FOLDER = "photos/";
-  const PREVIEW = [56, 42]; // how big the small version is, in art pixels
-  const AT_ONCE = 3; // how many photos are loading at any moment
   const COME = 700; // ms a photo takes to fly from its star to the middle
   const GO = 450; // and back
   const LAG = 1.5; // over 1, it gets sharp a little later than it gets big
@@ -21,61 +14,6 @@
     e.className = className;
     e.append(...inside);
     return e;
-  };
-
-  // ---- loading -----------------------------------------------------------
-  const photos = {}; // file name -> { img, small, done }
-  const fileOf = (name) => FOLDER + encodeURIComponent(name);
-
-  function photo(name) {
-    if (photos[name]) return photos[name];
-    const small = el("canvas", "");
-    [small.width, small.height] = PREVIEW;
-    return (photos[name] = { img: new Image(), small, done: null });
-  }
-
-  function load(name) {
-    const it = photo(name);
-    if (it.done) return it.done;
-    it.img.src = fileOf(name);
-    return (it.done = it.img.decode().then(
-      () => shrink(it.img, it.small),
-      () => console.warn(`[sky] could not show ${FOLDER}${name}`)
-    ));
-  }
-
-  // Fills a small canvas with a photo, cutting off what does not fit. Going there in
-  // halves mixes all of the photo's pixels, where one big step would skip most of them.
-  function shrink(img, canvas) {
-    const { width, height } = canvas;
-    const times = Math.min(img.naturalWidth / width, img.naturalHeight / height);
-    let [w, h] = [width * times, height * times];
-    let [x, y] = [(img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2];
-    let from = img;
-    for (let size = 2 ** Math.max(0, Math.floor(Math.log2(times))); size >= 1; size /= 2) {
-      const to = size > 1 ? el("canvas", "") : canvas;
-      if (size > 1) [to.width, to.height] = [width * size, height * size];
-      to.getContext("2d").drawImage(from, x, y, w, h, 0, 0, to.width, to.height);
-      [from, x, y, w, h] = [to, 0, 0, to.width, to.height];
-    }
-  }
-
-  // The photos of a section start loading as you fly there, in the order of its file.
-  Sky.on("enter", ({ spots }) => {
-    const names = spots.map(({ item }) => item && item.photo).filter(Boolean);
-    const next = () => names.length && load(names.shift()).then(next);
-    for (let i = 0; i < AT_ONCE; i++) next();
-  });
-
-  // The frames are as chunky as the sky.
-  Sky.on("resize", () => document.body.style.setProperty("--art-px", Sky.px + "px"));
-
-  // ---- for js/labels.js --------------------------------------------------
-  Sky.photoFile = fileOf;
-  Sky.photoPreview = (name) => {
-    const { small } = photo(name);
-    small.style.width = PREVIEW[0] * Sky.px + "px";
-    return el("span", "preview framed", small);
   };
 
   // ---- the pop-up --------------------------------------------------------
@@ -91,7 +29,7 @@
   let shown = null; // the spot of the photo that is open, or was
   function show(spot) {
     const { star, item } = spot;
-    const { img, small } = photo(item.photo);
+    const { img, small } = Sky.pictureOf(item);
     const start = small.checkVisibility?.() ? placeOf(small) : null;
     land();
     shown = spot;
@@ -100,19 +38,19 @@
     popup.setAttribute("aria-label", `photo, ${img.alt}`);
     frame.replaceChildren(img);
     if (!popup.open) popup.showModal();
-    load(item.photo).then(() => {
+    Sky.loadPicture(Sky.pictureOf(item)).then(() => {
       if (!img.naturalWidth || !frame.contains(img)) return;
       popup.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
       if (reduced.matches) return;
       const rest = placeOf(img);
       const from = start || { ...rest, width: rest.width / 2 }; // the page was reloaded
-      fly({ ...from, wide: PREVIEW[0], open: 0 }, landed(rest), COME, land);
+      fly({ ...from, wide: small.width, open: 0 }, landed(rest), COME, land);
     });
   }
 
   function leave() {
     if (!popup.open || leaving) return;
-    const { img } = photo(shown.item.photo);
+    const { img } = Sky.pictureOf(shown.item);
     const star = Sky.view.section && Sky.starAt(shown.star);
     if (reduced.matches || !star || !img.naturalWidth) return popup.close();
     const from = now || landed(placeOf(img));
@@ -146,7 +84,8 @@
   }
 
   function fly(from, to, time, done) {
-    const { img } = photo(shown.item.photo);
+    const photo = Sky.pictureOf(shown.item);
+    const { img } = photo;
     const rest = placeOf(img);
     const start = performance.now();
     frame.append(mosaic);
@@ -161,7 +100,7 @@
       figure.style.transform = `translate(${now.x - rest.x}px, ${now.y - rest.y}px)`;
       frame.style.width = now.width + "px";
       popup.style.setProperty("--open", now.open);
-      pixelate(photo(shown.item.photo), Math.round(wide));
+      pixelate(photo, Math.round(wide));
       frameNumber = requestAnimationFrame(step);
     };
     step();
@@ -209,7 +148,7 @@
     frame.replaceChildren();
     if (opened()) history.back();
     const stars = [...labels.querySelectorAll(".hotspot")];
-    const star = stars.find((a) => a.getAttribute("href") === fileOf(shown.item.photo));
+    const star = stars.find((a) => a.getAttribute("href") === Sky.pictureOf(shown.item).file);
     if (star) star.focus({ preventScroll: true });
   });
 
@@ -219,7 +158,7 @@
     if (!link || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const href = link.getAttribute("href");
     const spot = Sky.view.section.spots.find(
-      ({ item }) => item && item.photo && fileOf(item.photo) === href
+      ({ item }) => item && item.photo && Sky.pictureOf(item).file === href
     );
     if (!spot) return;
     e.preventDefault();

@@ -20,6 +20,7 @@ Almost everything you would normally edit is in `content/`.
 | `content/moon.js` | the text on the Moon, when you click on it |
 | `content/icons.js` | pixel icons for stars and links, drawn as text |
 | `photos/` | the photos of the sunsets in `content/eridanus.js` |
+| `covers/` | the covers of the books in `content/sagittarius.js`, and of the movies and tv shows in `content/centaurus.js` |
 | `data/star-names.js` | proper names of stars, if you ever want to correct one |
 
 A section looks like this:
@@ -50,6 +51,7 @@ Each item needs `above`, or a `photo`. The rest is optional:
 | `tag` | small gold word over that, such as `"future"` |
 | `icon` | an icon from `content/icons.js`, under the star |
 | `photo` | a picture from `photos/`. Pointing at the star shows it in big pixels, and clicking opens it |
+| `cover` | a picture from `covers/`, shown in big pixels while you point at the star. Clicking still follows the `link` |
 | `caption` | one line in italics under the photo |
 | `below` | text under the star |
 | `note` | small grey text under that |
@@ -70,6 +72,10 @@ Put the picture in `photos/`, then add a line at the end of the items in `conten
 That is all. The small pixel version is made from the photo by itself. The sunsets run down the river, oldest first, so a new one goes on the next star downstream. To take one away, delete its line and its picture, and the ones after it move up a star.
 
 Photos load fastest when they are about 1600 pixels wide and a few hundred KB. Phones hide the place a photo was taken inside the file, where everyone can read it. `node tools/check.js` tells you if one still has it, and saving a smaller copy usually removes it.
+
+### Adding a cover
+
+Put a picture of it in `covers/` and name it in the item, such as `cover: "arrival.png"`. Any size and shape will do. For crisper pixels, let `tools/pixel-covers.py` make it: the top of the file says how.
 
 ### The text on the Moon
 
@@ -104,7 +110,7 @@ After editing, you can check your work (this needs Node.js):
 node tools/check.js
 ```
 
-It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, photos that are missing or not used, footnotes that do not exist, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
+It lists the star each item landed on, then any problems: star names that do not exist, options or icons that are misspelled, photos and covers that are missing or not used, footnotes that do not exist, and links that are not written as a web or email address. It does not open the links. Problems with stars and missing icons also show up in the browser console.
 
 ### Changing the links
 
@@ -149,7 +155,8 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/figures.js` | stars and constellation lines |
 | `js/faint-stars.js` | how many stars show at each zoom, and the ones too faint to see without zooming in |
 | `js/labels.js` | text around a star, and its links |
-| `js/photos.js` | photos on stars, small in big pixels, and the pop-up that shows them |
+| `js/pictures.js` | the photos and covers beside stars, in big pixels |
+| `js/photos.js` | the pop-up that shows a photo |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the bottom right corner |
 | `js/speed-slider.js` | the slider for how fast the sky turns |
 | `js/sound.js` | turns the crickets on and off, with their button and the volume slider |
@@ -162,6 +169,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
 | `tools/build-distances.py` | rebuilds `data/distances.js`, how far away the stars are |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
+| `tools/pixel-covers.py` | turns a cover into pixel art for `covers/` |
 
 Both versions are centred on the south celestial pole, because most of the constellations used here are southern. The sky turns around it the right way, sped up by `timeLapse`. Every visit starts at the same moment, `startAt` in `content/site.js`, with the Moon and planets where they really are then.
 

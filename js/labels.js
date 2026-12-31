@@ -5,13 +5,17 @@
 //     <a> or <button> .hotspot     what you hover, click, tap or Tab to
 //     <div class="label">          the words, hidden until then
 //       <div class="over">         tag, above
-//       <div class="under">        icon or photo, caption, below, note, name of the star
+//       <div class="under">        icon or picture, caption, below, note, name of the star
 // How it all looks is in style.css under "star labels".
 (function () {
   const GRACE = 250; // ms a label stays after the pointer leaves it
   const REST = 120; // ms to rest on a star that is in the way of a label's link
   const MARGIN = 12; // closest the words get to the edge of the window
   const REACH = 9; // art pixels from the middle of a star to its words
+  // How bad it is for a picture to hide the star of another one, and for a cover to go beside
+  // its star instead of under it. In pixels: as bad as being pushed aside that far.
+  const HIDING = { photo: 4, cover: 60 };
+  const BESIDE = 20;
 
   const root = document.getElementById("labels");
   const heading = document.getElementById("heading");
@@ -25,7 +29,7 @@
     rows: [".aaaaa", "....aa", "...a.a", "..a..a", ".a...a", "a....."],
   };
 
-  let spots = []; // { star, full, photo, box, hot, label, over, under, x, y }
+  let spots = []; // { star, full, kind, box, hot, label, over, under, x, y }
   let current = null; // the spot whose label is showing
   let ready = false; // true once the camera has (nearly) arrived
   let flown = 0; // seconds since the section was entered
@@ -79,7 +83,8 @@
   function build({ star, item }) {
     const it = item || {};
     const { photo } = it; // js/photos.js opens it, instead of following the link
-    const link = photo ? Sky.photoFile(photo) : it.link;
+    const picture = Sky.pictureOf(it);
+    const link = photo ? picture.file : it.link;
     const text = [it.tag, it.above, it.caption, it.below, it.note];
     const said = [...text, photo && "photo", star.name];
     const hot = link ? anchor("hotspot", link) : el("button", "hotspot");
@@ -93,8 +98,10 @@
     if (it.above) over.append(line("above", it.above, link, away));
 
     const under = el("div", "under");
-    const icon = photo ? Sky.photoPreview(photo) : it.icon && Sky.iconImage(it.icon, Sky.px);
-    if (icon) under.append(el("div", "picture", link ? anchor("", link, icon) : icon));
+    const image = picture
+      ? el("span", `preview framed ${picture.kind}`, picture.small)
+      : it.icon && Sky.iconImage(it.icon, Sky.px);
+    if (image) under.append(el("div", "picture", link ? anchor("", link, image) : image));
     if (it.caption) under.append(line("caption", it.caption, link));
     if (it.below) {
       const below = line("below", it.below, link, away && !it.above);
@@ -113,7 +120,8 @@
     });
     label.hidden = true;
     const box = el("div", "spot", hot, label);
-    return { star, full: !!item, photo, hot, label, over, under, box, x: NaN, y: NaN };
+    const kind = picture && picture.kind; // "photo" or "cover"
+    return { star, full: !!item, kind, hot, label, over, under, box, x: NaN, y: NaN };
   }
 
   // ---- placing -----------------------------------------------------------
@@ -168,15 +176,17 @@
     if (widths.length) block.style.width = Math.ceil(Math.max(...widths)) + 1 + "px";
   }
 
-  // Measure again when the window or the fonts change.
+  // Measure again when the window or the fonts change, or a picture has loaded.
   const refit = () => current && [current.over, current.under].forEach(fit);
   Sky.on("resize", refit);
+  Sky.on("picture", refit);
   document.fonts.addEventListener("loadingdone", refit);
 
   // Words go above and below the star. If they do not fit there, or would land
   // on the heading or right under it, all of them go to one side. Words that come down to
-  // the crickets' button and slider (js/sound.js) stay to the left of them. Photos are so
-  // big that they also try not to cover each other's stars.
+  // the crickets' button and slider (js/sound.js) stay to the left of them. Pictures are so
+  // big that they also try not to hide each other's stars. A cover may go beside its star for
+  // that, with its words.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;
@@ -186,40 +196,55 @@
     const sounds = document.getElementById("sound")?.getBoundingClientRect();
     const low = (block, y) =>
       sounds && spot.y + y + block.offsetHeight > sounds.top - MARGIN / 2;
-    const across = (block, y) => {
+    const across = (block, y, middle) => {
       const end = low(block, y) ? sounds.left : innerWidth;
       const most = Math.max(MARGIN, end - MARGIN - block.offsetWidth);
       // On a phone held sideways the words stay to the right of the heading.
       const least = Sky.sideways.matches ? Math.min(title.right + MARGIN, most) : MARGIN;
-      return Math.round(Sky.clamp(spot.x - block.offsetWidth / 2, least, most));
+      return Math.round(Sky.clamp(middle - block.offsetWidth / 2, least, most));
     };
 
-    const trouble = (block, y) => {
+    const trouble = (block, y, middle) => {
       if (!block.offsetHeight) return 0;
       const top = spot.y + y;
       const bottom = top + block.offsetHeight;
       const outside = Math.max(0, MARGIN - top) + Math.max(0, bottom - (innerHeight - MARGIN));
-      const left = across(block, y);
+      const left = across(block, y, middle);
       const right = left + block.offsetWidth;
-      const aside = Math.abs((left + right) / 2 - spot.x);
+      const aside = Math.abs((left + right) / 2 - middle);
       const covers = low(block, y) && right > sounds.left; // too wide
       const beside = left >= title.right + MARGIN;
       const covered = Math.min(bottom, title.bottom + MARGIN) - Math.max(top, title.top);
-      const hides = ({ x, y, photo }) => photo && x > left && x < right && y > top && y < bottom;
-      const hidden = spot.photo ? spots.filter(hides).length : 0;
+      const hides = ({ x, y, kind }) => kind && x > left && x < right && y > top && y < bottom;
+      const hidden = spot.kind ? spots.filter(hides).length : 0;
+      const itself = hides(spot) ? 1000 : 0;
       const words = (covers ? 1000 : 0) + (beside ? 0 : Math.max(0, covered));
-      return outside * 100 + words + aside + hidden * 4;
+      return outside * 100 + words + aside + itself + hidden * HIDING[spot.kind || "photo"];
     };
-    const [best] = [
-      [-reach - a, reach], // around the star
-      [reach, reach + a], // all below
-      [-reach - b - a, -reach - b], // all above
-    ]
-      .map((ys) => ({ ys, cost: trouble(over, ys[0]) + trouble(under, ys[1]) }))
+    const places = [
+      { ys: [-reach - a, reach] }, // around the star
+      { ys: [reach, reach + a] }, // all below
+      { ys: [-reach - b - a, -reach - b] }, // all above
+    ];
+    if (spot.kind === "cover") {
+      const wide = Math.max(over.offsetWidth, under.offsetWidth);
+      const least = MARGIN - spot.y;
+      const most = Math.max(least, innerHeight - MARGIN - a - b - spot.y);
+      for (const top of [-(a + b) / 2, -reach, reach - a - b]) { // level with it, lower, higher
+        const y = Math.round(Sky.clamp(top, least, most));
+        for (const side of [1, -1]) places.push({ ys: [y, y + a], x: side * (reach + wide / 2) });
+      }
+    }
+    const [best] = places
+      .map(({ ys, x = 0 }) => {
+        const middle = spot.x + x;
+        const cost = trouble(over, ys[0], middle) + trouble(under, ys[1], middle);
+        return { ys, middle, cost: cost + (x && BESIDE) };
+      })
       .sort((p, q) => p.cost - q.cost);
 
     [over, under].forEach((block, i) => {
-      block.style.left = across(block, best.ys[i]) - spot.x + "px";
+      block.style.left = across(block, best.ys[i], best.middle) - spot.x + "px";
       block.style.top = best.ys[i] + "px";
     });
   }
@@ -270,13 +295,24 @@
     });
   }
 
+  // Is this star behind the open label of a cover? Then you can still get to it by resting
+  // on it, or you never could.
+  function behind({ x, y }) {
+    if (current.kind !== "cover") return false;
+    return [current.over, current.under].some((block) => {
+      const r = block.getBoundingClientRect();
+      return x > r.left && x < r.right && y > r.top && y < r.bottom;
+    });
+  }
+
   function look() {
     const under = mouse ? document.elementsFromPoint(mouse.x, mouse.y) : [];
     const top = root.contains(under[0]) ? under[0] : null;
     const star = top && spots.find((s) => under.includes(s.hot));
     const onLabel = top && current && current.label.contains(top);
     const focused = document.activeElement;
-    if (onLabel && top.closest("a")) aim(current);
+    if (onLabel && star && star !== current && behind(star)) aim(star, REST);
+    else if (onLabel && top.closest("a")) aim(current);
     else if (star && star !== current) aim(star, current && onTheWay(mouse.x, mouse.y) ? REST : 0);
     else if (star || onLabel) aim(current);
     else aim(focused.matches(":focus-visible") ? owner(focused) : null, GRACE);

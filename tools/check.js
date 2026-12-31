@@ -56,7 +56,7 @@ for (const f of fs.readdirSync(path.join(root, "content"))) {
 
 // ---- sections and their items --------------------------------------------
 const FIELDS = [
-  "tag", "above", "icon", "photo", "caption", "below", "note", "link", "noteLink", "color",
+  "tag", "above", "icon", "photo", "cover", "caption", "below", "note", "link", "noteLink", "color",
 ];
 const isLink = (link) => /^(https?:\/\/|mailto:)\S+$/.test(link) || link === "#stargaze";
 
@@ -88,12 +88,14 @@ function checkWords(s) {
 }
 
 // Capital letters matter on the web, even where they do not on your computer.
-const photos = fs.readdirSync(path.join(root, "photos")).filter((f) => !f.startsWith("."));
+const filesIn = (folder) =>
+  fs.readdirSync(path.join(root, folder)).filter((f) => !f.startsWith(".")).map((f) => `${folder}/${f}`);
+const pictures = [...filesIn("photos"), ...filesIn("covers")];
 const used = new Set();
-function checkPhoto(name) {
-  if (!photos.includes(name)) problems.push(`there is no photos/${name}`);
-  if (used.has(name)) problems.push(`photos/${name} is used twice`);
-  used.add(name);
+function checkPicture(file) {
+  if (!pictures.includes(file)) problems.push(`there is no ${file}`);
+  if (used.has(file)) problems.push(`${file} is used twice`);
+  used.add(file);
 }
 
 for (const s of box.Sky.sections) {
@@ -117,7 +119,11 @@ for (const s of box.Sky.sections) {
     if (!item[needed]) {
       problems.push(`${s.con.name}: the item on ${star.name} has no "${needed}" text`);
     }
-    if (item.photo) checkPhoto(item.photo);
+    if (item.photo) checkPicture(`photos/${item.photo}`);
+    if (item.cover) checkPicture(`covers/${item.cover}`);
+    if (item.cover && (item.photo || item.icon)) {
+      problems.push(`${s.con.name}: "${name}" can only show one of a photo, a cover and an icon`);
+    }
     for (const key of Object.keys(item)) {
       if (!FIELDS.includes(key)) {
         problems.push(`${s.con.name}: "${name}" has an unknown option "${key}"`);
@@ -136,12 +142,12 @@ for (const s of box.Sky.sections) {
   }
 }
 
-for (const name of photos) {
-  if (!used.has(name)) problems.push(`photos/${name} is not used`);
+for (const file of pictures) {
+  if (!used.has(file)) problems.push(`${file} is not used`);
   // Phones write where a photo was taken into it, and everyone could read that.
-  const bytes = fs.readFileSync(path.join(root, "photos", name)).toString("latin1");
+  const bytes = fs.readFileSync(path.join(root, file)).toString("latin1");
   if (/Exif\0\0/.test(bytes) && /\x88\x25\0\x04\0\0\0\x01|\x25\x88\x04\0\x01\0\0\0/.test(bytes)) {
-    problems.push(`photos/${name} has the exact place it was taken hidden inside it`);
+    problems.push(`${file} has the exact place it was taken hidden inside it`);
   }
 }
 

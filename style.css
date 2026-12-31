@@ -315,7 +315,7 @@ a.hotspot { cursor: pointer; }
   .over, .under, .hotspot:focus-visible + .label::before { animation: none; }
 }
 
-/* ---- photos: small beside a star, and in the pop-up of js/photos.js ---- */
+/* ---- pictures beside a star (js/pictures.js), and the pop-up of js/photos.js ---- */
 .framed { /* a line one art pixel wide, without its corners, and a dark gap inside it */
   --line: var(--art-px, 3px);
   background: var(--night);
@@ -331,7 +331,7 @@ a.hotspot { cursor: pointer; }
 .caption { font: italic 16px/20px "Silkscreen", monospace; }
 .under:has(.caption) { max-width: min(400px, calc(100vw - 24px)); } /* room for one line */
 .preview { display: inline-block; margin: 3px; }
-.preview canvas { filter: saturate(1.25) brightness(1.15); } /* it looks dull this small */
+.preview.photo canvas { filter: saturate(1.25) brightness(1.15); } /* it looks dull this small */
 
 #photo {
   position: fixed;
@@ -538,5 +538,5 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #words li + li { margin-top: 2px; }
   #words :not(.footnote) + .footnote::before { margin-bottom: 10px; }
   .over, .under { max-width: min(320px, calc(54vw - 44px)); }
-  .label .caption ~ .star-name { display: none; } /* with a photo there is no room for it */
+  .label .picture:has(.preview) ~ .star-name { display: none; } /* no room for it as well */
 }
