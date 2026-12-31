@@ -20,7 +20,7 @@ window.SITE = {
   ],
 
   // The two versions of the sky. Visitors start in the first one and switch with
-  // the button in the bottom right corner, which says the other one's text.
+  // the button in the top right corner, which says the other one's text.
   // lines says which constellations are always faintly drawn, not only on hover:
   // "mine" for the ones with a section, "all" for every one of them.
   scenes: {
