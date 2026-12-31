@@ -6,13 +6,15 @@
 //
 // w and h are the size of the picture in big pixels, `reduced` is true for visitors who asked
 // for less motion, and `done` is true when its light has been found before. The world calls
-// found({ x, y }) once, when the light is free. All but `frame` can be left out:
+// found(x, y) once, when the light is free, and says where it is. Of what it gives back, all
+// but frame can be left out:
 //
 //   frame(t, dt, pointer)        draws the picture. t is the time in seconds since the world
-//                                opened, dt the time since the last picture. pointer has
-//                                { x, y, dx, dy, over, down }
-//   press(x, y)                  a click or a tap, close() the visitor has left
-//   caption()                    a third line of text
+//                                opened, dt the time since the last picture. pointer is
+//                                { x, y, down }, or null when there is none
+//   press(x, y)                  a click or a tap
+//   close()                      the visitor has left
+//   caption()                    gives a third line of text
 window.MOTES = {
   worlds: {}, // id -> what the file of that world handed to MOTES.add
   add(world) {
