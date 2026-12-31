@@ -94,6 +94,22 @@
     : kind === "note" ? el("p", "footnote", raised(mark), " ", ...written(lines[0]))
     : el(kind, "", ...written(lines[0]));
 
+  // Lists and paragraphs that follow each other share a box, so that they line up.
+  function buildAll(blocks) {
+    const out = [];
+    let text = null;
+    for (const block of blocks) {
+      if (block.kind !== "ul" && block.kind !== "p") {
+        out.push(build(block));
+        text = null;
+        continue;
+      }
+      if (!text) out.push((text = el("div", "text")));
+      text.append(build(block));
+    }
+    return out;
+  }
+
   let root = null;
   let body = null; // the planet the words are on
   let hadFocus = false; // was something on the page focused when we set off?
@@ -227,7 +243,7 @@
     if (!section.body) return;
     hadFocus = document.activeElement !== document.body;
     body = section.body;
-    root.replaceChildren(...Sky.readText(section.text).map(build));
+    root.replaceChildren(...buildAll(Sky.readText(section.text)));
     [...root.children].forEach((e, i) => e.style.setProperty("--turn", i));
     root.setAttribute("aria-label", section.title);
     root.classList.add("waiting");

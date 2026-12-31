@@ -528,7 +528,16 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
 }
 #words h2 { font-size: 88px; font-weight: 400; line-height: 76px; }
 #words h3 { font-size: 33px; font-weight: 400; line-height: 36px; }
-#words ul { list-style: none; padding: 0; text-align: left; }
+#words .text { display: flex; flex-direction: column; align-items: center; gap: inherit; }
+#words .text:has(ul) { align-items: flex-start; text-align: left; }
+/* The list is as wide as the longest paragraph next to it, but never very narrow. So the two
+   sit in the middle together, and a paragraph begins right under the bullets. */
+#words ul {
+  list-style: none;
+  padding: 0;
+  width: 0;
+  min-width: max(100%, min(480px, 100vw - 2 * var(--side)));
+}
 #words li { position: relative; padding-left: 26px; }
 #words li + li { margin-top: 6px; }
 #words .bullet { position: absolute; left: 0; top: 6px; }

@@ -101,7 +101,7 @@ A paragraph. Leave an empty line between paragraphs.
 });
 ```
 
-That is all it understands, plus `## ` for a smaller heading. The Moon is made big enough for whatever you write, and text that is too long for the screen scrolls. Do not use backticks or `${` in the text. `title` is what the list of sections says.
+That is all it understands, plus `## ` for a smaller heading. Paragraphs next to a list line up with its bullets. The Moon is made big enough for whatever you write, and text that is too long for the screen scrolls. Do not use backticks or `${` in the text. `title` is what the list of sections says.
 
 `planet` can be any of the planets in `js/planets.js`, though only the Moon has a detailed close-up.
 
