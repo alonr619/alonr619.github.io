@@ -909,6 +909,7 @@
 
       let at = START; // which sunset, and how far on to the next
       let owed = 0; // sunsets the pointer has asked for and that are still to come
+      const turning = () => Math.abs(owed) > 0.03; // somebody is pulling at the sky
 
       // The sun. Heights are in units above the horizon, and it is SIZE of them from its middle to its rim.
       let pull = 0; // how much higher it is than it would be by itself
@@ -988,7 +989,7 @@
       // From one evening to the next: by itself, or because somebody asks. While the sun is not where
       // it belongs, the evening waits.
       function turnOn(dt, pointer, byItself) {
-        const waits = grip || Math.abs(pull) > 1.5 || flash !== null;
+        const waits = grip || flash !== null || (Math.abs(pull) > 1.5 && !turning());
         if (waits) at += (Math.round(at) - at) * Math.min(1, dt * 0.9);
         else at += (dt * calm * (0.35 + 1.3 * Math.sin(Math.PI * (at % 1)) ** 2)) / PACE;
         if (pointer && !flash) {
@@ -1023,10 +1024,10 @@
           const to = grip.pull - ((pointer.y - grip.y) / unit) * WEIGHT;
           want = (clamp(to, -SIZE - 2.5 - byItself, 60 - byItself) - pull) * 3;
         } else {
-          left += dt;
+          left = turning() ? 9 : left + dt; // then the sun hurries back to where it belongs
           const home = slipped ? Math.max(0, SIZE + 1 - byItself) : 0;
           if (slipped && pull >= home - 0.5 && left > 4) slipped = false;
-          if (flash === null && (slipped || left > 3.5)) want = clamp((home - pull) * 0.8, -5, slipped ? 9 : 5);
+          if (flash === null && (slipped || left > 3.5)) want = clamp((home - pull) * (turning() ? 3 : 0.8), -5, turning() ? 30 : slipped ? 9 : 5);
         }
         speed += (clamp(want, -45, 45) - speed) * Math.min(1, dt * 6);
         pull += speed * dt;

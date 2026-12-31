@@ -28,7 +28,11 @@
   const SHRINK = 0.33; // the world is this much smaller than the real one, or we would never get away
   const EARTH = 6371e3 * SHRINK;
   const GLOBE = [12.8, 13.4]; // here the hills are too small to see, and the globe takes over
-  const STILLS = [0, 4.6, 10.9, 17.6, 21.4, 23.4, 31, 34.6]; // with less motion: where the pictures are taken
+// With less motion there are only still pictures, taken at these seconds, each shown for a while.
+  const STILLS = [0.5, 6.4, 13.4, 20.8, 25.6, 34, 37, 40.8, 48];
+  const [STILL, DISSOLVE] = [4.6, 1.8]; // how long, and how long one takes to become the next
+  const STILL_LINES = [[37, 42, LINES[0][2]], [44, 50.5, LINES[1][2]]];
+  const STILL_TURN = 43.5; // the last one stays longer, and becomes the attic here
 
   // Where the camera is: [z, how steeply it looks down, compass direction, how low the middle is]
   const VIEW = [
@@ -60,7 +64,7 @@
     town: ["#0b0f21", "#141429", "#211a33", "#33233a", "#4d2f3d", "#70423f", "#9a6242"],
     blue: ["#1c3a6e", "#4f86cf", "#a9d0ff", "#e6f4ff"],
   };
-  const WARM = ["#0b0e20", "#1c1a38", "#2a2142", "#3d2a48", "#55354a", "#704348", "#8f5647", "#a4643f", "#b07049"]; // what "scatter" turns into
+  const WARM = ["#120f1a", "#241a26", "#3d2a2f", "#5a3f36", "#7d5a3f", "#a37a4c", "#c79c5f", "#e3bf7c", "#f7dfa4"]; // what "scatter" turns into first
 
   // A pixel is `row of colours << 7 | how light, from 0 to 127`.
   const names = Object.keys(RAMPS);
@@ -185,7 +189,7 @@
   // Hills: latitude, longitude, how high, how long, how wide (metres), which way they run.
   const SEA = -135; // how far below the garden the sea is
   const HILLS = [
-    [37.93, -122.272, 95, 2500, 420, -32], [37.86, -122.215, 130, 2600, 460, -36], [37.80, -122.16, 110, 3000, 600, -40],
+    [37.93, -122.272, 95, 2500, 420, -32], [37.835, -122.18, 100, 2600, 460, -36], [37.79, -122.15, 110, 3000, 600, -40],
     [37.755, -122.45, 75, 700, 500, 0], [37.69, -122.43, 105, 1200, 420, -50], [37.845, -122.50, 85, 1300, 700, 60],
     [37.923, -122.59, 235, 1500, 800, -60], [38.05, -122.75, 95, 6000, 1800, -45], [37.881, -121.914, 330, 1700, 1500, -40],
     [37.52, -122.36, 150, 5500, 1100, -40], [38.35, -122.55, 170, 9000, 1700, -35], [37.6, -121.75, 170, 9000, 3000, -35],
@@ -208,7 +212,7 @@
   const highAt = (x, y, wild) => {
     const r = Math.hypot(x * 0.92, y * 0.8);
     const knoll = 1 - smooth(17, 330, r);
-    const base = SEA + 3 + hillsAt(x, y) * 0.9 + smooth(2100, 200, r) * 45 + wild * smooth(20, 200, r) * 9;
+    const base = SEA + 3 + hillsAt(x, y) * 0.9 + smooth(2100, 200, r) * (x > 0 ? 30 : 45) + wild * smooth(20, 200, r) * 9;
     return lerp(base, 0, knoll ** 1.4);
   };
 
@@ -290,6 +294,8 @@
         }
       }
 
+      const slate = random(12);
+      const shingles = Float32Array.from({ length: 4096 }, () => slate());
       const [rough, bumps] = [tile(3, 4, 6), new Float32Array(TILE * TILE)];
       for (let y = 0; y < TILE; y++) {
         for (let x = 0; x < TILE; x++) { // lit from the upper left
@@ -367,20 +373,72 @@
             const grow = grows[k + (small > 0.1 ? 1 : 0) + (small > -0.1 ? 0 : m)];
             if (high) high[i] = ups[k] * a + ups[k + 1] * b + ups[k + m] * c + ups[k + m + 1] * d;
             if (people > 0.34) kind[i] = TOWN + clamp((people - 0.3) * 24 + bump * 5 + small * 9, 0, 31);
-            else kind[i] = (grow === 3 ? SNOW : grow === 2 ? DRY : GREEN) + clamp((grow === 0 ? 9 : 14) + bump * 10 + (small > 0.18 && l < 13 ? -6 : 2), 0, 31); // and woods
+            else if (l > 1 && l < 9 && grow === 1) kind[i] = GREEN + clamp(14 + bump * 8 + field(X, Y, each) + (small > 0.3 ? -9 : 0) + tuft(x, y, each), 0, 31);
+            else kind[i] = (grow === 3 ? SNOW : grow === 2 ? DRY : GREEN) + clamp((grow === 0 ? 9 : 14) + bump * 11 + (small > 0.12 && l < 13 ? -11 : 3), 0, 31); // and woods
           }
-          if (y % 48 === 47) yield;
+          if (y % 32 === 31) yield;
         }
-        garden(kind, high, each, half);
+        yield;
+        yield* garden(kind, each, half);
+        if (each < 6) {
+          const wide = Math.max(1.8, each * 0.55);
+          const reach = Math.ceil(6 / each);
+          for (const [k, p] of road.entries()) {
+            if (k % 64 === 63) yield;
+            if (k % Math.max(1, Math.floor(each))) continue;
+            const lamp = k % 48 === 20; // a street lamp makes a round patch of light
+            const far = lamp ? reach : Math.ceil(wide / each);
+            const [ci, cj] = [p[0] / each + half, p[1] / each + half];
+            if (ci < -far || cj < -far || ci > n + far || cj > n + far) continue;
+            for (let j = -far; j <= far; j++) {
+              for (let i = -far; i <= far; i++) {
+                const [u, v] = [Math.round(ci + i), Math.round(cj + j)];
+                if (u < 0 || v < 0 || u >= n || v >= n) continue;
+                const d = Math.hypot(u - ci, v - cj) * each;
+                const spot = v * n + u;
+                if (lamp && d < 6) kind[spot] = LIT + clamp((1 - d / 6) * 17 + 4, 0, 31);
+                else if (d < wide && kind[spot] < LIT) kind[spot] = PATH + 9;
+              }
+            }
+          }
+        }
         maps[l] = { each, n, half, kind, high };
       }
 
+      const tuft = (x, y, each) => { // grass and stones
+        const luck = each < 4 ? shingles[(x * 73 + y * 179 + ((x * y) >> 4)) & 4095] : 0.5;
+        return luck < 0.12 ? -8 : luck > 0.9 ? 7 : 0;
+      };
+      // Fields, each with rows of its own.
+      function field(x, y, each) {
+        const bend = at(rough, x / 40, y / 40) * 0.24;
+        const [a, b] = [(x * 0.9 + y * 0.43) / 105 + bend, (y * 0.9 - x * 0.43) / 74 - bend];
+        const [i, j] = [Math.floor(a), Math.floor(b)];
+        const own = shingles[(i * 57 + j * 131) & 4095];
+        const edge = Math.min(a - i, 1 - a + i, (b - j) * 0.7, (1 - b + j) * 0.7);
+        if (edge < 0.03) return -8; // hedges
+        const row = own < 0.5 ? x * 0.96 - y * 0.28 : x * 0.5 + y * 0.86;
+        const rows = each < 3 && own > 0.25 ? (((row / 7) % 1) + 1) % 1 < 0.45 ? -6 : 4 : 0;
+        return own * 13 - 6 + rows;
+      }
+      // The road goes from the gate over the hill, a spot for every metre.
+      const road = [];
+      {
+        const ends = [[25, 4], [52, -22], [96, -30], [150, 14], [225, 40], [320, 2], [430, -52], [560, -20], [760, 60]];
+        const along = curve(ends.map(([x, y], i) => [i, x, y]));
+        for (let k = 0; k < ends.length - 1; k += 0.002) {
+          const p = [along(k, 1), along(k, 2)];
+          if (!road.length || Math.hypot(p[0] - road.at(-1)[0], p[1] - road.at(-1)[1]) >= 1) road.push(p);
+        }
+      }
+
       // Everything around the house that lies on the ground.
-      function garden(kind, high, each, half) {
+      function* garden(kind, each, half) {
         if (each > 1) return;
         const n = half * 2;
         const reach = Math.min(half - 1, Math.ceil(40 / each));
         for (let j = -reach; j <= reach; j++) {
+          if ((j & 31) === 0) yield;
           for (let i = -reach; i <= reach; i++) {
             const [x, y] = [i * each, j * each];
             const r = Math.hypot(x * 0.92, y * 0.8);
@@ -399,7 +457,7 @@
             const bed = out > 0.1 && out < 1 && Math.abs(y) < 5 && Math.abs(y - 1.4) > 0.8;
             const mown = ((y * 0.9 + x * 0.2) % 2.4 + 2.4) % 2.4 < 1.2 ? 1.5 : 0; // somebody has mown it in stripes
             kind[k] = light > 0.08 ? LIT + clamp(5 + light * 23 + small * 3 + (path ? 3 : 0), 0, 31)
-              : path ? PATH + clamp(12 + small * 6, 0, 31) : GRASS + clamp((bed ? 20 : 11) + mown + small * (bed ? 16 : 8), 0, 31);
+              : path ? PATH + clamp(12 + small * 6, 0, 31) : GRASS + clamp((bed ? 20 : 11) + mown + small * (bed ? 16 : 8) + tuft(i & 1023, j & 1023, each) * 0.4, 0, 31);
           }
         }
       }
@@ -732,15 +790,13 @@
           for (let i = Math.max(0, Math.ceil(x - r)); i <= Math.min(w - 1, x + r); i++) {
             const m = (1 - Math.hypot(i - x, j - y) / r) ** 2 * much;
             const p = j * w + i;
-            if (m > BAYER[((j & 7) << 3) | (i & 7)] && deep[p] > d * 0.7) code[p] = c0 | v7(0.2 + m * 0.5);
+            if (m > BAYER[((j & 7) << 3) | (i & 7)] && deep[p] > d * 0.7) code[p] = c0 | v7(0.34 + m * 0.5);
           }
         }
       }
 
       // ---- the roof ---------------------------------------------------------
       // Painted at eight sizes. u and v are metres on the roof, from the middle of the skylight.
-      const slate = random(12);
-      const shingles = Float32Array.from({ length: 4096 }, () => slate());
       const ROW = 0.3;
       let breath = 0;
       const cat = (x, y) => { // the shadow of the cat on the glass. x and y in metres from its middle
@@ -784,15 +840,15 @@
           if (side < line * 0.6) light -= 0.22;
         } else light += (up - 0.5) * 0.12;
         if (v > RIDGE - 0.16) light = 0.72;
-        const rim = light > 0.6 + own * 0.2 ? 0.45 : 0; // the edges catch it first
-        if (warm + rim > 0.62 + own * 0.3) return K.glow | v7((0.1 + warm * 0.3) * (0.5 + light));
-        if (warm + rim * 0.4 > 0.2 + own * 0.25) return K.wall | v7(light * 0.72 + warm * 0.12);
+        // A soft warm spill: next to the frame it colours the shingles, further out only their edges.
+        if (warm > 0.72 + own * 0.3) return K.dry | v7(0.2 + warm * 0.16 + light * 0.3);
+        if (warm + (light > 0.6 ? 0.2 : 0) > 0.34 + own * 0.3) return K.wall | v7(light * 0.74 + warm * 0.08);
         return K.roof | v7(light);
       }
       const roof = [];
       const ROOFS = 8;
       for (let l = 0; l < ROOFS; l++) {
-        later(l < 3 ? 0 : 1, function* () {
+        later(l * 0.35, function* () {
           const each = 0.0072 * 1.6 ** l;
           const [u0, u1] = [Math.max(-HOUSE.y - HOUSE.eave, -each * 400), Math.min(HOUSE.y + HOUSE.eave, each * 400)];
           const [v0, v1] = [Math.max(EAVE, -each * 260), Math.min(RIDGE, each * 260)];
@@ -913,6 +969,27 @@
         bar(tube(2.15), tube(2.6), K.brass | v7(0.86), 0.44);
         bar(tube(1.1), tube(1.2), K.brass | v7(0.86), 0.4);
       }
+      // Lamps along the road, and somebody who is driving home.
+      function drawRoad(z, t) {
+        if (z < 3 || z > 9.5) return;
+        const light = (x, y, up, size, c) => {
+          const [sx, sy, d] = project(x, y, highAt(x, y, 0) + up);
+          if (d < 4 || sx < -9 || sy < -9 || sx > w + 9 || sy > h + 9) return;
+          const r = (size * cam.scale) / d;
+          if (r > 1.6) halo(sx, sy, Math.min(r, 26), 0.6, d);
+          for (let k = 0; k < clamp(r * 0.4, 1, 3); k++) put(sx + k, sy, c, d * 0.97);
+        };
+        for (let k = 20; k < road.length; k += 48) {
+          const [x, y] = road[k];
+          if (z < 6.5) bar([x, y + 1.5, highAt(x, y, 0)], [x, y + 1.5, highAt(x, y, 0) + 5], K.wall | v7(0.3), 0.1);
+          light(x, y + 1.5, 5, 2.6, step("glow", 6));
+        }
+        const at_ = Math.round(clamp(118 - (t - 9) * 12, 4, road.length - 8)); // the car, in metres from the gate
+        const [[x, y], [x1, y1]] = [road[at_], road[at_ - 4]];
+        const n = Math.hypot(x1 - x, y1 - y) || 1;
+        for (const s of [-1, 1]) light(x - ((y1 - y) / n) * s, y + ((x1 - x) / n) * s, 0.8, 1.6, step("glow", 7));
+        for (const s of [-1, 1]) light(x - ((x1 - x) / n) * 4 - ((y1 - y) / n) * s, y - ((y1 - y) / n) * 4 + ((x1 - x) / n) * s, 0.9, 0.3, step("brass", 4));
+      }
       // Smoke from the chimney, in slow round puffs.
       function drawSmoke(z, t) {
         if (z > 8) return;
@@ -1013,6 +1090,12 @@
           things.push(house
             ? { house, x, y, z, wide: 3.2 + r(), long: 4 + r() * 2, wall: 2.8 + r() * 2.4, turn: a + r() * 0.4 - 0.2 + (r() < 0.5 ? 0 : TAU / 4), lit: r() < 0.7, tone: r() }
             : { x, y, z, k: 1 + ((r() * 3) | 0), metres: 5 + r() * 7 });
+        }
+        for (let i = 0; i < 230; i++) { // trees and bushes on the side we fly away to
+          const [far, a] = [70 + 900 * r() ** 1.3, ((60 + 80 * r()) * TAU) / 360];
+          const [x, y] = [Math.sin(a) * far, Math.cos(a) * far];
+          if ((i % 2 === 0 && Math.abs(Math.sin(a - 1.728)) * far < 28) || road.some((p) => Math.hypot(p[0] - x, p[1] - y) < 7)) continue;
+          things.push({ x, y, z: highAt(x, y, 0), k: 1 + ((r() * 3) | 0), metres: i % 2 ? 1.2 + r() * 2 : 7 + r() * 8 });
         }
         things.push({ ours: true, x: 0, y: 0 }, { x: -1.5, y: -11.5, z: 0, k: 0, metres: 16 });
         for (const [x, y, m] of [[9, 9, 2.2], [13, 7.5, 1.8], [-7, 8, 6], [7, -8.5, 1.6], [-9, 1, 5], [15, -10, 2.4]]) things.push({ x, y, z: 0, k: 2, metres: m });
@@ -1403,7 +1486,7 @@
       // Sunlight that got into the camera lies across it in wide bands. They run just like the
       // sunbeam in the attic.
       const beam = tall ? [-0.4, 0.917] : [-0.79, 0.613];
-      const BANDS = [[-52, 9, 0.2], [-27, 7, 0.3], [0, 7.5, 0.62], [19, 5, 0.22], [46, 13, 0.4], [82, 10, 0.2]]; // where, how wide, how bright. The dot is in the one at 0
+      const BANDS = [[-54, 8, 0.36], [-27, 6, 0.3], [0, 6.5, 0.66], [17, 4, 0.1], [37, 9, 0.42], [70, 10, 0.26]]; // where, how wide, how bright. The dot is in the one at 0
       const grain = new Float32Array(4096).map((_, i) => shingles[(i * 7 + 13) & 4095] - 0.5);
       const profile = new Float32Array(2048); // how light it is across the bands, in steps of an eighth
       for (let i = 0; i < 2048; i++) {
@@ -1424,6 +1507,32 @@
         }
       }
 
+      // Dust in the light. The large ones are close to the eye, and not sharp.
+      const motes = Array.from({ length: 130 }, () => {
+        const near = sky() ** 3;
+        return { x: (sky() - 0.5) * 150, y: (sky() - 0.5) * 150, near, r: 0.5 + near * 4.2, come: sky(), turn: sky() * TAU, quick: 0.3 + sky() };
+      });
+      function drawMotes(t, size) {
+        const [come, gone] = [smooth(TURN - 0.4, TURN + 4.5, t), smooth(1, 2.4, size)];
+        const ink = inks[(K.scatter | 127) << 6];
+        const flow = t - TURN;
+        for (const m of motes) {
+          if (m.come > come * 1.02 || m.come > gone * 1.4) continue;
+          const close = (0.55 + m.near * 1.5) * size ** (0.85 + m.near * 0.5);
+          const x = Math.round(cam.cx + (m.x + flow * (0.5 + m.near) - Math.sin(t * 0.4 * m.quick + m.turn) * 1.4) * close);
+          const y = Math.round(cam.cy + (m.y + flow * 0.45 + Math.sin(t * 0.33 * m.quick + m.turn * 3) * 1.2) * close);
+          const much = clamp((come * 1.3 - m.come) * 4) * (0.62 + 0.38 * Math.sin(t * m.quick + m.turn)) * (m.near > 0.2 ? 0.5 : 1);
+          const r = Math.max(0, m.r * Math.min(1.4, size / 4));
+          const n = Math.ceil(r);
+          for (let j = -n; j <= n; j++) {
+            for (let i = -n; i <= n; i++) {
+              if (x + i < 0 || y + j < 0 || x + i >= w || y + j >= h || i * i + j * j > r * r + 0.3) continue;
+              if (chance(x + i, y + j) < much) data[(y + j) * w + x + i] = ink;
+            }
+          }
+        }
+      }
+
       // ---- back in the attic ---------------------------------------------------------
       // The attic is drawn bigger from its own pixels. Where it is smooth, every pixel takes one
       // near by that has the same place in the pattern of dots. So the pattern stays fine, and
@@ -1433,15 +1542,30 @@
       const grab = copy.getContext("2d", { willReadFrequently: true });
       let room = null;
       let looked = -1;
-      const light8 = new Uint8Array(w * h); // how light every pixel of it is
       const [col, col8, off] = [new Int16Array(w), new Int16Array(w), new Float32Array(w)];
-      function drawAttic(t, size, much) {
-        if (!room || t - looked > 0.06 || t < looked) {
-          grab.drawImage(attic, 0, 0);
-          room = new Uint32Array(grab.getImageData(0, 0, w, h).data.buffer);
-          for (let i = 0; i < light8.length; i++) light8[i] = ((room[i] & 255) * 5 + ((room[i] >> 8) & 255) * 9 + ((room[i] >> 16) & 255) * 2) >> 4;
-          looked = t;
+      const apart = (a, b) => Math.abs((a & 255) - (b & 255)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs(((a >> 16) & 255) - ((b >> 16) & 255));
+      const bright = (c) => (c & 255) + ((c >> 8) & 255);
+      let warmest = WARM.map(hex); // the colours of the light around the dot
+      function peek(t) {
+        if (room && t >= looked && t - looked < 0.06) return;
+        grab.drawImage(attic, 0, 0);
+        room = new Uint32Array(grab.getImageData(0, 0, w, h).data.buffer);
+        if (looked < 0) {
+          const some = [];
+          const reach = Math.round(h / 7);
+          for (let y = Math.max(0, dot[1] - reach); y < Math.min(h, dot[1] + reach); y++) for (let x = Math.max(0, dot[0] - reach); x < Math.min(w, dot[0] + reach); x++) {
+            const c = room[y * w + x];
+            const [red, green, blue] = [c & 255, (c >> 8) & 255, (c >> 16) & 255];
+            if (red >= green && red > blue && green > red * 0.76) some.push(c); // only the light: no sky, no shadows, no marbles
+          }
+          if (!some.length) some.push(room[dot[1] * w + dot[0]]);
+          some.sort((a, b) => bright(a) - bright(b));
+          warmest = WARM.map((_, i) => some[Math.floor(lerp(0.04, 0.93, i / (WARM.length - 1)) * some.length)]).map((c) => [c & 255, (c >> 8) & 255, (c >> 16) & 255]);
         }
+        looked = t;
+      }
+      function drawAttic(t, size, much) {
+        const wide = Math.hypot(w, h) * 0.62;
         const near8 = (i, x, last) => { // the pixel closest to i with the place of x in the pattern
           const k = i + ((x - i + 4) & 7) - 4;
           return k < 0 ? k + 8 : k > last ? k - 8 : k;
@@ -1461,18 +1585,22 @@
           const thin = Math.abs(v - j) * size < 1;
           const close = Math.abs(v - dot[1]) < aside;
           for (let x = 0; x < w; x++, p++) {
-            if (much < 1 && BAYER[(((y + 5) & 7) << 3) | ((x + 3) & 7)] >= much) continue;
+            if (much < 1) { // the room comes out of the light, from the dot outwards
+              const [dx, dy] = [x - cam.cx, y - cam.cy];
+              if (BAYER[(((y + 5) & 7) << 3) | ((x + 3) & 7)] >= much * 2.6 - Math.sqrt(dx * dx + dy * dy) / wide) continue;
+            }
             let a = row + col[x];
             let b = row8 + col8[x];
-            if (close && Math.abs(col[x] - dot[0]) < aside) { // not the dot, but the light next to it
+            let c = room[a];
+            if (close && Math.abs(col[x] - dot[0]) < aside && ((c >> 16) & 255) > 190 && (c & 255) < 185) { // not the dot, but the light next to it
               a += jump;
               b += jump;
+              c = room[a];
             }
-            const d = light8[a] - light8[b];
-            if (d < 27 && d > -27) data[p] = room[b];
-            else if (d > 0 && light8[a - 2] < light8[a] - 20 && light8[a + 2] < light8[a] - 20) {
+            if (apart(c, room[b]) < 84) data[p] = room[b];
+            else if (bright(c) > bright(room[b]) && bright(room[a - 2]) < bright(c) - 40 && bright(room[a + 2]) < bright(c) - 40) {
               data[p] = room[thin && off[x] < 1 ? a : b]; // a speck of dust stays small
-            } else data[p] = room[a];
+            } else data[p] = c;
           }
         }
       }
@@ -1483,7 +1611,7 @@
       const tilt = [0, 0];
       let now = 0;
       jobs.sort((a, b) => a.by - b.by);
-      work(230, 0);
+      do work(60, 0); while (!roof[0]); // the very first picture needs only this
 
       function draw(t) {
         const z = zAt(t);
@@ -1507,6 +1635,7 @@
         drawBridges(z);
         if (z < 11) drawThings(z);
         if (z > 1) drawSmoke(z, t);
+        drawRoad(z, t);
         if (z > 1.6 && z < 23) drawLamps(z, sun);
         if (z > 20) {
           if (z > 26) {
@@ -1530,39 +1659,76 @@
           cam.cx = clamp(lerp(dot[0], resting[0], k), w - size * (w - dot[0]), size * dot[0]);
           cam.cy = clamp(lerp(dot[1], resting[1], k), h - size * (h - dot[1]), size * dot[1]);
         }
-        const warm = smooth(TURN, TURN + 3.2, t);
+        const warm = smooth(TURN - 0.3, TURN + 2.6, t);
+        const late = smooth(TURN + 1.6, TURN + 4, t);
+        if (t > TURN - 1) peek(t);
         const bands = smooth(REST[0] - 0.6, REST[1], t);
         drawVoyager(z, t);
         if (bands > 0) drawBands(bands, size, warm);
-        if (bands > 0) mixInks("scatter", RAMPS.scatter.map((c, i) => mix(hex(c), hex(WARM[i]), warm)));
+        if (bands > 0) mixInks("scatter", RAMPS.scatter.map((c, i) => mix(mix(hex(c), hex(WARM[i]), warm), warmest[i], late)));
 
         for (let y = 0, p = 0; y < h; y++) {
           const row = (y & 7) << 3;
           for (let x = 0; x < w; x++, p++) data[p] = inks[(code[p] << 6) | row | (x & 7)];
         }
-        if (t > TURN) drawAttic(t, size, smooth(TURN + 0.8, TURN + 4, t));
+        if (t > TURN + 2.4) drawAttic(t, size, smooth(TURN + 2.4, TURN + 6.4, t));
+        if (t > TURN - 0.4) drawMotes(t, size);
         if (bands > 0 && size > 1.3) {
           const [x, y] = [Math.round(cam.cx), Math.round(cam.cy)];
-          data[y * w + x] = inks[(step("blue", 2) << 6)];
+          const blink = 0.5 + 0.5 * Math.sin(t * 0.9);
+          const dye = (dx, dy, c, much) => {
+            const p = (y + dy) * w + x + dx;
+            const was = [data[p] & 255, (data[p] >> 8) & 255, (data[p] >> 16) & 255];
+            data[p] = pack(mix(was, c, much));
+          };
+          for (const [dx, dy] of [[-1, 0], [0, -1], [1, -1], [2, 0], [0, 1], [1, 1]]) dye(dx, dy, [92, 146, 226], 0.36 + 0.2 * blink);
+          dye(0, 0, mix([174, 214, 255], [228, 243, 255], blink), 1);
+          dye(1, 0, mix([112, 170, 246], [158, 206, 255], blink), 1);
         }
-        ctx.putImageData(image, 0, 0);
       }
+
+      // With less motion: one still picture, then the next, mixed with slowly changing dots.
+      const pictures = { shown: -1, last: null, next: null };
+      function still(t) {
+        const want = Math.min(STILLS.length - 1, Math.floor(t / STILL));
+        if (t > STILL_TURN) {
+          peek(looked < 0 ? t : looked); // the attic stays still, too, until it is all there
+          pictures.last = pictures.next;
+          const much = smooth(STILL_TURN, STILL_TURN + 4, t);
+          for (let p = 0; p < data.length; p++) data[p] = chance(p % w, (p / w) | 0) < much ? room[p] : pictures.last[p];
+          return;
+        }
+        if (want !== pictures.shown && (pictures.shown < 0 || !jobs.length || jobs[0].by > zAt(STILLS[want]))) {
+          pictures.last = pictures.next;
+          draw(STILLS[want]);
+          pictures.next = data.slice();
+          pictures.last ??= pictures.next;
+          pictures.shown = want;
+          pictures.since = t;
+        }
+        const much = clamp((t - pictures.since) / DISSOLVE);
+        for (let p = 0; p < data.length; p++) data[p] = (chance(p % w, (p / w) | 0) < much ? pictures.next : pictures.last)[p];
+      }
+      const over = reduced ? STILL_TURN + 7.5 : END;
 
       return {
         frame(t, dt, pointer) {
           now = t;
-          const pull = Math.min(1, dt * 2.5);
-          tilt[0] += ((pointer ? (pointer.x / w - 0.5) * 5 : 0) - tilt[0]) * pull;
-          tilt[1] += ((pointer ? (pointer.y / h - 0.5) * 3 : 0) - tilt[1]) * pull;
-          if (t >= END) {
-            ctx.drawImage(attic, 0, 0);
-            return;
+          if (t >= over) return ctx.drawImage(attic, 0, 0);
+          if (reduced) {
+            work(9, -1);
+            still(t);
+          } else {
+            const pull = Math.min(1, dt * 2.5);
+            tilt[0] += ((pointer ? (pointer.x / w - 0.5) * 5 : 0) - tilt[0]) * pull;
+            tilt[1] += ((pointer ? (pointer.y / h - 0.5) * 3 : 0) - tilt[1]) * pull;
+            work(4, zAt(t + 0.4));
+            draw(t);
           }
-          work(4, zAt(t + 0.4));
-          draw(t);
+          ctx.putImageData(image, 0, 0);
         },
-        line: () => LINES.find(([from, to]) => now >= from && now < to)?.[2] ?? null,
-        over: () => now >= END,
+        line: () => (reduced ? STILL_LINES : LINES).find(([from, to]) => now >= from && now < to)?.[2] ?? null,
+        over: () => now >= over,
         close() {
           jobs.length = maps.length = groups.length = 0;
           room = null;
