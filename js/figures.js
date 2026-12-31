@@ -13,13 +13,28 @@
   };
 
   // Each star colour in five brightness steps, so twinkling moves in pixel-art
-  // jumps rather than smooth fades.
-  const inks = (steps) => {
-    const ramp = (hex) => steps.map((t) => mix(P.night[1], hex, t));
-    return { steps, ramp, stars: P.stars.map(ramp), gold: ramp(P.gold), custom: {} };
-  };
+  // jumps rather than smooth fades. After those comes the middle of a big star.
   const FIELD = [0.22, 0.42, 0.64, 0.84, 1];
   const CHART = [0.45, 0.6, 0.76, 0.9, 1]; // brighter, as there is more to see
+  const rampOf = (steps, hex, middle = P.ink) =>
+    [...steps.map((t) => mix(P.night[1], hex, t)), middle];
+
+  // While a constellation is open, its stars with something on them are gold through and
+  // through, and the others are silver. They change on the way there, in a few jumps, and
+  // change back on the way out.
+  const OPENING = 1.3; // seconds that takes, as long as the flight there (js/main.js)
+  const JUMPS = 6;
+  const OPEN = [0.4, 0.62, 0.84, 0.94, 1];
+  const openGold = rampOf(OPEN, P.gold, mix(P.gold, "#ffffff", 0.4));
+  const openSilver = rampOf(OPEN, P.silver, mix(P.silver, "#ffffff", 0.6));
+  const change = (from, to) =>
+    Array.from({ length: JUMPS + 1 }, (_, i) => from.map((c, k) => mix(c, to[k], i / JUMPS)));
+
+  const inks = (steps) => {
+    const ramp = (hex) => rampOf(steps, hex);
+    const stars = P.stars.map((hex) => change(ramp(hex), openSilver));
+    return { steps, ramp, stars, gold: change(ramp(P.gold), openGold), custom: {} };
+  };
   // From the one to the other in a few jumps, for while the scenes switch.
   const allInks = [0, 0.25, 0.5, 0.75, 1].map((t) =>
     inks(FIELD.map((b, i) => Sky.lerp(b, CHART[i], t)))
@@ -72,7 +87,7 @@
       g.fillRect(x - 2, y - 1, 5, 3);
       g.fillRect(x - 1, y - 2, 3, 5);
     }
-    g.fillStyle = size >= 3 ? P.ink : colors[b];
+    g.fillStyle = colors[size >= 3 ? 5 : b];
     if (size >= 4) cross(g, x, y, 1);
     else g.fillRect(x, y, 1, 1);
   }
@@ -166,6 +181,7 @@
     init() {
       for (const con of Object.values(Sky.constellations)) {
         con.screen = { x: 0, y: 0, visible: false };
+        con.open = 0; // how far its stars have turned gold and silver, 0 to 1
         con.figure.forEach((s) => owner.set(s.hip, con));
       }
       // A section's own stars always go with it.
@@ -185,6 +201,8 @@
         // Some stars are in two figures. They go with the one that lights up.
         if (on) con.figure.forEach((s) => s.item || owner.set(s.hip, con));
         con.pop = Sky.clamp(con.pop + (on ? time.dt * 3.5 : -time.dt * 3), 0, 1);
+        const step = time.reduced ? 1 : time.dt / OPENING;
+        con.open = Sky.clamp(con.open + (con === active ? step : -step), 0, 1);
         con.screen.visible = view.project(con.center, out);
         con.screen.x = out.x;
         con.screen.y = out.y;
@@ -241,7 +259,7 @@
         const chosen = con && con === active;
         const mag = star.mag - boost;
         let size = fade < 1 ? 0 : sizeAtHome(mag);
-        if (chosen) size = Math.round(Sky.lerp(size, sizeUpClose(star.mag), focus));
+        if (con && con.open) size = Math.round(Sky.lerp(size, sizeUpClose(star.mag), con.open));
         if (gold) size = Math.max(size, boost < CROWDED ? 1 : 2);
         if (con && con === Sky.hovered && !chosen) {
           size = Math.max(size, 1) + (con.pop > 0.4 ? 1 : 0) + (gold && con.pop > 0.8 ? 1 : 0);
@@ -270,7 +288,7 @@
           g.fillRect(x, y, 1, 1);
           continue;
         }
-        let colors = gold ? goldRamp : stars[star.hue];
+        let colors = (gold ? goldRamp : stars[star.hue])[Math.round(con ? con.open * JUMPS : 0)];
         const tint = star.item && star.item.color;
         if (tint && star.pop > 0) colors = custom[tint] = custom[tint] || ramp(tint);
         drawStar(g, x, y, size, colors, b);

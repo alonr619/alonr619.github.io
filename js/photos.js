@@ -149,6 +149,7 @@
     if (opened()) history.back();
     const stars = [...labels.querySelectorAll(".hotspot")];
     const star = stars.find((a) => a.getAttribute("href") === Sky.pictureOf(shown.item).file);
+    if (document.activeElement.closest("#directory")) return; // it was opened from the list
     if (star) star.focus({ preventScroll: true });
   });
 

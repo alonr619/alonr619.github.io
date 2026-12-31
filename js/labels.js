@@ -12,15 +12,16 @@
   const REST = 120; // ms to rest on a star that is in the way of a label's link
   const MARGIN = 12; // closest the words get to the edge of the window
   const REACH = 9; // art pixels from the middle of a star to its words
-  // How bad it is for a picture to hide the star of another one, for a cover to be a pixel
-  // behind the heading, and for it to go beside its star instead of under it. In pixels: as
-  // bad as being pushed aside that far.
+  // How bad it is for a picture to hide the star of another one, for a label to be a pixel
+  // behind the heading, and for a picture to go beside its star instead of under it. In
+  // pixels: as bad as being pushed aside that far.
   const HIDING = { photo: 4, cover: 60 };
   const BEHIND = 5;
-  const BESIDE = 20;
+  const BESIDE = { photo: 100, cover: 20 };
 
   const root = document.getElementById("labels");
   const heading = document.getElementById("heading");
+  const directory = document.getElementById("directory");
   const canvas = document.getElementById("sky");
   root.tabIndex = -1;
 
@@ -31,7 +32,9 @@
     rows: [".aaaaa", "....aa", "...a.a", "..a..a", ".a...a", "a....."],
   };
 
-  let spots = []; // { star, full, kind, box, hot, label, over, under, x, y }
+  // { star, item, full, kind, box, hot, label, over, under, x, y }, and for a star with
+  // something on it `entry`, its line in the list of js/directory.js.
+  let spots = [];
   let current = null; // the spot whose label is showing
   let ready = false; // true once the camera has (nearly) arrived
   let flown = 0; // seconds since the section was entered
@@ -61,8 +64,8 @@
   const isIcon = (part) => /^:[\w-]+:$/.test(part) && Sky.icon(part.slice(1, -1));
   const pieces = (text) => String(text).split(/(:[\w-]+:)/).filter(Boolean);
   const swapIcons = (text, swap) => pieces(text).map((p) => (isIcon(p) ? swap(p.slice(1, -1)) : p));
-  const pictured = (text) => swapIcons(text, (name) => Sky.iconImage(name, 2));
-  const spoken = (text) => swapIcons(text, (name) => name).join("");
+  const pictured = (Sky.pictured = (text) => swapIcons(text, (name) => Sky.iconImage(name, 2)));
+  const spoken = (Sky.spoken = (text) => swapIcons(text, (name) => name).join(""));
 
   // Words with the little arrow after them, tied to the last one so it never wraps
   // onto a line alone.
@@ -123,7 +126,7 @@
     label.hidden = true;
     const box = el("div", "spot", hot, label);
     const kind = picture && picture.kind; // "photo" or "cover"
-    return { star, full: !!item, kind, hot, label, over, under, box, x: NaN, y: NaN };
+    return { star, item, full: !!item, kind, hot, label, over, under, box, x: NaN, y: NaN };
   }
 
   // ---- placing -----------------------------------------------------------
@@ -186,9 +189,9 @@
 
   // Words go above and below the star. If they do not fit there, or would land
   // on the heading or right under it, all of them go to one side. Words that come down to
-  // the crickets' button and slider (js/sound.js) stay to the left of them. Pictures are so
-  // big that they also try not to hide each other's stars. A cover may go beside its star for
-  // that, with its words.
+  // the crickets' button and slider (js/sound.js) stay to the left of them, and next to the
+  // list of js/directory.js they stay to the right of it. Pictures are so big that they also
+  // try not to hide each other's stars, and may go beside their own star, with their words.
   function place(spot) {
     const { over, under } = spot;
     const reach = REACH * Sky.px;
@@ -196,13 +199,20 @@
     const b = under.offsetHeight;
     const title = heading.getBoundingClientRect();
     const sounds = document.getElementById("sound")?.getBoundingClientRect();
+    const list = directory.getBoundingClientRect();
     const low = (block, y) =>
       sounds && spot.y + y + block.offsetHeight > sounds.top - MARGIN / 2;
+    const byList = (block, y) =>
+      spot.y + y < list.bottom && spot.y + y + block.offsetHeight > list.top - MARGIN / 2;
     const across = (block, y, middle) => {
       const end = low(block, y) ? sounds.left : innerWidth;
       const most = Math.max(MARGIN, end - MARGIN - block.offsetWidth);
       // On a phone held sideways the words stay to the right of the heading.
-      const least = Sky.sideways.matches ? Math.min(title.right + MARGIN, most) : MARGIN;
+      const start = Math.max(
+        Sky.sideways.matches ? title.right : 0,
+        byList(block, y) ? list.right : 0
+      );
+      const least = Math.min(start + MARGIN, most);
       return Math.round(Sky.clamp(middle - block.offsetWidth / 2, least, most));
     };
 
@@ -214,13 +224,14 @@
       const left = across(block, y, middle);
       const right = left + block.offsetWidth;
       const aside = Math.abs((left + right) / 2 - middle);
-      const covers = low(block, y) && right > sounds.left; // too wide
+      const covers = // too wide
+        (low(block, y) && right > sounds.left) || (byList(block, y) && left < list.right);
       const beside = left >= title.right + MARGIN;
       const covered = Math.min(bottom, title.bottom + MARGIN) - Math.max(top, title.top);
       const hides = ({ x, y, kind }) => kind && x > left && x < right && y > top && y < bottom;
       const hidden = spot.kind ? spots.filter(hides).length : 0;
       const itself = hides(spot) ? 1000 : 0;
-      const overlap = beside ? 0 : Math.max(0, covered) * (spot.kind === "cover" ? BEHIND : 1);
+      const overlap = beside ? 0 : Math.max(0, covered) * BEHIND;
       const words = (covers ? 1000 : 0) + overlap;
       return outside * 100 + words + aside + itself + hidden * HIDING[spot.kind || "photo"];
     };
@@ -229,7 +240,7 @@
       { ys: [reach, reach + a] }, // all below
       { ys: [-reach - b - a, -reach - b] }, // all above
     ];
-    if (spot.kind === "cover") {
+    if (spot.kind) {
       const wide = Math.max(over.offsetWidth, under.offsetWidth);
       const least = MARGIN - spot.y;
       const most = Math.max(least, innerHeight - MARGIN - a - b - spot.y);
@@ -242,7 +253,7 @@
       .map(({ ys, x = 0 }) => {
         const middle = spot.x + x;
         const cost = trouble(over, ys[0], middle) + trouble(under, ys[1], middle);
-        return { ys, middle, cost: cost + (x && BESIDE) };
+        return { ys, middle, cost: cost + (x && BESIDE[spot.kind]) };
       })
       .sort((p, q) => p.cost - q.cost);
 
@@ -263,12 +274,14 @@
     if (current) {
       current.label.hidden = true;
       current.box.classList.remove("open");
+      current.entry?.classList.remove("lit");
     }
     current = spot;
     Sky.hoveredStar = spot ? spot.star : null;
     if (!spot) return;
     spot.label.hidden = false;
     spot.box.classList.add("open");
+    spot.entry?.classList.add("lit");
     refit();
     place(spot);
   }
@@ -284,7 +297,8 @@
     timer = setTimeout(() => show(spot), delay);
   }
 
-  const owner = (node) => spots.find((s) => s.box.contains(node)) || null;
+  const listed = (node) => node && spots.find((s) => s.entry?.contains(node));
+  const owner = (node) => listed(node) || spots.find((s) => s.box.contains(node)) || null;
 
   // Is the pointer between the open star and something clickable in its label?
   function onTheWay(x, y) {
@@ -315,7 +329,9 @@
     const star = top && spots.find((s) => under.includes(s.hot));
     const onLabel = top && current && current.label.contains(top);
     const focused = document.activeElement;
-    if (onLabel && star && star !== current && behind(star)) aim(star, REST);
+    const entry = listed(under[0]);
+    if (entry) aim(entry);
+    else if (onLabel && star && star !== current && behind(star)) aim(star, REST);
     else if (onLabel && top.closest("a")) aim(current);
     else if (star && star !== current) aim(star, current && onTheWay(mouse.x, mouse.y) ? REST : 0);
     else if (star || onLabel) aim(current);
@@ -327,7 +343,7 @@
     if (e.pointerType === "touch" || e.buttons) return;
     input = e.pointerType;
     mouse = { x: e.clientX, y: e.clientY };
-    if (ready) look();
+    if (spots.length) look(); // on the way there it can already point at the list
   }, true);
   // Words move while they appear, so check again what is under a still mouse.
   root.addEventListener("animationend", () => {
@@ -336,7 +352,7 @@
   document.documentElement.addEventListener("pointerleave", (e) => {
     if (e.pointerType === "touch") return;
     mouse = null;
-    if (ready) look();
+    if (spots.length) look();
   });
 
   // ---- touch: the first tap shows a label, the second follows its link ----
@@ -364,13 +380,15 @@
 
   // ---- keyboard ----------------------------------------------------------
   addEventListener("keydown", () => (input = "keys"), true);
-  root.addEventListener("focusin", (e) => {
-    const spot = input === "keys" && owner(e.target);
-    if (spot) show(spot);
-  });
-  root.addEventListener("focusout", (e) => {
-    if (input === "keys" && current && !current.box.contains(e.relatedTarget)) show(null);
-  });
+  for (const part of [root, directory]) {
+    part.addEventListener("focusin", (e) => {
+      const spot = input === "keys" && owner(e.target);
+      if (spot) show(spot);
+    });
+    part.addEventListener("focusout", (e) => {
+      if (input === "keys" && current && owner(e.relatedTarget) !== current) show(null);
+    });
+  }
 
   // ---- coming and going --------------------------------------------------
   Sky.on("enter", (section) => {
@@ -381,17 +399,19 @@
     root.setAttribute("aria-label", section.title);
     root.hidden = true;
     root.replaceChildren(...spots.map((s) => s.box));
+    Sky.list(section, spots);
   });
-  Sky.on("leave", () => {
+  Sky.on("leave", (section) => {
     // Removing the star that has keyboard focus would lose focus, so pass it to
     // the back button. From there hud.js returns it to the list of sections.
-    if (root.contains(document.activeElement)) {
+    if ([root, directory].some((part) => part.contains(document.activeElement))) {
       document.querySelector("#heading .back").focus({ focusVisible: false });
     }
     show(null);
     ready = false;
     spots = [];
     root.replaceChildren();
+    Sky.list(section, spots);
   });
 
   Sky.addLayer({
@@ -406,12 +426,15 @@
       if (!ready && !arrived) return;
       root.hidden = false;
       follow();
+      if (!ready) refit(); // the list may have picked a star on the way here
       if (current) place(current);
       if (ready) return;
       ready = true;
       // If a button that has now gone was focused, let Tab carry on from here.
       if (hadFocus && document.activeElement === document.body) root.focus({ preventScroll: true });
-      if (mouse) look();
+      // The mouse may still be where it clicked on the list of sections, which is where the
+      // list of this one is now. There it only counts once it moves.
+      if (mouse && !listed(document.elementFromPoint(mouse.x, mouse.y))) look();
     },
   });
 })();

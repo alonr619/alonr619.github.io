@@ -63,6 +63,7 @@ window.Sky = (function () {
     ink: "#e8ecff", // main text and brightest stars
     dim: "#98a2cf", // small grey text
     gold: "#ffd86b", // anything you can visit
+    silver: "#c4c8d0", // stars of the open constellation with nothing on them
     line: "#5d6cae", // constellation lines
     // star colours from hot to cool, picked by the catalogue's B-V colour index
     stars: ["#9db8ff", "#c9d8ff", "#f4f6ff", "#fff2cc", "#ffd39a", "#ffad75"],

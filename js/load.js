@@ -69,6 +69,7 @@
       "js/orbit.js", // turning the open Moon or constellation
       "js/astronauts.js", // hopping about on the Moon
       "js/labels.js",
+      "js/directory.js", // the list of what is in the open constellation
       "js/pictures.js", // photos and covers beside stars, in big pixels
       "js/photos.js", // the pop-up that shows a photo
       "js/words.js",

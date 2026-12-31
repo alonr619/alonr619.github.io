@@ -67,6 +67,7 @@
   let progress = 1; // 0 = just left, 1 = there
   const FLIGHT = 1.3; // seconds
   const PLANET_ZOOM = 5; // how far the stars spread out behind a planet we fly to
+  const BY_LIST = 44; // CSS pixels between the stars of a constellation and its list
 
   function camera() {
     const b = target();
@@ -92,6 +93,7 @@
   function frame(section) {
     const pts = section.spots.map((s) => s.star.v);
     const small = phone.matches;
+    const list = Sky.fitDirectory(); // js/directory.js. First, as it may change its size
     // Leave room for the heading, plus a label over the topmost star.
     const heading = document.getElementById("heading").getBoundingClientRect();
     const top = small || heading.height > 120 ? heading.bottom + 56 : 150;
@@ -108,6 +110,10 @@
     }
     const roomX = Math.max(60, view.w - pad.left - pad.right);
     const roomY = Math.max(60, view.h - pad.top - pad.bottom);
+    // The list is in the bottom left corner of that room, so every star has to be to the right
+    // of it or above it. This is how much of the room is.
+    const rightOf = Math.max(20, pad.left + roomX - (list.right + BY_LIST) / Sky.px);
+    const above = (list.top - BY_LIST) / Sky.px - pad.top;
 
     const tilts =
       typeof section.tilt === "number"
@@ -118,38 +124,58 @@
       let f = section.con.center;
       let box;
       let R;
+      let at; // where the stars are, before scaling
       // Centring the figure changes its shape a little, so do it a few times.
       for (let i = 0; i < 6; i++) {
         R = Sky.lookAt(f, [0, 0, 1], tilt);
-        box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
-        for (const v of pts) {
+        at = pts.map((v) => {
           const k = Sky.stretch(Sky.dot(R.slice(6), v), sceneAt());
-          const x = Sky.dot(R.slice(0, 3), v) * k;
-          const y = Sky.dot(R.slice(3, 6), v) * k;
-          box = {
-            x0: Math.min(box.x0, x),
-            x1: Math.max(box.x1, x),
-            y0: Math.min(box.y0, y),
-            y1: Math.max(box.y1, y),
-          };
-        }
+          return [Sky.dot(R.slice(0, 3), v) * k, Sky.dot(R.slice(3, 6), v) * k];
+        });
+        const [xs, ys] = [0, 1].map((axis) => at.map((p) => p[axis]));
+        box = {
+          x0: Math.min(...xs),
+          x1: Math.max(...xs),
+          y0: Math.min(...ys),
+          y1: Math.max(...ys),
+        };
         const mx = (box.x0 + box.x1) / 2;
         const my = (box.y0 + box.y1) / 2;
         f = Sky.unit([0, 1, 2].map((k) => R[6 + k] + R[k] * mx + R[3 + k] * my));
       }
+      // How far each star is from the right and the top of the figure. Pushed all the way
+      // into that corner of the room, it stays clear of the list for longest as it grows.
+      const from = at.map(([x, y]) => [box.x1 - x, box.y1 - y]);
       const scale = Math.min(
         roomX / (box.x1 - box.x0),
         roomY / (box.y1 - box.y0),
-        view.homeScale * 14
+        view.homeScale * 14,
+        ...from.map(([x, y]) => Math.max(rightOf / x, above / y))
       );
       const score = scale * (1 - Math.abs(tilt) / 400);
-      if (!best || score > best.score) best = { score, scale, q: Sky.toQuat(R) };
+      if (!best || score > best.score) best = { score, scale, box, from, q: Sky.toQuat(R) };
+    }
+
+    // It only goes as far to the right and up from the middle as it has to for that.
+    const { scale, box, from, q } = best;
+    const [spareX, spareY] = [roomX - (box.x1 - box.x0) * scale, roomY - (box.y1 - box.y0) * scale];
+    let way = null;
+    for (let i = 0; i <= 10; i++) {
+      for (let j = 0; j <= 10; j++) {
+        const [x, y] = [(spareX * i) / 20, (spareY * j) / 20];
+        const clear = from.every(([right, down]) =>
+          right * scale + spareX / 2 - x < rightOf + 0.1 ||
+          down * scale + spareY / 2 - y < above + 0.1
+        );
+        const far = Math.hypot(x, y);
+        if (clear && (!way || far < way.far)) way = { x, y, far };
+      }
     }
     return {
-      q: best.q,
-      scale: best.scale,
-      cx: pad.left + roomX / 2,
-      cy: pad.top + roomY / 2,
+      q,
+      scale,
+      cx: pad.left + roomX / 2 + (way ? way.x : 0),
+      cy: pad.top + roomY / 2 - (way ? way.y : 0),
       near: {},
     };
   }

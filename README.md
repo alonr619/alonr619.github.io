@@ -39,7 +39,9 @@ SECTIONS.push({
 });
 ```
 
-The first item goes on the first star, the second on the second, and so on. The star list is longer than the item list on purpose: **to add something, add an item and leave the stars alone.** Spare stars still show up if the lines join them, with only their name. `null` in the item list skips a star.
+The first item goes on the first star, the second on the second, and so on. The star list is longer than the item list on purpose: **to add something, add an item and leave the stars alone.** Spare stars still show up if the lines join them, with only their name, and in silver instead of gold. `null` in the item list skips a star.
+
+The list in the bottom left corner makes itself from the items: their `above`, or the `caption` of a photo. Long ones are cut short there. Where it would take too much room from the stars, as on most phones, it waits behind a button.
 
 Star names are proper names (`"Rigel"`) or catalogue names (`"Beta Pavonis"`). If the list runs out, or you leave `stars` out completely, stars are picked for you.
 
@@ -156,6 +158,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/drawings.js` | the faint drawing of what a constellation stands for, behind its stars. How strongly it shows is at the top |
 | `js/faint-stars.js` | how many stars show at each zoom, and the ones too faint to see without zooming in |
 | `js/labels.js` | text around a star, and its links |
+| `js/directory.js` | the list of what is in the open constellation. How big it may get is at the top |
 | `js/pictures.js` | the photos and covers beside stars, in big pixels |
 | `js/photos.js` | the pop-up that shows a photo |
 | `js/hud.js` | name, links, section list, headings, and the buttons in the top right corner |
