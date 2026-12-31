@@ -133,7 +133,7 @@ canvas, .icon {
 #skip:hover { color: var(--gold); }
 
 /* ---- the crickets' button and volume, which also stay while a section is open ---- */
-#sound { position: relative; margin-top: 8px; visibility: visible; }
+#sound { position: relative; margin: 8px 0; visibility: visible; }
 #sound button { padding: 7px; margin: -7px; outline-offset: -3px; } /* easier to tap */
 #sound [aria-pressed="false"] { color: #7782b4; }
 #sound .name { left: auto; right: calc(100% + 14px); top: auto; bottom: 10px; }
@@ -492,13 +492,14 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #intro h1 { font-size: 33px; line-height: 36px; }
   #intro .links, #sound { --px: 2px; }
   #heading .description { margin-top: 4px; line-height: 24px; } /* leaves the stars more room */
-  /* the buttons share a row: re-centre on the left, the other sky on the right. The
-     cricket is under them, next to the speed of the sky (js/speed-slider.js) */
+  /* the speed of the sky (js/speed-slider.js) and the cricket share a row. Under them are
+     the buttons: re-centre on the left, the other sky on the right */
   #foot { left: var(--side); flex-flow: row wrap; gap: 4px 18px; }
-  #foot > button + button { margin-left: auto; }
-  #sound { order: 1; margin: 0 0 0 auto; }
-  #sound button { padding: 4px 7px 10px; margin: -4px -7px -10px; }
-  #sound .name { right: 0; bottom: calc(100% + 7px); }
+  #foot > button { order: 1; }
+  #foot .scene { margin-left: auto; }
+  #sound { margin: 0 0 0 auto; }
+  #sound button { padding: 10px 7px 4px; margin: -10px -7px -4px; }
+  #sound .name { right: 0; top: calc(100% + 4px); bottom: auto; }
   /* what the cricket does is written over the other buttons, so they step aside */
   #foot:has(#sound button:focus-visible) > button { opacity: 0; }
   #index { bottom: 62px; }
@@ -529,8 +530,9 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
   #index { bottom: var(--bottom); gap: 0; line-height: 24px; }
   /* as wide as the list of sections leaves room for, with the cricket last */
   #foot { left: auto; max-width: calc(100vw - 290px); justify-content: flex-end; }
-  #foot > button + button, #sound { margin-left: 0; }
-  #sound .name { right: calc(100% + 14px); bottom: 3px; }
+  #foot .scene, #sound { margin-left: 0; }
+  #sound { order: 2; }
+  #sound .name { right: calc(100% + 14px); top: auto; bottom: 3px; }
   #volume { display: none; } /* no room */
   #heading { max-width: 46vw; }
   #heading h2 { font-size: 22px; line-height: 26px; }

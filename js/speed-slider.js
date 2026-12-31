@@ -8,9 +8,9 @@
     #speed { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
     #speed output { min-width: 3.2ch; text-align: right; color: var(--ink); }
     @media (max-width: 699px) and (min-height: 480px) {
-      /* on the lower row, next to the cricket, which is less than 60px wide. The
+      /* on the upper row, next to the cricket, which is less than 60px wide. The
          list of sections is moved up to fit. */
-      #speed { order: 1; flex: 1 1 calc(100% - 60px); min-width: 0; gap: 8px; }
+      #speed { flex: 1 1 calc(100% - 60px); min-width: 0; gap: 8px; }
       #index { bottom: 92px; }
     }
     @media (max-height: 479px) { #speed { display: none; } } /* no room on a sideways phone */

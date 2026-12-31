@@ -60,7 +60,7 @@
   intro.append(links);
 
   // ---- bottom right corner: re-centre, and a button for the other scene ---
-  // js/speed-slider.js and js/sound.js add theirs before and after these.
+  // js/speed-slider.js puts its slider above these, and js/sound.js the crickets in between.
   const foot = el("div", "");
   foot.id = "foot";
   const button = (className, text, onClick) => {
@@ -73,7 +73,7 @@
   recentre.hidden = true;
   const switches = Object.entries(SITE.scenes || {}).map(([name, scene]) => ({
     name,
-    element: button("", scene.text, () => Sky.show(name)),
+    element: button("scene", scene.text, () => Sky.show(name)),
   }));
   foot.append(recentre, ...switches.map((s) => s.element));
   const updateSwitches = () => {

@@ -24,7 +24,7 @@ SECTIONS.push({
     },
     { above: "phone app", below: "Chwazi" },
     { above: "gym exercise", below: "cable lat raises" },
-    { above: "linkedin game", below: "patches" },
+    { above: "linkedin game", below: "tango" },
     {
       above: "classical piece",
       below: "Schoenberg's Verklärte Nacht",
