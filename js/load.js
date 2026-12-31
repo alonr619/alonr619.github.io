@@ -56,6 +56,7 @@
       "js/shooting-stars.js",
       "js/satellites.js",
       "js/faint-stars.js",
+      "js/drawings.js", // the hunter, the centaur and so on, faintly behind the stars
       "js/figures.js",
       "js/orbit.js", // turning the open Moon or constellation
       "js/astronauts.js", // hopping about on the Moon
@@ -72,6 +73,6 @@
       "js/main.js",
     ]
       .map(add)
-      // Only needed close up, so it can wait until the site is running.
-      .at(-1).onload = () => add("data/faint-stars.js");
+      // Only needed once you look closer, so they can wait until the site is running.
+      .at(-1).onload = () => ["data/faint-stars.js", "data/drawings.js"].forEach(add);
 })();

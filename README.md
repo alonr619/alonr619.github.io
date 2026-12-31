@@ -153,6 +153,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/meadow.js` | the grass and flowers around the edge of the `field` version |
 | `js/bird.js` | the small bird that sometimes flits across the `field` version |
 | `js/figures.js` | stars and constellation lines |
+| `js/drawings.js` | the faint drawing of what a constellation stands for, behind its stars. How strongly it shows is at the top |
 | `js/faint-stars.js` | how many stars show at each zoom, and the ones too faint to see without zooming in |
 | `js/labels.js` | text around a star, and its links |
 | `js/pictures.js` | the photos and covers beside stars, in big pixels |
@@ -167,6 +168,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `tools/build-bay.py` | rebuilds `data/bay.js`, the land and the lights around Berkeley |
 | `tools/build-planet-maps.py` | rebuilds `data/planet-maps.js`, what the planets look like up close |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
+| `tools/build-drawings.py` | rebuilds `data/drawings.js`, the drawings of the constellations |
 | `tools/build-distances.py` | rebuilds `data/distances.js`, how far away the stars are |
 | `tools/build-moon.py` | rebuilds `data/moon.js` from NASA's map of the Moon |
 | `tools/pixel-covers.py` | turns a cover into pixel art for `covers/` |
@@ -199,6 +201,8 @@ Sky.flight.play({ scene: "planets", at: 6, hold: true }); // the scenes: telesco
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 
 The planets up close in the flight are maps from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov) and NASA, except for Saturn, which is by Björn Jónsson. The Earth is NASA's Blue Marble and Black Marble with clouds from NOAA. The hills around Berkeley are from the U.S. Geological Survey and [Natural Earth](https://www.naturalearthdata.com). `tools/build-planet-maps.py` and `tools/build-bay.py` have the details. How far away the stars are comes from the Hipparcos catalogue, by way of Stellarium.
+
+The drawings of the constellations are by Johan Meuris, made for [Stellarium](https://stellarium.org), under the [Free Art License](https://artlibre.org/licence/lal/en/). `data/drawings.js` has smaller copies of them, under the same license.
 
 The covers in `covers/` are tiny pixel versions of the real ones on Goodreads, Wikipedia and YouTube, and belong to their publishers and studios.
 

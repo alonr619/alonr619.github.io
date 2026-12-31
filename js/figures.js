@@ -81,15 +81,28 @@
   const sizeAtHome = (m) => (m < 0.3 ? 4 : m < 1.6 ? 3 : m < 3 ? 2 : m < 4.4 ? 1 : 0);
   const sizeUpClose = (m) => (m < 1 ? 5 : m < 3 ? 4 : 3);
 
-  // How far a star is drawn from its true spot while its constellation pops out.
+  // A constellation pops out while you point at it: everything moves away from its middle,
+  // by this much of how far it is from there, but never by more than `most` pixels.
+  // `back` is where something on the screen was before that (axis 0 is x, and 1 is y).
+  Sky.popOf = (con, view) => {
+    const most = con.section ? 10 : 6;
+    const much = (con.section ? 0.13 : 0.07) * con.pop * (1 - view.focus);
+    const { x, y } = con.screen;
+    const back = (at, axis) => {
+      const far = at - (axis ? y : x);
+      return at - Sky.clamp(far * (much / (1 + much)), -most, most);
+    };
+    return { most, much, back };
+  };
+
+  // How far a star is drawn from its true spot because of that.
   const popOut = (star, con, view) => {
     if (!con || con.pop < 0.01) return;
 
     const c = con.screen;
-    const most = con.section ? 10 : 6;
-    const k = (con.section ? 0.13 : 0.07) * con.pop * (1 - view.focus);
-    out.x += Sky.clamp((out.x - c.x) * k, -most, most);
-    out.y += Sky.clamp((out.y - c.y) * k, -most, most);
+    const { most, much } = Sky.popOf(con, view);
+    out.x += Sky.clamp((out.x - c.x) * much, -most, most);
+    out.y += Sky.clamp((out.y - c.y) * much, -most, most);
     if (!view.chart) return;
 
     // On the chart, never past the rim.
