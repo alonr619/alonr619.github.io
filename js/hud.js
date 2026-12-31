@@ -48,7 +48,11 @@
 
   // ---- top left corner: your name and links ------------------------------
   intro.append(el("h1", "", SITE.name));
-  if (SITE.quote) intro.append(el("p", "quote", SITE.quote));
+  if (SITE.quote) {
+    const quote = el("p", "quote");
+    quote.append(el("em", "", SITE.quote), " ", el("span", "by", SITE.quoteBy));
+    intro.append(quote);
+  }
   const links = el("p", "links");
   (SITE.links || []).forEach(({ text, icon, link }) => {
     const a = el("a", "", text);

@@ -1,7 +1,9 @@
 // Settings for the whole site.
 window.SITE = {
   name: "alon ragoler",
-  quote: "...a mote of dust\nsuspended in a sunbeam.", // under your name. \n starts a new line
+  // Under your name. \n starts a new line.
+  quote: '"...a mote of dust\nsuspended in a sunbeam"',
+  quoteBy: "--carl sagan",
 
   // Little links under your name. Add as many as you like. Each shows its icon from
   // icons.js, and its text when you point at it. Without an icon it is just the text.

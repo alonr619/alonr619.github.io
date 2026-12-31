@@ -77,6 +77,8 @@ canvas, .icon {
 #intro { top: var(--top); }
 #intro h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
 #intro .quote { color: var(--dim); }
+#intro em { margin-right: 5px; } /* it leans into the space after it */
+#intro .by { white-space: nowrap; }
 /* Icons of links and the cricket are drawn --px screen pixels to a square, as chunky as
    the sky, with a dark edge one square wide that does what the shadow around the words
    does. */
@@ -530,15 +532,15 @@ body:has(#photo[open]) .label { visibility: hidden; } /* or it peeks out behind 
 #words h3 { font-size: 33px; font-weight: 400; line-height: 36px; }
 #words .text { display: flex; flex-direction: column; align-items: center; gap: inherit; }
 #words .text:has(ul) { align-items: flex-start; text-align: left; }
-/* The list is as wide as the longest paragraph next to it, but never very narrow. So the two
+/* The list is as wide as the longest paragraph next to it, or at least this wide. So the two
    sit in the middle together, and a paragraph begins right under the bullets. */
 #words ul {
   list-style: none;
   padding: 0;
   width: 0;
-  min-width: max(100%, min(480px, 100vw - 2 * var(--side)));
+  min-width: max(100%, min(580px, 100vw - 2 * var(--side)));
 }
-#words li { position: relative; padding-left: 26px; }
+#words li { position: relative; padding-left: 26px; text-wrap: wrap; } /* fills its lines */
 #words li + li { margin-top: 6px; }
 #words .bullet { position: absolute; left: 0; top: 6px; }
 @media (min-width: 1000px) and (min-height: 1000px) {
