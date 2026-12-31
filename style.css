@@ -131,6 +131,22 @@ canvas, .icon {
 .flying { cursor: default; }
 #skip { position: fixed; right: var(--side); bottom: var(--bottom); color: var(--dim); }
 #skip:hover { color: var(--gold); }
+#sorry { /* why there was no flight */
+  position: fixed;
+  left: 50%;
+  bottom: 18%;
+  width: min(520px, 100vw - 2 * var(--side));
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+}
+#sorry:empty { display: none; }
+@media (max-width: 699px) { /* above the list of sections */
+  #sorry { bottom: auto; top: 25%; }
+}
+@media (max-height: 479px) { /* beside it */
+  #sorry { left: 60%; width: min(340px, 50vw); }
+}
 
 /* ---- the crickets' button and volume, which also stay while a section is open ---- */
 #sound { position: relative; margin: 8px 0; visibility: visible; }

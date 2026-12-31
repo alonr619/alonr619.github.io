@@ -58,13 +58,15 @@
 
   // ---- the canvas --------------------------------------------------------
   const canvas = document.createElement("canvas");
-  const gl = (F.gl = canvas.getContext("webgl2", {
-    alpha: true,
-    antialias: false,
-    depth: false,
-    powerPreference: "high-performance",
-  }));
+  // Do not ask for "high-performance" here: the browser may take such graphics away again.
+  const gl = (F.gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false }));
   if (!gl) return; // js/stargaze.js then goes without the flight
+  // Browsers do this now and then, and always when the graphics card has crashed. Everything
+  // made so far is gone then, so the flight ends and the next one is fetched anew.
+  canvas.addEventListener("webglcontextlost", () => {
+    if (Sky.flight === F) forgetFlight(); // js/load.js
+    F.skip?.("lost");
+  });
   // Without these there is no room for light above 1, which only looks a little flatter.
   const deep = gl.getExtension("EXT_color_buffer_float") ||
     gl.getExtension("EXT_color_buffer_half_float");

@@ -17,8 +17,8 @@ The folder needs these files:
       any hour of https://noaa-gmgsi-pds.s3.amazonaws.com/ in GMGSI_LW. This is 5 October
       2024, 10:00, with a hurricane in the Atlantic and no clouds over California
 
-Pluto (USGS as well) and the lights of California come straight from the web. The lights are
-from a few clear nights without a moon.
+Pluto (USGS as well) comes straight from the web. The closer maps of the Earth, on the way down
+to Berkeley, are made by tools/build-closer-maps.py.
 
 Whose they are:
   Jupiter     NASA/JPL/Space Science Institute, from Cassini's pictures (PIA07782)
@@ -28,7 +28,6 @@ Whose they are:
   Pluto       NASA/JHUAPL/SwRI and USGS Astrogeology, from New Horizons' pictures
   Earth       NASA Earth Observatory: Blue Marble, and Black Marble 2016
   Clouds      NOAA, Global Mosaic of Geostationary Satellite Imagery
-  California  NOAA's VIIRS pictures in World Bank - Light Every Night (open data)
   Uranus and Neptune are painted here, after Voyager's and Hubble's pictures.
 All but Saturn's are in the public domain or open data.
 """
@@ -53,7 +52,7 @@ random = np.random.default_rng(4)
 BIG = (1024, 512)
 QUALITY = {
     "jupiter": 66, "saturn": 60, "mars": 60, "uranus": 60, "neptune": 62, "io": 55, "pluto": 56,
-    "land": 40, "lights": 52, "california": 58, "clouds": 40,
+    "land": 40, "lights": 52, "clouds": 40,
 }
 # From dark to bright ground.
 MARS = ["#1a1118", "#3a1d1d", "#6b2f20", "#a34e2b", "#cf7c47", "#ecb27c", "#fff3e6"]
@@ -62,14 +61,6 @@ URANUS = ["#1f5a78", "#3f93a8", "#6cc3cc", "#a5e6e4", "#e2fffa"]
 NEPTUNE = ["#0d1a5a", "#1d3aa8", "#2f62dd", "#5b93f2", "#a8d0ff"]
 PLUTO = ["#21120f", "#4a2a20", "#8d6650", "#c3a68c", "#efe2ce", "#fffaf0"]
 PLUTO_MAP = "wms_basemaps/Pluto/Pluto/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
-CALIFORNIA = (-126, 31, -113, 43)  # west, south, east, north
-CLEAR_NIGHTS = [
-    "201609/SVDNB_npp_d20160901_t0926469_e0932256_b25112_c20160901153226746202_noaa_ops.rade9.co",
-    "201609/SVDNB_npp_d20160902_t0909167_e0914571_b25126_c20160902151457559444_noaa_ops.rade9.co",
-    "201609/SVDNB_npp_d20160902_t1051405_e1057209_b25127_c20160902165722642916_noaa_ops.rade9.co",
-    "201610/SVDNB_npp_d20161001_t1005038_e1010442_b25538_c20161001161045450450_noaa_ops.rade9.co",
-    "201709/SVDNB_npp_d20170919_t0949503_e0955306_b30546_c20170919155531054543_noac_ops.rade9.co",
-]
 
 
 # ---- tools --------------------------------------------------------------------
@@ -241,21 +232,6 @@ def lights():
     return np.clip(crisp(towns, 0.6, 1), 0, 1)
 
 
-def california():
-    west, south, east, north = CALIFORNIA
-    shape = (int((north - south) * 50), int((east - west) * 50))
-    nights = []
-    for name in CLEAR_NIGHTS:
-        night = from_the_web(
-            f"globalnightlight.s3.amazonaws.com/{name}.tif",
-            box=CALIFORNIA, out_shape=shape, boundless=True, fill_value=-999,
-        )
-        night[night < -5] = np.nan
-        nights.append(night)
-    light = np.nan_to_num(np.nanmedian(nights, axis=0))
-    return np.clip((np.log10(np.maximum(light, 0) + 0.02) + 0.15) / 2.2, 0, 1)
-
-
 def clouds():
     with h5py.File(folder / "clouds.nc") as f:
         cold, lat, lon = f["data"][0], f["lat"][:, 0], f["lon"][0]
@@ -277,7 +253,7 @@ def clouds():
 maps = {
     "jupiter": jupiter, "saturn": saturn, "mars": mars, "uranus": uranus, "neptune": neptune,
     "io": io_moon, "pluto": pluto,
-    "land": land, "lights": lights, "california": california, "clouds": clouds,
+    "land": land, "lights": lights, "clouds": clouds,
 }
 lines = []
 for name, make in maps.items():

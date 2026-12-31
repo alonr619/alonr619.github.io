@@ -2,8 +2,9 @@
 //
 //   telescope   a blink, and what you were looking at turns out to be in a telescope. You take
 //               your eye off it, look left, look right, and take off, up to the stars
-//   landing     out of the clouds, down over the bay at night, onto the grass. You sit for a
-//               while, and then lie back until you see the sky as the site always shows it
+//   landing     down over the bay at night, where js/flight/earth.js leaves off, onto the grass.
+//               You sit for a while, and then lie back until you see the sky as the site always
+//               shows it
 (function () {
   const F = Sky.flight;
   const H = F.hills;
@@ -28,9 +29,11 @@
   const JUMP = 8.5;
   const GONE = 3; // seconds from there to the end
 
-  const FLOAT = 3.75; // when you touch the ground again
-  const LIE = 7.5; // when you start to lie down
-  const DOWN = 10.7;
+  const FLOAT = 4.7; // when you touch the ground again
+  const LIE = 8.45; // when you start to lie down
+  const DOWN = 11.65;
+  const ABOVE = [-7000, -4500]; // you come from above here, in the middle of the bay
+  const TURNED = 24; // how much further to the right you look there, in degrees
 
   // ---- moving like a person does -----------------------------------------
   // From 0 to 1 without a jolt at either end.
@@ -323,7 +326,7 @@
         veil.use({ uDark: dark });
         F.screen();
       }
-      F.drawClouds(wisp, jump * 2.4);
+      F.clouds(wisp, jump * 2.4);
       F.end(g);
 
       if (left < 2.5) {
@@ -344,14 +347,20 @@
 
   // ---- landing -----------------------------------------------------------
   const FALL = through([
-    [0, 4.85], [0.7, 4.5], [1.5, 3.85], [2.3, 2.95], [2.95, 1.9], [3.4, 0.95], [FLOAT, 0],
+    [0, 4.85], [1, 4.33], [2, 3.72], [3, 2.95], [3.75, 1.95], [4.3, 0.95], [FLOAT, 0],
   ]);
   const LEVEL = through([
-    [0, -84], [0.7, -80], [1.5, -62], [2.3, -36], [3.0, -15], [FLOAT, -7], [4.6, -6],
+    [0, -90], [0.7, -87], [1.4, -77], [2.2, -58], [3.1, -33], [3.85, -15], [FLOAT, -7], [5.55, -6],
   ]);
 
+  // Where you are when it begins, for js/flight/earth.js.
+  F.landing = () => ({
+    east: ABOVE[0], north: ABOVE[1], metres: 10 ** FALL(0),
+    heading: AHEAD - hidden() + TURNED, // what is at the top of the screen, on a compass
+  });
+
   F.scene("landing", {
-    seconds: 11,
+    seconds: 11.95,
     crickets: (t) => part(t, FLOAT, FLOAT + 1.4),
     draw(g, t, time) {
       const home = F.home();
@@ -365,7 +374,7 @@
 
       const high = t < FLOAT ? 10 ** FALL(t) - 1 : 0;
       const over = high / 10 ** FALL(0); // you come down from over the middle of the bay
-      const eye = [-7000 * over, -4500 * over, STAND + high];
+      const eye = [ABOVE[0] * over, ABOVE[1] * over, STAND + high];
       // A soft bump, and then you sit down in the grass.
       const after = t - FLOAT;
       const bump = (from, long) => Math.sin(clamp((after - from) / long, 0, 1) * Math.PI);
@@ -374,10 +383,11 @@
 
       // On a narrow screen you look from San Francisco to the Campanile.
       const pan = hidden() * lerp(-1, 1, ease((after - 1.2) / 2.6));
-      const turn = lerp(AHEAD + pan + 24 * part(over, 0, 1), 270, part(lie, 0, 0.8));
+      const turn = lerp(AHEAD + pan + TURNED * part(over, 0, 1), 270, part(lie, 0, 0.8));
       const nod = 2.2 * bump(0, 0.5) + 0.7 * bump(1.2, 0.4);
       const tilt = lerp(LEVEL(t) - nod, 90, lie);
-      const scale = Math.exp(lerp(Math.log(lens()), Math.log(home.scale), part(lie, 0.12, 1)));
+      const ground = lerp(F.lens(), lens(), part(t, 0, 3.4)); // from the lens of the scene before
+      const scale = Math.exp(lerp(Math.log(ground), Math.log(home.scale), part(lie, 0.12, 1)));
       H.look(turn, tilt, scale);
 
       // The grass of the site slides in while the hills sink out of the picture.
@@ -386,7 +396,7 @@
       if (tilt < 72) {
         F.begin();
         H.draw({ eye, now: time.now / 1000, zoom: 1 + 2.2 * part(lie, 0.08, 0.7) });
-        F.drawClouds(1 - part(t, 0.02, 1.05), t);
+        F.earth?.over(eye, 1 - part(t, 0.1, 1.3)); // the maps make way for the real thing
         F.end(g);
       }
       if (grass > 0) {

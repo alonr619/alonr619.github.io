@@ -167,6 +167,7 @@ Visitors start in the first version listed under `scenes` in `content/site.js`. 
 | `js/main.js` | time, zooming, switching versions, mouse and touch |
 | `tools/build-bay.py` | rebuilds `data/bay.js`, the land and the lights around Berkeley |
 | `tools/build-planet-maps.py` | rebuilds `data/planet-maps.js`, what the planets look like up close |
+| `tools/build-closer-maps.py` | rebuilds `data/closer-maps.js`, the USA, California and the Bay at night, for the way down |
 | `tools/build-data.js` | rebuilds `data/stars.js`, `data/faint-stars.js` and `data/constellations.js` |
 | `tools/build-drawings.py` | rebuilds `data/drawings.js`, the drawings of the constellations |
 | `tools/build-distances.py` | rebuilds `data/distances.js`, how far away the stars are |
@@ -177,7 +178,7 @@ Both versions are centred on the south celestial pole, because most of the const
 
 ### The flight
 
-Clicking "looking at the stars" takes you from the Berkeley hills past the planets, out of the Milky Way, to the edge of the universe and back. It is only downloaded once someone opens the section it starts from. Escape or the skip button ends it, and visitors who asked their device for less motion, or have no 3D graphics, land on the grass right away.
+Clicking "looking at the stars" takes you from the Berkeley hills past the planets, out of the Milky Way, to the edge of the universe and back. It is only downloaded once someone opens the section it starts from. Escape or the skip button ends it, and visitors who asked their device for less motion, or have no 3D graphics, land on the grass right away. Browsers sometimes switch 3D graphics off, or take them away in the middle. The flight then ends early, the grass says why, and the next click starts afresh.
 
 | File in `js/flight/` | What it does |
 | --- | --- |
@@ -200,10 +201,10 @@ Sky.flight.play({ scene: "planets", at: 6, hold: true }); // the scenes: telesco
 
 The map of the Moon is from NASA's Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), made from Lunar Reconnaissance Orbiter data (NASA/GSFC/Arizona State University, public domain, cut down and recoloured).
 
-The planets up close in the flight are maps from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov) and NASA, except for Saturn, which is by Björn Jónsson. The Earth is NASA's Blue Marble and Black Marble with clouds from NOAA. The hills around Berkeley are from the U.S. Geological Survey and [Natural Earth](https://www.naturalearthdata.com). `tools/build-planet-maps.py` and `tools/build-bay.py` have the details. How far away the stars are comes from the Hipparcos catalogue, by way of Stellarium.
+The planets up close in the flight are maps from the [USGS Astrogeology Science Center](https://astrogeology.usgs.gov) and NASA, except for Saturn, which is by Björn Jónsson. The Earth is NASA's Blue Marble and Black Marble with clouds from NOAA. The hills around Berkeley are from the U.S. Geological Survey and [Natural Earth](https://www.naturalearthdata.com). The lights of California and the Bay from above are from NOAA's VIIRS satellites, by way of the World Bank's [Light Every Night](https://registry.opendata.aws/wb-light-every-night/), and the coasts and mountains there from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). `tools/build-planet-maps.py`, `tools/build-closer-maps.py` and `tools/build-bay.py` have the details. How far away the stars are comes from the Hipparcos catalogue, by way of Stellarium.
 
 The drawings of the constellations are by Johan Meuris, made for [Stellarium](https://stellarium.org), under the [Free Art License](https://artlibre.org/licence/lal/en/). `data/drawings.js` has smaller copies of them, under the same license.
 
-The covers in `covers/` are tiny pixel versions of the real ones on Goodreads, Wikipedia and YouTube, without their words, and belong to their publishers and studios. Where a cover was nothing but words, there is a scene instead: `alice-in-borderland`, `dont-look-up` and `the-legend-of-vox-machina` are from their trailers, and `sapiens` was drawn for this site.
+The covers in `covers/` are tiny pixel versions of the real ones and of posters and photos from the same shows, without their words, and belong to their publishers and studios. Where a cover was nothing but words, there is a scene instead: `dont-look-up` is from its trailer, and `sapiens` was drawn for this site.
 
 Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). The constellation figures are those of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, taken from [Stellarium](https://stellarium.org) (CC BY-SA 4.0) and joined into chains in `data/constellations.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).

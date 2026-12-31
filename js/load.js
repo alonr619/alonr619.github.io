@@ -11,13 +11,15 @@
     return s;
   };
 
-  // The flight (js/flight/flight.js) is only fetched once you might go on it.
+  // The flight (js/flight/flight.js) is only fetched once you might go on it, and anew if the
+  // browser has taken its 3D graphics away since (forgetFlight).
   let fetched = null;
   window.fetchFlight = () =>
     (fetched ??= new Promise((done) => {
       const last = [
         "data/distances.js", // of the stars
         "data/planet-maps.js",
+        "data/closer-maps.js", // the USA, California and the Bay
         "data/bay.js", // the coast around Berkeley
         "js/flight/gl.js", // drawing in 3D
         "js/flight/path.js", // where the camera is, far away from the Sun
@@ -36,6 +38,10 @@
         .at(-1);
       last.onload = last.onerror = done;
     }));
+  window.forgetFlight = () => {
+    fetched = null;
+    if (window.Sky) Sky.flight = null;
+  };
 
   add("content/site.js").onload = () =>
     [

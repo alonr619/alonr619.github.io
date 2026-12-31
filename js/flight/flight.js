@@ -12,7 +12,8 @@
 //
 //   F.sky(g, time, names)   draws layers of the ordinary sky, such as "background", "figures" (the stars
 //                           and lines), "faint stars", "planets" and "meadow"
-//   F.clouds(g, much, t)    a bank of cloud in front of everything. 0 = none, 1 = only cloud
+//   F.clouds(much, t)       a bank of cloud in front of everything, between F.begin() and F.end().
+//                           0 = none, 1 = only cloud
 //   F.blink(g, shut)        your eyelids. 0 = open, 1 = shut
 //   F.home()                the camera of the grass view, where the flight ends
 //   F.prepare(fn)           work to do beforehand. fn may be a generator: a yield every few ms
@@ -115,18 +116,11 @@
       vec3 c = mix(vec3(0.10, 0.13, 0.25), vec3(0.42, 0.48, 0.68), smoothstep(0.3, 0.75, n));
       color = vec4(c * a, a);
     }`);
-  // For inside F.begin() and F.end(). F.clouds does those as well.
-  F.drawClouds = (much, t) => {
+  F.clouds = (much, t) => {
     if (much <= 0) return;
     F.over();
     cloud.use({ uMuch: much, uTime: t });
     F.screen();
-  };
-  F.clouds = (g, much, t) => {
-    if (much <= 0) return;
-    F.begin();
-    F.drawClouds(much, t);
-    F.end(g);
   };
 
   // ---- out and back ------------------------------------------------------
@@ -137,12 +131,18 @@
     [15.3, 4.25], [18.3, 4.88], [20.5, 4.93], [23.2, 6.4], [24.7, 6.62], [26.6, 7.3],
     [28.8, 8.2], [32.4, 10.3], [35.4, 10.96], [37.9, 11.01],
   ];
+  // On the way back you dive into the galaxy, through its stars to the Sun, and come down on
+  // the Earth. Only the last bit is another scene, "landing", so it does not rest at the end.
   const BACK = [
-    [0, 11.01], [0.5, 10.9], [3.6, -2.6], [4.1, -4.6], [4.6, -7.3], [5.8, -8.6], [6.9, -9.3],
+    [0, 11.01], [0.5, 10.9], [2.3, 6.4], [3.1, 5.25], [4.3, 4.72], [6.1, 3.8], [7.4, 2.95],
+    [9.2, 2.0], [10.9, 1.05], [12.2, -0.4], [13.1, -2.4], [14, -3.7], [15, -4.75], [15.7, -6],
+    [16.5, -7.6], [17.6, -8.42], [18.8, -8.64], [20.3, -8.86], [21.6, -9.12], [22.8, -9.6],
+    [24, -10.2], [25.2, -10.8], [25.8, -11.12],
   ];
 
-  // Smooth and never overshooting (Fritsch and Carlson's way of joining dots).
-  function curve(points) {
+  // Smooth and never overshooting (Fritsch and Carlson's way of joining dots). `end` is how fast
+  // it still goes at the last point, where 0 is not at all.
+  const curve = (F.curve = (points, end = 0) => {
     const n = points.length;
     const slopes = [];
     for (let i = 0; i < n - 1; i++) {
@@ -150,7 +150,7 @@
     }
     const bend = points.map((_, i) => {
       if (i === 0) return slopes[0];
-      if (i === n - 1) return slopes[n - 2] * 0.3;
+      if (i === n - 1) return slopes[n - 2] * end;
       const [a, b] = [slopes[i - 1], slopes[i]];
       return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
     });
@@ -166,7 +166,7 @@
         d * (bend[i] * (x3 - 2 * x2 + x) + bend[i + 1] * (x3 - x2))
       );
     };
-  }
+  });
 
   // Everything in space knows how to draw itself from any distance: furthest first.
   const PARTS = ["universe", "stars", "earth"];
@@ -181,7 +181,7 @@
     return p;
   }
 
-  const outAt = curve(OUT);
+  const outAt = curve(OUT, 0.3);
   F.scene("away", {
     seconds: OUT.at(-1)[0],
     draw(g, t, time) {
@@ -190,14 +190,12 @@
     },
   });
 
-  const backAt = curve(BACK);
+  const backAt = curve(BACK, 1);
   F.scene("back", {
     seconds: BACK.at(-1)[0],
     start: () => Sky.recentre(), // the sky has turned, so aim the grass view again for landing
     draw(g, t, time) {
       space(g, now.zoom ?? backAt(t), true, time);
-      const low = F.part(t, this.seconds - 0.7, this.seconds - 0.05);
-      if (now.zoom === undefined) F.drawClouds(low, t - this.seconds);
       F.end(g);
     },
   });
@@ -232,7 +230,7 @@
     const real = performance.now() / 1000;
     if (last) pace = Sky.lerp(pace, Math.min(0.3, real - last), 0.05);
     last = real;
-    if (pace > TOO_SLOW && !now.hold) F.skip();
+    if (pace > TOO_SLOW && !now.hold) F.skip("slow");
     let scene = scenes[STORY[now.i]];
     if (!now.hold) now.t += time.dt;
     while (!scene || now.t >= scene.seconds) {
@@ -248,6 +246,7 @@
     left = { R: view.R, scale: view.scale, cx: view.cx, cy: view.cy };
   }
 
+  // `then` is called at the end, with "lost", "slow" or "broken" if that was too early.
   let done = null;
   F.play = ({ scene = STORY[0], at = 0, zoom, hold = false, then = null } = {}) => {
     done = then;
@@ -259,25 +258,27 @@
     Sky.film = draw;
     F.getReady().catch((e) => {
       console.warn("[sky] no flight today:", e);
-      stop();
+      if (Sky.flight === F) forgetFlight(); // js/load.js. The next click tries again
+      stop("broken");
     });
   };
 
-  function stop() {
-    if (!Sky.film) return;
+  function stop(why) {
+    if (!now) return;
     now = null;
+    closing = 0;
     Sky.film = null;
     Sky.cricketsNear?.(null);
     document.body.classList.remove("flying");
-    done?.();
+    done?.(why);
     done = null;
   }
 
   // The back button of the browser can open a section in the middle of it.
-  Sky.on("enter", stop);
+  Sky.on("enter", () => stop());
 
   // Skipping it: a blink, and you are back on the grass.
-  F.skip = () => {
+  F.skip = (why) => {
     if (!now || closing) return;
     const film = Sky.film;
     const start = performance.now();
@@ -289,8 +290,7 @@
         if (Sky.film) F.blink(g, t / 0.22);
         return;
       }
-      stop();
-      closing = 0;
+      stop(why);
     };
   };
 })();

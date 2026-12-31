@@ -429,8 +429,9 @@
     const near = Math.max(0, Math.log2(18 / Math.max(away, 0.5)));
     const zoom = Math.log10(away * AU);
     const arm = zoom < 0.2 ? Math.round(GLARE + near * 1.6) : zoom < 0.7 ? 3 : zoom < 1.15 ? 2
-      : zoom < 1.5 ? 1 : 0;
-    const light = 1 - part(zoom, 1.4, 1.9);
+      : zoom < (p.homing ? 2.3 : 1.5) ? 1 : 0;
+    // On the way back you see earlier where you are going.
+    const light = 1 - (p.homing ? part(zoom, 2, 2.6) : part(zoom, 1.4, 1.9));
     if (light <= 0) return;
     F.over();
     programs.spark.use({ uFrom: from, uArm: arm, uColor: SUN, uLight: light });
