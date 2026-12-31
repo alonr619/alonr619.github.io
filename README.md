@@ -204,6 +204,6 @@ The planets up close in the flight are maps from the [USGS Astrogeology Science 
 
 The drawings of the constellations are by Johan Meuris, made for [Stellarium](https://stellarium.org), under the [Free Art License](https://artlibre.org/licence/lal/en/). `data/drawings.js` has smaller copies of them, under the same license.
 
-The covers in `covers/` are tiny pixel versions of the real ones on Goodreads, Wikipedia and YouTube, and belong to their publishers and studios.
+The covers in `covers/` are tiny pixel versions of the real ones on Goodreads, Wikipedia and YouTube, without their words, and belong to their publishers and studios. Where a cover was nothing but words, there is a scene instead: `alice-in-borderland`, `dont-look-up` and `the-legend-of-vox-machina` are from their trailers, and `sapiens` was drawn for this site.
 
 Star positions come from [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3). The constellation figures are those of the [charts](https://www.iau.org/public/themes/constellations/) of the International Astronomical Union and Sky & Telescope, taken from [Stellarium](https://stellarium.org) (CC BY-SA 4.0) and joined into chains in `data/constellations.js`. Fonts are Pixelify Sans and Silkscreen (their Open Font License is written inside the font files). Site structure inspired by [aidenj.xyz](https://github.com/aidenxyj/aidenxyj.github.io), and lying in the grass looking up by [agniv.me](https://agniv.me/).
