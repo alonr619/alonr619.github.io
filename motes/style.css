@@ -87,10 +87,14 @@ body.quiet #skip, body.in.quiet :is(#out, #next, #sound, #name, #hint):not(:focu
 
 /* ---- the words in the ending ---- */
 #line {
-  left: 0;
-  right: 0;
+  left: 50%;
   bottom: 14vh;
-  padding: 0 var(--side);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--side));
+  padding: 1px 10px;
+  transform: translateX(-50%);
+  background: rgb(7 9 20 / 0.6);
+  text-shadow: none;
   text-align: center;
   text-wrap: balance;
   pointer-events: none;

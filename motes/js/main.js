@@ -27,7 +27,7 @@
   const small = matchMedia("(max-width: 699px), (max-height: 479px)");
 
   const marbles = new Image();
-  marbles.src = "marbles.png";
+  marbles.src = MOTES.marbles;
 
   // ---- what the browser remembers ----------------------------------------
   const KEY = "motes";

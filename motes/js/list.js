@@ -1,6 +1,6 @@
 // The worlds, each in its own file in worlds/, which is only fetched when somebody looks at it.
 // `glow` is the colour of its mote, and `title` what it says under it. Their pictures inside the
-// marbles are in marbles.png, in this order.
+// marbles are in marbles.js, in this order.
 MOTES.list = [
   { id: "whale", title: "a whale as big as weather", glow: "#8fb4ff" },
   { id: "tree", title: "one tree, one year", glow: "#ffb7c5" },

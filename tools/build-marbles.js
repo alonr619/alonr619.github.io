@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rebuilds motes/marbles.png, the worlds as they look inside their marbles from far away:
+// Rebuilds motes/js/marbles.js, the worlds as they look inside their marbles from far away:
 //
 //   node tools/build-marbles.js [id ...]
 //
@@ -15,7 +15,7 @@ const BALL = 11; // like MARBLE in motes/js/main.js
 // (0 to 1), after how many seconds, how much stronger its colours get, and how
 // much lighter it all is.
 const VIEW = {
-  whale: { at: [0.5, 0.55], size: 0.75, seconds: 3, stronger: 1.3 },
+  whale: { at: [0.51, 0.55], size: 0.8, seconds: 0, stronger: 1.3 },
   tree: { at: [0.47, 0.45], size: 0.85, seconds: 4, stronger: 1.2 },
   hole: { at: [0.5, 0.5], size: 0.8, seconds: 3, stronger: 1.1 },
   koi: { at: [0.5, 0.5], size: 0.5, seconds: 3, stronger: 1.2 },
@@ -38,8 +38,8 @@ const read = (file) => fs.readFileSync(path.join(motes, file), "utf8");
   await page.addScriptTag({ content: read("js/tools.js") });
   await page.addScriptTag({ content: read("js/list.js") });
   const list = await page.evaluate(() => MOTES.list);
-  const target = path.join(motes, "marbles.png");
-  const old = fs.existsSync(target) ? "data:image/png;base64," + fs.readFileSync(target, "base64") : null;
+  const target = path.join(motes, "js/marbles.js");
+  const old = fs.existsSync(target) ? fs.readFileSync(target, "utf8").match(/data:[^"]+/)[0] : null;
   for (const { id } of list) if (!only.length || only.includes(id)) await page.addScriptTag({ content: read(`worlds/${id}.js`) });
 
   const png = await page.evaluate(
@@ -105,7 +105,9 @@ const read = (file) => fs.readFileSync(path.join(motes, file), "utf8");
     },
     { view: VIEW, only, old, r: BALL }
   );
-  fs.writeFileSync(target, Buffer.from(png.split(",")[1], "base64"));
+  // A picture in a script and not a file of its own: browsers do not let a page that was opened
+  // from a folder read its pictures again, and the ending has to.
+  fs.writeFileSync(target, `// How the worlds look inside their marbles. Made by tools/build-marbles.js\nMOTES.marbles =\n  "${png}";\n`);
   await browser.close();
-  console.log("motes/marbles.png");
+  console.log("motes/js/marbles.js");
 })();

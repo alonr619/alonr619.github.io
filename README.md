@@ -218,7 +218,7 @@ Sky.flight.play({ scene: "planets", at: 6, hold: true }); // the scenes: telesco
 | `js/sounds.js` | all the sounds, made live in the browser and off until somebody turns them on |
 | `js/tools.js` | the helpers every world uses: noise, colours, dithering, shaders |
 | `worlds/<id>.js` | one world each, only downloaded when somebody looks into its marble |
-| `marbles.png` | how the worlds look inside their marbles from far away. `node tools/build-marbles.js` makes it again (needs Playwright) |
+| `js/marbles.js` | how the worlds look inside their marbles from far away. `node tools/build-marbles.js` makes it again (needs Playwright) |
 
 A new world needs a file in `worlds/` that calls `MOTES.add`, a line in `js/list.js`, a line in `tools/build-marbles.js` and a keepsake. The top of `js/tools.js` explains what a world gets and gives back. While trying things out, open the page with a world's id at the end, such as `motes/index.html#koi`, and type `localStorage.clear()` in the browser's console to lose all the lights again.
 
