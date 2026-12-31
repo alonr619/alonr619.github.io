@@ -136,7 +136,7 @@ canvas, .icon {
 .zoomed :is(#intro, #views, #index, #foot) { visibility: hidden; }
 
 /* ---- the same corner while a constellation is open: what is on its stars ---- */
-#directory { bottom: var(--bottom); color: var(--dim); --wide: clamp(240px, 28vw, 350px); }
+#directory { bottom: var(--bottom); color: var(--dim); --wide: clamp(240px, 28vw, 400px); }
 #directory .lines { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 #directory .entry { /* long ones are cut short, as their star says all of it */
   max-width: var(--wide);
