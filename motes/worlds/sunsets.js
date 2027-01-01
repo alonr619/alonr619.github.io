@@ -23,7 +23,7 @@
   const ROUNDS = [
     { evening: 3, sun: 14 },
     { evening: 6, sun: 36 },
-    { evening: 10, sun: 5, boat: -38, twin: 8 },
+    { evening: 10, sun: 5, boat: -32, twin: 8 },
   ];
   const BEGIN = { evening: 0, sun: 14, boat: 100 };
   const CLOSER = [1, 0.62, 0.42, 0.26, 0.12, 0]; // the colour in the photo when it is 0, 1, 2 … evenings away
@@ -837,7 +837,7 @@
   // ---- photo paper ---------------------------------------------------------
   // What is drawn over the picture has colours of its own, not those of the evening.
   const ink = (text) => pack(hex(text));
-  const [GOLD, DARK, PAPER, FOLD, GREY, WARM] = ["#f5d391", "#241a24", "#f4ecdc", "#cfc2b0", "#c2b6a4", "#dd6f35"].map(ink);
+  const [GOLD, DARK, PAPER, FOLD, DIM, WARM] = ["#f5d391", "#241a24", "#f4ecdc", "#cfc2b0", "#5b4c58", "#dd6f35"].map(ink);
   // Letters for the names, five rows of three: only those that are needed
   const LETTERS = {
     a: "25755", b: "65656", c: "34443", d: "65556", e: "74647", g: "34553", h: "55755",
@@ -931,6 +931,7 @@
       const IMAGE = h < 230 || w < 250 ? { w: 72, h: 56 } : { w: 88, h: 66 };
       const CARD = { w: IMAGE.w + 8, h: IMAGE.h + 18 };
       const SLOT = { x: h > w ? 5 : 9, y: safe.top + 13 }; // for the one that is not done yet
+      const METER = h > w ? { x: SLOT.x + 4, y: SLOT.y + CARD.h + 4 } : { x: SLOT.x + CARD.w + 6, y: SLOT.y + 6 };
       // the string hangs through a little
       const sag = (x) => safe.top + 5 + 12 * 4 * (x / w) * (1 - x / w);
       const place = (n) => w - (n + 1) * (CARD.w / 2 + 5) - 3; // and the small ones, from the right
@@ -974,12 +975,12 @@
       const sunAt = () => [sunX, horizon - is.sun * unit];
       const boatAt = () => [sunX + is.boat * unit, horizon + 2];
       const canTake = (what) => (what === "sun" ? round > 0 || free : what === "boat" && round === ROUNDS.length - 1);
-      const away = (n) => {
-        const d = Math.abs(evening() - n) % N;
+      const away = (n, sky = is.sky) => {
+        const d = (((sky - n) % N) + N) % N;
         return Math.min(d, N - d);
       };
       const arrows = () => {
-        const y = Math.round(Math.max(h * 0.42, SLOT.y + CARD.h + 18));
+        const y = Math.round(Math.max(h * 0.42, SLOT.y + CARD.h + (h > w ? 50 : 18)));
         return [[9, y], [w - 10, y]];
       };
 
@@ -1053,7 +1054,7 @@
 
       // Skies are painted ahead of time: the ones that are needed next first
       function paintSkies(dt) {
-        const here = Math.round(evening());
+        const here = Math.round(evening()) % N;
         const order = [ROUNDS[round]?.evening ?? here, (here + 1) % N, ...ROUNDS.map((q) => q.evening)];
         const next = [...order, ...SUNSETS.map((_, i) => (here + i) % N)].find((i) => !skies[i]);
         const waiting = (round < ROUNDS.length && !film) || Object.keys(album).length < round;
@@ -1106,7 +1107,7 @@
         is.sky += (sky - is.sky) * Math.min(1, dt * 12);
         for (const what of ["sun", "boat"]) {
           const to = goal && canTake(what) && Math.abs(want[what] - goal[what]) < NEAR[what] ? goal[what] : want[what];
-          is[what] += (to - is[what]) * Math.min(1, dt * (what === "boat" && !grip ? 3 : 14));
+          is[what] += (to - is[what]) * Math.min(1, dt * (!grip && Math.abs(to - is[what]) > 30 ? 3 : 14));
         }
         shake = Math.max(0, shake - dt * 1.4);
         if (!goal || !playing()) return;
@@ -1156,22 +1157,25 @@
       function parts() {
         return ["sky", "sun", "boat"].slice(0, round + 1);
       }
-      function likeness(what) {
+      function likeness(what, at = is) {
         const goal = ROUNDS[round];
         if (what === "sky") {
-          const d = away(goal.evening);
+          const d = away(goal.evening, at.sky);
           if (d < 0.06) return 1;
-          const at = Math.min(4.999, d);
-          const like = lerp(CLOSER[Math.floor(at)], CLOSER[Math.ceil(at)], at % 1);
-          return goal.twin === undefined ? like : Math.max(like, 0.76 * (1 - away(goal.twin) * 1.4));
+          const near = Math.floor(Math.min(4.999, d));
+          const like = lerp(CLOSER[near], CLOSER[near + 1], Math.min(1, d - near));
+          return goal.twin === undefined ? like : Math.max(like, 0.76 * (1 - away(goal.twin, at.sky) * 1.4));
         }
-        const d = Math.abs(is[what] - goal[what]);
+        const d = Math.abs(at[what] - goal[what]);
         return d < 0.6 ? 1 : clamp(1 - d / (1.25 * Math.abs(begin(round)[what] - goal[what]))) * 0.97;
       }
       function alike() {
         if (round === ROUNDS.length) return 1;
         const list = parts();
-        return list.reduce((sum, what) => sum + likeness(what), 0) / list.length;
+        // from where the round began, so that its lamp begins at 0
+        const start = begin(round);
+        const gain = (what) => clamp((likeness(what) - likeness(what, start)) / (1 - likeness(what, start)));
+        return list.reduce((sum, what) => sum + gain(what), 0) / list.length;
       }
 
       // ---- words, and the little hand
@@ -1606,7 +1610,7 @@
         const n = ROUNDS.findIndex((goal, i) => i < round && !album[i] && skies[goal.evening]);
         if (n < 0) return;
         const old = shoot(n, t);
-        develop(old, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, 0.5);
+        develop(old, { sky: 1, shore: 1, sun: 1, boat: 1 }, n);
         album[n] = { card: old.card, came: t };
       }
 
@@ -1624,7 +1628,7 @@
         card.fill(PAPER);
         for (let y = 0; y < CARD.h; y++) card[y * CARD.w + CARD.w - 1] = FOLD;
         card.fill(FOLD, CARD.w * (CARD.h - 1));
-        const rough = (1 - look.sun) * 4.5;
+        const rough = (1 - look.sun) * 2.7;
         for (let y = 0, i = 0; y < IMAGE.h; y++) {
           for (let x = 0; x < IMAGE.w; x++, i++) {
             const from = clamp(Math.round(y + grain[i * 2] * rough), 0, IMAGE.h - 1) * IMAGE.w + clamp(Math.round(x + grain[i * 2 + 1] * rough), 0, IMAGE.w - 1);
@@ -1633,27 +1637,28 @@
           }
         }
         const line = IMAGE.h + 8;
-        if (letters > 0) {
-          const name = SUNSETS[ROUNDS[n].evening].name;
-          const x0 = Math.round((CARD.w - name.length * 4) / 2);
-          for (let c = 0; c < Math.min(Math.floor(letters), name.length); c++) {
-            [...(LETTERS[name[c]] || "")].forEach((row, j) => {
-              for (let i = 0; i < 3; i++) if (row & (4 >> i)) card[(line + j) * CARD.w + x0 + c * 4 + i] = DARK;
-            });
-          }
-          return;
-        }
-        // what has to be right, and how near it is in four dots
-        parts().forEach((what, p) => {
-          const x0 = 5 + p * (IMAGE.w > 80 ? 28 : 25);
-          const c = fits[what] ? WARM : GREY;
-          SIGNS[what].forEach((row, j) => {
-            for (let i = 0; i < 7; i++) if (row[i] === "#") card[(line + j) * CARD.w + x0 + i] = c;
+        const name = SUNSETS[ROUNDS[n].evening].name;
+        const x0 = Math.round((CARD.w - name.length * 4) / 2);
+        for (let c = 0; c < Math.min(Math.floor(letters), name.length); c++) {
+          [...(LETTERS[name[c]] || "")].forEach((row, j) => {
+            for (let i = 0; i < 3; i++) if (row & (4 >> i)) card[(line + j) * CARD.w + x0 + c * 4 + i] = DARK;
           });
-          for (let d = 0; d < 4; d++) {
-            const on = likeness(what) >= [0.2, 0.45, 0.7, 1][d];
-            for (const q of [0, 1, CARD.w, CARD.w + 1]) card[(line + 2) * CARD.w + x0 + 9 + d * 3 + q] = on ? WARM : FOLD;
-          }
+        }
+      }
+      // Next to the photo, a row for each thing that has to be right: a bar that fills as it gets
+      // nearer, and a tick when it is there
+      function drawMeter(y0) {
+        const list = parts();
+        const high = list.length * 10 + 5;
+        for (let y = 0; y < high; y++) for (let x = 0; x < 72; x++) put(METER.x + x, y0 + y, x % 71 && y % (high - 1) ? DARK : FOLD);
+        list.forEach((what, n) => {
+          const [x, y] = [METER.x + 5, y0 + 5 + n * 10];
+          SIGNS[what].forEach((row, j) => {
+            for (let i = 0; i < 7; i++) if (row[i] === "#") put(x + i, y + j, GOLD);
+          });
+          const full = Math.round(likeness(what) * 43);
+          for (let i = 0; i < 43; i++) for (let j = 0; j < 5; j++) put(x + 11 + i, y + j, i < full ? GOLD : DIM);
+          if (fits[what]) for (const [i, j] of [[0, 2], [1, 3], [2, 4], [3, 3], [4, 2], [5, 1], [6, 0]]) for (const k of [0, 1]) put(x + 56 + i, y + j - k, GOLD);
         });
       }
       function hang(card, x, y, size) {
@@ -1672,12 +1677,12 @@
         if (leaving) {
           const since = t - solved;
           const { n } = leaving;
-          develop(leaving.film, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, Math.max(0.5, (since - 0.45) * 20), 1.1 - 1.1 * smooth(0.05, 1, since));
+          develop(leaving.film, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, (since - 0.45) * 20, 1.1 - 1.1 * smooth(0.05, 1, since));
           const go = smooth(1.35, COMES, since);
           const y = lerp(SLOT.y, sag(place(n) + CARD.w / 4) + 4, go) + 14 * Math.sin(Math.PI * go);
           hang(leaving.film.card, lerp(SLOT.x, place(n), go), y, lerp(1, 0.5, go));
           if (since > COMES) {
-            develop(leaving.film, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, 0.5); // the name would be too small to read
+            develop(leaving.film, { sky: 1, shore: 1, sun: 1, boat: 1 }, n); // without its name, which would be too small to read
             album[n] = { card: leaving.film.card, came: 0 };
             leaving = null;
           }
@@ -1689,6 +1694,7 @@
         for (const what in aim) film.look[what] += clamp(aim[what] - film.look[what], -dt * 4, dt * 4);
         develop(film, film.look, round);
         hang(film.card, SLOT.x + shake * 2.5 * Math.sin(t * 24), SLOT.y - drop(film.came), 1);
+        drawMeter(Math.round(METER.y - drop(film.came) * 1.3));
       }
 
       // ---- drawn over the picture, in colours of its own

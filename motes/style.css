@@ -112,8 +112,8 @@ body.in #title, body.ending :is(#title, #sound) { opacity: 0; }
 body.ending :is(#title, #sound) { pointer-events: none; }
 body.in #inside > * { opacity: 1; }
 #sound { transition: opacity 0.6s steps(5); }
-body.quiet #skip, body.in.quiet :is(#out, #next, #sound):not(:focus-visible) { opacity: 0; }
-#skip { transition: opacity 0.6s steps(5); }
+body.quiet #skip, body.in.quiet :is(#out, #next, #sound):not(:focus-visible), body.in.quiet #name { opacity: 0; }
+#skip, #name { transition: opacity 0.6s steps(5); }
 
 /* ---- the words in the ending ---- */
 #line {
