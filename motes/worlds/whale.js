@@ -1255,7 +1255,7 @@
         feel(pointer, dt);
         next(hand);
         const now = ACTS[act];
-        const rush = story === "singing" ? 1.6 : 1; // nobody wants to wait for the end
+        const rush = story === "singing" ? 2.3 : 1; // nobody wants to wait for the end
         const calm = act === "swim" || act === "skim";
 
         // Which way: ahead, or if there is a hand, more towards it and towards us.
@@ -1549,7 +1549,7 @@
         return best;
       };
 
-      const FALL = 4; // seconds
+      const FALL = 2.4; // seconds
       const light = { fromX: 0, fromY: 0, age: -1 }; // the lost one, once it falls
       const falling = (time) => {
         const k = clamp(time / FALL);

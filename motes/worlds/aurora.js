@@ -41,8 +41,12 @@
   const DARK = ["#03060c", "#050b14", "#08121d", "#0c1b28", "#122634", "#1a3542"]; // rock and needles
   const WARM = ["#33201f", "#6b3a22", "#b4581f", "#ee8a2c", "#ffc765", "#fff0b8"]; // the cabin's light
   const LAMP = ["#f5d391", "#fffae6", "#a98f66"]; // gold, the light itself, and gold that breathes out
-  // The glass of a lantern, [dark, burning]: green, violet, and both at once
-  const GLASS = { g: ["#2f8a55", "#a6f28c"], v: ["#6a50ac", "#cdb0ff"], w: ["#8fa3a8", "#fdfdf2"] };
+  // The glass of a lantern, [empty, its rim, burning]: green, violet, and both at once
+  const GLASS = {
+    g: ["#103a2b", "#45b56a", "#a6f28c"],
+    v: ["#2b2158", "#8f6fdc", "#cdb0ff"],
+    w: ["#31475c", "#a3b8bf", "#fdfdf2"],
+  };
 
   // ---- the three rounds ----------------------------------------------------
   // lanterns: from left to right, two places apart: g wants green, v violet, w both at once.
@@ -1209,12 +1213,17 @@
             if (light(x) ? x & 1 || c.near > 0.3 : x % 4 === 1) inSky(from + x, y, gold);
             // where the light falls: a dotted line down from both ends of each piece
             if (!light(x) || (light(x - 1) && light(x + 1))) continue;
-            for (let k = y + 3; k < shore && inSky(from + x, k, glass[c.colour][0]); k += 3);
+            const mine = c.near > 0.3; // this is the one that would be taken: gold all around
+            for (let k = y + 3; k < shore && inSky(from + x, k, mine ? lamp[0] : glass[c.colour][1]); k += mine ? 2 : 3);
+            if (!mine) continue;
+            inSky(from + x, y + 1, lamp[0]);
+            const lean = (spot[0] - from - x) / (y - spot[1]);
+            for (let k = 1; k < shore * 0.16; k++) inSky(Math.round(from + x + k * lean), y - k, lamp[0]);
           }
         }
       };
       const inSky = (x, y, colour) => {
-        if (x < 0 || x >= w || land.kind[y * w + x] !== SKY) return false;
+        if (x < 0 || x >= w || y < 0 || land.kind[y * w + x] !== SKY) return false;
         dot(x, y, colour);
         return true;
       };
@@ -1243,7 +1252,7 @@
       };
 
       // A lantern on its post. Two colours in the glass mean that it wants both.
-      const SIZE = 6; // of the glass
+      const SIZE = PLACE > 8 ? 10 : 8; // of the glass
       const POST = shore < 150 ? 4 : 6;
       const drawPost = (post, t, dt) => {
         const { x, need, state } = post;
@@ -1255,11 +1264,11 @@
         for (let y = top + SIZE; y <= post.y; y++) dot(x, y, y & 1 ? dark[1] : dark[3]);
         const from = x - SIZE / 2 + shake;
         if (post.lit > 0.1) {
-          const far = SIZE * (0.8 + 0.7 * post.lit);
-          for (let dy = -9; dy <= 9; dy++) {
-            for (let dx = -9; dx <= 9; dx++) {
+          const far = SIZE * (0.7 + 0.5 * post.lit);
+          for (let dy = -SIZE - 3; dy <= SIZE + 3; dy++) {
+            for (let dx = -SIZE - 3; dx <= SIZE + 3; dx++) {
               const d = Math.hypot(dx + 0.5, dy + 0.5) / far;
-              if (d < 1 && (dx + dy) & 1 && (d < 0.75 || dx & 1)) dot(x + dx, top + SIZE / 2 + dy, glass[need][1]);
+              if (d < 1 && (dx + dy) & 1 && (d < 0.8 || dx & 1)) dot(x + dx, top + SIZE / 2 + dy, glass[need][2]);
             }
           }
         }
@@ -1267,11 +1276,15 @@
           for (let c = -1; c <= SIZE; c++) {
             const [side, lid] = [c === -1 || c === SIZE, r === -1 || r === SIZE];
             if (side && lid) continue;
-            const half = need === "w" ? (c < SIZE / 2 ? "g" : "v") : need;
-            const has = state === "w" || state === half;
-            let colour = good ? glass[need][1] : glass[half][has && need === "w" ? 1 : 0];
+            // One that wants both has a window for each.
+            const both = need === "w";
+            const half = both ? (c < SIZE / 2 ? "g" : "v") : need;
+            const rim = r === 0 || r === SIZE - 1 || c === 0 || c === SIZE - 1 || (both && Math.abs(c + 0.5 - SIZE / 2) < 1);
+            let colour = glass[half][rim ? 1 : 0];
+            if (good) colour = Math.hypot(c + 0.5 - SIZE / 2, r + 0.5 - SIZE / 2) < SIZE * 0.3 ? lamp[1] : glass[need][2];
+            else if (both && state === half) colour = glass[half][2];
             // light that it does not want flickers in the lower half of the glass
-            if (state && !good && need !== "w" && r >= SIZE / 2 && Math.sin(t * 5 + x) > -0.2) colour = glass[need === "g" ? "v" : "g"][1];
+            else if (state && !both && r >= SIZE / 2 && Math.sin(t * 5 + x) > -0.2) colour = glass[need === "g" ? "v" : "g"][2];
             dot(from + c, top + r, side || lid ? dark[0] : colour);
           }
         }
@@ -1297,6 +1310,7 @@
         held = last = null;
         for (const c of rounds[round].curtains) c.shown = c.place = c.start;
         check(rounds[round], true);
+        rounds[round].given = rounds[round].lit; // these burn from the beginning
       };
       const play = (t, dt, pointer) => {
         const r = rounds[round];
@@ -1513,7 +1527,7 @@
         goal() {
           if (free()) return { round, of: ROUNDS.length, part: 1 };
           const r = rounds[round];
-          return { round, of: ROUNDS.length, part: since ? 1 : r.lit / r.posts.length };
+          return { round, of: ROUNDS.length, part: since ? 1 : clamp((r.lit - r.given) / (r.posts.length - r.given)) };
         },
         help(level) {
           if (free() || since) return "";
