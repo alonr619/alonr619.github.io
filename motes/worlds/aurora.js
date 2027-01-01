@@ -24,11 +24,13 @@
     ["#0b1828", "#112635", "#1b3944", "#2d5358", "#4a726f", "#74978c", "#a5bfaa", "#d2dec6", "#f0f5de"],
     ["#0f1328", "#1b1935", "#2f2246", "#4c2d57", "#723d68", "#9d5378", "#c67689", "#e6a6a3", "#f8d6c8"],
     ["#0b0e26", "#151436", "#241f4e", "#382c6a", "#534488", "#755fa8", "#9c84c6", "#c5b0de", "#ebdff4"],
+    // a bluer green, for the third curtain of the puzzle
+    ["#081c2a", "#092c36", "#0b4247", "#106257", "#1b8a72", "#3cb894", "#7fe0ba", "#bdf5dc", "#eafdf0"],
   ];
   const NIGHT = ["#04060d", "#060a15", "#090f1f", "#0c162a", "#111f36", "#192c45", "#263f5a", "#3b5871"];
   const STARS = ["#33496a", "#5b7694", "#93abc0", "#d3e0ea", "#f6f9f4"];
   // Snow under the lights: rose, a hint of it, starlight, a hint of green, green. The last two are
-  // for the strips under the curtains: violet, and white where violet and green meet.
+  // for the strips under the curtains: violet, white where violet and green meet, and bluer green.
   const SNOW = [
     ["#090b1b", "#121329", "#211a3b", "#38254e", "#563562", "#7c4a78", "#a8688a", "#d195a0", "#f0cdc4"],
     ["#080b19", "#0e1428", "#181c38", "#27284c", "#3d3a63", "#5b527c", "#817595", "#aea2b0", "#dccfd0"],
@@ -37,7 +39,9 @@
     ["#06101a", "#0a1c28", "#0d2f35", "#114844", "#196652", "#2d8a5e", "#54b06e", "#92d58a", "#d5f3b8"],
     ["#0b0c20", "#151532", "#242050", "#383070", "#544692", "#7763b2", "#9f8acc", "#c9b6e2", "#eee4f6"],
     ["#0c1424", "#1b2a3e", "#31475c", "#4f6a7d", "#7891a0", "#a3b8bf", "#c9d8d8", "#e6eee6", "#fbfdf0"],
+    ["#06121a", "#0a2029", "#0b3239", "#0d4c4e", "#137060", "#219a80", "#48c2a0", "#90e2c4", "#d2f6e6"],
   ];
+  const STRIP = [0, 4, 5, 6, 7, 7, 6, 6]; // the row of snow for each mixture of strips
   const DARK = ["#03060c", "#050b14", "#08121d", "#0c1b28", "#122634", "#1a3542"]; // rock and needles
   const WARM = ["#33201f", "#6b3a22", "#b4581f", "#ee8a2c", "#ffc765", "#fff0b8"]; // the cabin's light
   const WRONG = "#b0443f"; // the rim of a lantern in the wrong light
@@ -48,6 +52,7 @@
     v: ["#2b2158", "#8f6fdc", "#cdb0ff"],
     w: ["#31475c", "#a3b8bf", "#fdfdf2"],
   };
+  const BANDS = { g: "#45b56a", v: "#8f6fdc", third: "#35b898" }; // hold the pieces of a curtain together
 
   // ---- the four rounds ----------------------------------------------------
   // lanterns: from left to right: g wants green, v violet, w both at once.
@@ -55,20 +60,22 @@
   // wide as the way from one lantern to the next: # is light and . a gap. The place is the lantern
   // that its left end hangs over at first.
   // rope: pulling a curtain by two lanterns moves its neighbours one lantern the other way.
-  // Every position was tried out: each round has one solution, and it can be reached from everywhere.
+  // Every position was tried out: each round has one solution that can be reached, from everywhere,
+  // and somebody who always leaves a curtain where most lanterns burn gets there.
   const ROUNDS = [
     { lanterns: "ggg", curtains: [["g", "###", 2]], rope: false },
     { lanterns: "ggvgw", curtains: [["v", "#.#", -1], ["g", "##.##", -2]], rope: false },
-    { lanterns: "gvwg", curtains: [["v", "##", 1], ["g", "#.##", -3]], rope: true },
-    { lanterns: "vgvwwgg", curtains: [["g", "#..#", 6], ["v", "#.###", -1], ["g", "#..###", -2]], rope: true },
+    { lanterns: "vgww", curtains: [["v", "#.##", 0], ["g", "###", 4]], rope: true },
+    { lanterns: "vgwvwgg", curtains: [["g", "#.#", 7], ["v", "#.###", -1], ["g", "##..##", -2]], rope: true },
   ];
   const ROOM = 3; // lanterns that a curtain can go beyond the row on both sides
+  const NEAR = 0.95; // how much being near the solution counts beside one lit lantern
   // What the page says in each round: what to do, and how to think about it
   const WORDS = [
     ["drag the green light over the three lanterns", "the light falls straight down: hang it above the lanterns"],
     ["give every lantern the light of its colour", "two-coloured lanterns need both lights, one on top of the other"],
     ["pull one curtain and its neighbour slides half as far back", "pull one a little too far: the other one pulls it back"],
-    ["pull one curtain and its neighbours slide half as far back", "the lamp above fills when you pull the right way"],
+    ["pull one curtain and its neighbours slide half as far back", "stop a lantern short or too far: the neighbours do the rest"],
   ];
   const COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven"];
 
@@ -359,7 +366,7 @@
         }));
         const hung = curtains.map(([colour, cut, place], i) => {
           const low = [0.53, lerp(0.4, 0.55, i), lerp(0.37, 0.57, i / 2)][curtains.length - 1];
-          return { colour, cut, start: place, place, shown: place, low: shore * low, near: 0, frilly: i === 2 };
+          return { colour, cut, start: place, place, shown: place, low: shore * low, near: 0, third: i === 2 };
         });
         return { lanterns, left, posts, rope, curtains: hung, most: lanterns.length + ROOM };
       });
@@ -551,6 +558,7 @@
       const toSlot = (x, y) => (x - spot[0]) * ((level - spot[1]) / (y - spot[1])) + spot[0] + shift;
       const green = new Float32Array(slots * shore);
       const red = new Float32Array(slots * shore);
+      const bluer = new Uint8Array(slots * shore); // where the green is of the other shade
       // A coarse copy, smeared, for the glow around the ribbons and the light on the snow
       const CELL = 8;
       const cw = Math.ceil(slots / CELL) + 1;
@@ -666,7 +674,7 @@
       };
 
       // Draws the rays between two points of a ribbon into the columns they cover.
-      const raise = (a, b, ya, yb, long, light, power, violet = false) => {
+      const raise = (a, b, ya, yb, long, light, power, shade = 0) => {
         if (light < 0.002) return;
         if (a > b) [a, b, ya, yb] = [b, a, yb, ya];
         if (b - a < 2) { // where a fold is seen from the side: not all of it into one column
@@ -681,7 +689,7 @@
           const part = (Math.min(b, c + 1) - Math.max(a, c)) / wide;
           const y0 = ya + ((yb - ya) * (clamp(c + 0.5, a, b) - a)) / wide;
           const much = light * part;
-          const greens = violet ? 0 : much;
+          const greens = shade === 1 ? 0 : much;
           const violets = much - greens;
           const reds = much * (0.35 + 0.8 * power);
           const step = 256 / long;
@@ -702,6 +710,7 @@
             const k = at | 0;
             green[base + y] += greens * GREEN[k];
             red[base + y] += reds * RED[k] + violets * GREEN[k];
+            if (shade === 2 && much * GREEN[k] > 0.04) bluer[base + y] = 1;
           }
         }
       };
@@ -726,7 +735,7 @@
       // The light that reaches the snow in each column, from the left and from the right
       const fromLeft = new Float32Array(w);
       const fromRight = new Float32Array(w);
-      const strips = new Uint8Array(w); // what falls from the curtains: 1 green, 2 violet, 3 both
+      const strips = new Uint8Array(w); // what falls from the curtains: 1 green + 2 violet + 4 bluer green
       const tinge = new Float32Array(w); // -2 rose, 2 green
       const lineG = new Float32Array(slots + CELL);
       const lineR = new Float32Array(slots + CELL);
@@ -824,7 +833,7 @@
                 out[here] = night[v < 0 ? 0 : v | 0];
               } else {
                 const hue = ((r / (g + r)) * 3 + BAYER[others | ((x + 5) & 7)]) | 0;
-                out[here] = lights[hue * STEPS + (bright > STEPS ? STEPS : bright) - 1];
+                out[here] = lights[(hue || !bluer[j] ? hue : 4) * STEPS + (bright > STEPS ? STEPS : bright) - 1];
               }
               continue;
             }
@@ -850,9 +859,9 @@
               tint += more;
             }
             if (strip && strong > BAYER[others | ((x + 5) & 7)]) {
-              v += (own * 0.9 + (lefts[i] + rights[i]) * 0.35 + (strip === 3 ? 90 : 45)) * clamp(strong + 0.2);
+              v += (own * 0.9 + (lefts[i] + rights[i]) * 0.35 + (STRIP[strip] === 6 ? 90 : 45)) * clamp(strong + 0.2);
               const tone = (SHADE[v > 1023 ? 1023 : v | 0] + CALM[dots | (x & 7)]) | 0;
-              out[here] = snow[(strip === 1 ? 4 : strip + 3) * STEPS + tone];
+              out[here] = snow[STRIP[strip] * STEPS + tone];
               continue;
             }
             const tone = (SHADE[v > 1023 ? 1023 : v | 0] + CALM[dots | (x & 7)]) | 0;
@@ -1084,11 +1093,12 @@
           else if (fits(r, places) && right(r, places) === r.posts.length) edge.push(places);
         };
         all([]);
+        r.farthest = 1;
         r.away = new Map(edge.map((places) => [places.join(), 0]));
         for (let away = 1; edge.length; away++) {
           edge = edge.flatMap((places) => places.flatMap((_, n) => [push(r, places, n, -1), push(r, places, n, 1)])).filter((places) => {
             const known = r.away.has(places.join());
-            if (!known) r.away.set(places.join(), away);
+            if (!known) r.away.set(places.join(), (r.farthest = away));
             return !known;
           });
         }
@@ -1129,11 +1139,26 @@
         return best;
       };
 
+      // On the rope a curtain only stops at every second lantern. This gives all the spots, across
+      // the picture, that the piece that was taken can stop over.
+      const stopsOf = (r, { c, x, places }) => {
+        const n = r.curtains.indexOf(c);
+        const from = endOf(r, c, 0);
+        const pieces = [...c.cut].flatMap((mark, k) => (mark === "#" ? [k + 0.5] : []));
+        const piece = pieces.sort((a, b) => Math.abs(from + a * STEP - x) - Math.abs(from + b * STEP - x))[0];
+        const stops = [places[n]];
+        for (const way of [-1, 1]) {
+          for (let at = places, next; (next = push(r, at, n, way)) !== at; at = next) stops.push(next[n]);
+        }
+        return stops.map((place) => ({ place, x: r.left + (place + piece) * STEP }));
+      };
+
       const drag = (r, pointer, dt) => {
         if (!pointer?.down) held = null;
         else if (!held && !pressed) {
           const c = whose(r, pointer.x, pointer.y);
           if (c) held = { c, x: pointer.x, places: r.curtains.map((c) => c.place) };
+          if (c && r.rope) held.stops = stopsOf(r, held);
           last = c || last;
         }
         pressed = !!pointer?.down;
@@ -1144,7 +1169,7 @@
           const far = (pointer.x - held.x) / STEP;
           const n = r.curtains.indexOf(held.c);
           const places = push(r, held.places, n, Math.round(far / size));
-          lean = clamp(far - places[n] + held.places[n], -1, 1) * 0.35;
+          lean = clamp(far - places[n] + held.places[n], -1, 1) * (r.rope ? 0.1 : 0.3);
           r.curtains.forEach((c, m) => (c.place = places[m]));
           held.way = Math.abs(far) > 0.25 ? Math.sign(far) : 0;
         }
@@ -1174,9 +1199,9 @@
         if (!quiet && came) sing(lit);
         else if (!quiet && wrong) tell("bad");
         r.lit = lit;
-        // How much is left: pushes, and a little less for every lantern, so that a right push always
-        // brings it down, whatever the lanterns do on the way.
-        r.todo = r.away.get(places.join()) + 0.5 * (1 - lit / r.posts.length);
+        // For the lamp of the page: every lantern counts one, and being near the solution less than
+        // one, so the lamp never rises while fewer lanterns burn.
+        r.worth = lit + NEAR * (1 - r.away.get(places.join()) / r.farthest);
       };
 
       // The glass of the lanterns as inks
@@ -1185,10 +1210,11 @@
       // A curtain, the third one with a zigzag edge, as there are two green ones: rays on every pixel of its lower edge, and the same again a little behind, so
       // that each piece is a fold with a back.
       const hem = (c, x, t) =>
-        c.low + wave(0, x * 0.03 + c.low) * 2 + wave(1, x * 0.05 - t * 0.12 + c.low) * 1.5 - (c.frilly ? Math.abs((x % 7) - 3) : 0);
+        c.low + wave(0, x * 0.03 + c.low) * 2 + wave(1, x * 0.05 - t * 0.12 + c.low) * 1.5 - (c.third ? Math.abs((x % 7) - 3) : 0);
       const drawCurtain = (r, c, t, bright) => {
         const from = endOf(r, c, 0);
         const violet = c.colour === "v";
+        const shade = violet ? 1 : c.third ? 2 : 0;
         for (let k = 0; k < c.cut.length; k++) {
           if (c.cut[k] !== "#") continue;
           const a = k * STEP;
@@ -1202,8 +1228,8 @@
             const long = shore * (0.34 + 0.2 * ray + 0.12 * wave(0, x * 0.06 + t * 0.1));
             const [y, y1] = [hem(c, x, t), hem(c, x + 1, t)];
             const [s, s1] = [toSlot(from + x, y), toSlot(from + x + 1, y1)];
-            raise(s, s1, y, y1, long, shine * 0.85, 0.1, violet);
-            if (end > 1) raise(s, s1, y - 7, y1 - 7, long * 0.9, shine * 0.22, 0.1, violet);
+            raise(s, s1, y, y1, long, shine * 0.85, 0.1, shade);
+            if (end > 1) raise(s, s1, y - 7, y1 - 7, long * 0.9, shine * 0.22, 0.1, shade);
           }
         }
       };
@@ -1215,12 +1241,14 @@
           for (let k = 0; k < c.cut.length; k++) {
             if (c.cut[k] !== "#") continue;
             const [a, b] = [Math.round(endOf(r, c, k)), Math.round(endOf(r, c, k + 1))];
-            for (let x = Math.max(0, a); x < Math.min(w, b); x++) strips[x] |= c.colour === "g" ? 1 : 2;
+            for (let x = Math.max(0, a); x < Math.min(w, b); x++) strips[x] |= c.third ? 4 : c.colour === "g" ? 1 : 2;
           }
         }
       };
+      const bands = Object.fromEntries(Object.entries(BANDS).map(([k, v]) => [k, inks([v])[0]]));
       const drawHems = (r, t) => {
         for (const c of r.curtains) {
+          const band = bands[c.third ? "third" : c.colour];
           const from = Math.round(endOf(r, c, 0));
           // Gold marks the curtain that one would take, or the one that the hint is about.
           const mine = told ? told === c : c.near > 0.3;
@@ -1228,12 +1256,12 @@
           const light = (x) => c.cut[Math.floor(x / STEP)] === "#";
           for (let x = 0; x < c.cut.length * STEP; x++) {
             const y = Math.round(hem(c, x, t)) + 1;
-            if (light(x) ? x & 1 || mine : x % 4 === 1) inSky(from + x, y, told && !mine ? glass[c.colour][1] : gold);
+            for (const k of [0, 1]) inSky(from + x, y + k, band);
+            if (mine || (!told && x & 1)) inSky(from + x, y + 2, gold);
             // where the light falls: a dotted line down from both ends of each piece
             if (!light(x) || (light(x - 1) && light(x + 1))) continue;
-            for (let k = y + 3; k < shore && inSky(from + x, k, mine ? lamp[0] : glass[c.colour][1]); k += mine ? 2 : 3);
+            for (let k = y + 4; k < shore && inSky(from + x, k, mine ? lamp[0] : band); k += mine ? 2 : 3);
             if (!mine) continue;
-            inSky(from + x, y + 1, lamp[0]);
             const lean = (spot[0] - from - x) / (y - spot[1]);
             for (let k = 1; k < shore * 0.16; k++) inSky(Math.round(from + x + k * lean), y - k, lamp[0]);
           }
@@ -1266,6 +1294,21 @@
           }
           for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) dot(turn[0] + dx, turn[1] + dy, starry[dx || dy ? 3 : 4]);
           for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) dot(turn[0] + dx, turn[1] + dy, starry[1]);
+        }
+        if (!held) return;
+        // the spots where the curtain in the hand can stop, each with a line down to its lantern
+        const ground = Math.min(...r.posts.map((p) => p.y)) - POST - SIZE - 4;
+        for (const { place, x } of held.stops) {
+          const here = place === held.c.place;
+          const y = Math.round(held.c.low) + 9;
+          for (let k = y; k < ground; k += 3) dot(x, k, lamp[here ? 0 : 2]);
+          const size = here ? 3 : 2;
+          for (let dy = -size - 1; dy <= size + 1; dy++) {
+            for (let dx = -size - 1; dx <= size + 1; dx++) {
+              const d = Math.abs(dx) + Math.abs(dy);
+              if (d <= size + 1) dot(x + dx, y + dy, d > size ? dark[0] : lamp[here ? 1 : 0]);
+            }
+          }
         }
         if (!tight) return;
         const at = r.curtains.indexOf(held.c);
@@ -1349,7 +1392,7 @@
         held = last = null;
         for (const c of rounds[round].curtains) c.shown = c.place = c.start;
         check(rounds[round], true);
-        rounds[round].all = rounds[round].todo;
+        rounds[round].first = rounds[round].worth;
       };
       const play = (t, dt, pointer) => {
         const r = rounds[round];
@@ -1490,6 +1533,7 @@
         frame(t, dt, pointer) {
           green.fill(0);
           red.fill(0);
+          bluer.fill(0);
           glowG.fill(0);
           glowR.fill(0);
           const slow = reduced ? 0.3 : 1;
@@ -1563,7 +1607,7 @@
         goal() {
           if (free()) return { round, of: ROUNDS.length, part: 1 };
           const r = rounds[round];
-          return { round, of: ROUNDS.length, part: since ? 1 : clamp(1 - r.todo / r.all) };
+          return { round, of: ROUNDS.length, part: since ? 1 : clamp((r.worth - r.first) / (r.posts.length + NEAR - r.first)) };
         },
         help(level) {
           told = null;
