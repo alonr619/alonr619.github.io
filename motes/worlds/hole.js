@@ -33,29 +33,28 @@
   // picture and `height` is how far we are above the disc (both in degrees). The moon is at
   // `moon` in the picture, and its dust comes down on the disc at `lands`.
   //
-  // The rounds: where the rings are, where the rock is, how much of the line is shown, and a
-  // `good` pull in art pixels. The light waits in the last ring.
+  // The rounds: where the rings are, where the rock is and how big, how long the line is (both in
+  // art pixels of a window 480 wide), and a `good` pull. The light waits in the last ring.
   const WIDE = {
     size: 0.135, at: [0.62, 0.4], roll: -17, height: 13,
     moon: [0.17, 0.25], moonSize: 0.05, lands: [8.5, -62], boat: [11, -50],
     rounds: [
-      { rings: [[10, -12]], line: 1, good: [-44, -15] },
-      { rings: [[7, 20], [5, 180]], line: 1, good: [-35, -7] },
-      { rings: [[7.5, -105], [4.5, 185], [6.5, 30]], rock: [8, 10], line: 0.5, good: [34, 16] },
+      { rings: [[10, -12]], line: Infinity, good: [-44, -15] },
+      { rings: [[6.5, 0], [3.5, 180]], line: 400, good: [-22, -4] },
+      { rings: [[7, -115], [4.5, 190], [4.5, 20]], rock: [7.5, 0, 14], line: 350, good: [24, 6] },
     ],
   };
   const UPRIGHT = {
     size: 0.17, at: [0.56, 0.36], roll: -40, height: 15,
     moon: [0.32, 0.14], moonSize: 0.055, lands: [9, -50], boat: [11, -22],
     rounds: [
-      { rings: [[9.5, -10]], line: 1, good: [-34, 41] },
-      { rings: [[7.5, 10], [5, 180]], line: 1, good: [-38, 39] },
-      { rings: [[7.5, -90], [4.5, 185], [4.5, 105]], rock: [8, 5], line: 0.5, good: [32, -13] },
+      { rings: [[9.5, -10]], line: Infinity, good: [-34, 41] },
+      { rings: [[6, 60], [3, 210]], line: 400, good: [-28, -2] },
+      { rings: [[6, -100], [4.5, 190], [4.5, 100]], rock: [7, 5, 22], line: 350, good: [32, -12] },
     ],
   };
   const SLING = { least: 6, most: 60, speed: [0.12, 0.22] }; // the shortest and the longest pull
   const RING = { size: 12, more: 2, most: 18 }; // in art pixels. They grow after every third miss
-  const ROCK_SIZE = 10;
   const PACE = { slow: 130, fast: 380 }; // of the ice, in art pixels a second
   const PARTY = 1; // seconds from one round to the next
   const HOME = { bright: 1, flight: 2.2, sail: 1.6 }; // the light: swells, comes to the boat, leaves with it
@@ -70,9 +69,6 @@
 
   const MOON_AWAY = 13.5; // from the hole
   const THREAD = { grains: 260, paths: 9, takes: 70, spread: 0.05 };
-
-  // A star that passes right behind the hole, in seconds and radians.
-  const VISITOR = { every: 58, takes: 26, wide: 0.5 };
 
   // ---- light near the hole -----------------------------------------------
   // A ray that starts here at an angle `a` away from the middle of the hole stays in one plane.
@@ -387,10 +383,9 @@
     ["pull back, let go, and fly through the ring",
       "the dotted line shows where the ice will fly. put it through the ring", GHOST],
     ["one throw through both rings",
-      "the second ring is behind the hole. let the hole bend the line around", GHOST],
+      "a gentler pull bends more. let the hole bend the line around itself", GHOST],
     ["one throw through all three rings, past the rock",
-      "the rock blocks the short way. go wide, or round the other side", GHOST],
-    ["the light comes home with the boat"],
+      "the rock blocks this side. throw the other way round the hole", GHOST],
   ];
 
   // ---- the world -----------------------------------------------------------
@@ -768,7 +763,7 @@
           const dt = Math.min(0.5, 0.0167 * r ** 1.5);
           flight.pace[n] = n ? (long - flight.long[n - 1]) / dt : 0;
           if (r < 1.5) flight.end = "swallowed";
-          if (rock && Math.hypot(s.x - rock.x, s.y - rock.y) < ROCK_SIZE + 2) flight.end = "rock";
+          if (rock && Math.hypot(s.x - rock.x, s.y - rock.y) < rock.size + 1) flight.end = "rock";
           if (flight.end !== "melted" || r > DISC.outer + 0.5 || Math.abs(swept) > 6) break;
           fall(body, dt);
           const now = Math.atan2(body[1], body[0]);
@@ -780,9 +775,8 @@
       }
       const wrap = (turn) => turn - Math.round(turn / TAU) * TAU;
 
-      // How good a flight is, looking at its first `part`: [rings, from 0 to 1 for the whole].
-      function judge(flight, part = 1) {
-        const until = flight.long[flight.n - 1] * part;
+      // How good a flight is, looked at `until` there: [rings, from 0 to 1 for the whole].
+      function judge(flight, until = Infinity) {
         let count = 0, next = 0;
         rings.forEach((ring, k) => {
           flight.near[k] = 1e9;
@@ -806,6 +800,7 @@
       let rock = null;
       let born = 0; // seconds since this round began. Below 0 it is still a party
       let misses = 0;
+      let rockHits = 0;
       let best = 0; // how far the best throw came, from 0 to 1
       let helped = 0; // how much help the page shows
       const ringSize = () => Math.min(RING.most, RING.size + RING.more * Math.floor(misses / 3));
@@ -818,12 +813,13 @@
         rock = null;
         if (course.rock) {
           const s = see(...onDisc(course.rock));
-          rock = { x: Math.floor(s.x), y: Math.floor(s.y) };
+          rock = { x: Math.floor(s.x), y: Math.floor(s.y), size: course.rock[2] * Math.min(1, zoom / 380) };
         }
         born = -wait;
-        misses = best = tried = 0;
+        misses = best = tried = rockHits = 0;
       }
 
+      const scale = zoom / 380; // of this window to the one that lengths are given for
       const boat = { at: [...look.boat], x: 0, y: 0, lamp: !!done, sails: done ? 1 : 0 };
       const ice = { pull: null, near: false, ready: 1, waits: 0 };
       let aimed = newFlight(); // what the line shows
@@ -849,7 +845,6 @@
       function fly(dt) {
         if (!flown.flies) return;
         let time = dt;
-        const scale = zoom / 380;
         while (time > 0 && flown.at < flown.n - 1) {
           const i = ++flown.at;
           const x = flown.sx[i], y = flown.sy[i];
@@ -874,7 +869,10 @@
         flown.flies = false;
         const i = flown.n - 1;
         if (flown.end === "swallowed") gulping = 1.2;
-        if (flown.end === "rock") burst(flown.sx[i], flown.sy[i], 24, 2, ICES);
+        if (flown.end === "rock") {
+          burst(flown.sx[i], flown.sy[i], 24, 2, ICES);
+          rockHits++;
+        }
         if (round === OF) return;
         best = Math.max(best, judge(flown)[1]);
         misses++;
@@ -912,7 +910,7 @@
           ring.lit += (goal - ring.lit) * (1 - Math.exp(-dt * (goal > ring.lit ? 18 : 5)));
           if (size < 2) return;
           const wide = ring.lit > 0.7 ? 1.3 : 0.8;
-          const n = Math.ceil(size) + 3;
+          const n = Math.ceil(size) + 4;
           for (let j = -n; j <= n; j++) {
             for (let i = -n; i <= n; i++) {
               const d = Math.hypot(i, j), off = Math.abs(d - size);
@@ -922,7 +920,8 @@
                 const dash = (Math.atan2(j, i) / TAU) * 9 + 9 + t * 0.25 * calm;
                 if (ring.lit > 0.25 || dash % 1 < 0.64) put(x, y, LIGHTS + (ring.lit > 0.7 ? 2 : 1));
                 else put(x, y, ROCKS + 1);
-              } else if (off < wide + 1.1) put(x, y, ROCKS + 1);
+              } else if (off < wide + 2) put(x, y, ROCKS);
+              else if (d < size && ring.lit < 0.25 && bayer(x, y) < 0.3) put(x, y, ROCKS + 2);
               else if (d < size && ring.lit * 0.5 * (d / size) ** 2 > bayer(x, y)) put(x, y, LIGHTS + 1);
             }
           }
@@ -941,17 +940,18 @@
         for (let i = 0; i < flight.n && flight.long[i] <= until; i++) {
           if (flight.long[i] < next) continue;
           next += apart;
-          paint(Math.floor(flight.sx[i]), Math.floor(flight.sy[i]), flight.long[i] / until);
+          paint(Math.floor(flight.sx[i]), Math.floor(flight.sy[i]), flight.long[i]);
         }
       }
       function paintTrails() {
+        // The newest is a whole line, the older ones are dots. All with a dark rim.
         for (let k = tried - 1; k >= 0; k--) {
-          const flight = trails[k];
-          dots(flight, 1e9, 2 + k * 2, 0, (x, y) => {
-            put(x, y + 1, ROCKS);
-            if (!k) put(x, y - 1, ROCKS);
+          const wide = k ? 1 : 2, apart = [1, 7, 11][k];
+          const paint = (from, to, ink) => dots(trails[k], Infinity, apart, 0, (x, y) => {
+            for (let j = from; j < to; j++) for (let i = from; i < to; i++) put(x + i, y + j, ink);
           });
-          dots(flight, 1e9, 2 + k * 2, 0, (x, y) => put(x, y, ICES + (k ? 0 : 1)));
+          paint(-1, wide + 1, ROCKS);
+          paint(0, wide, ICES + (k < 2 ? 1 : 0));
         }
         if (!tried || ice.pull || flown.flies) return;
         // By how much the last one missed the next ring: dashes from it to there.
@@ -970,16 +970,15 @@
       // The line that shows where the ice will fly.
       function paintLine(t) {
         if (!ice.pull || Math.hypot(...ice.pull) < SLING.least) return (lineRings = lineGood = 0);
-        const part = round < OF ? look.rounds[round].line : 1;
         const [x, y] = aimed.pull;
         if (x !== ice.pull[0] || y !== ice.pull[1] || round === OF) plan(aimed, ice.pull);
-        const [count, good] = judge(aimed, part);
+        // Always equally long, unless the flight ends sooner.
+        const shown = round < OF ? look.rounds[round].line * scale : Infinity;
+        const [count, good] = judge(aimed, shown);
         if (count > lineRings) sing(NOTES[count]);
         [lineRings, lineGood] = [count, good];
-        const until = aimed.long[aimed.n - 1] * part;
-        dots(aimed, until, 8, t * 14 * calm, (x, y, s) => {
-          const fades = part < 1 && s > 0.85;
-          if (fades) put(x, y, ICES + 2);
+        dots(aimed, shown, 8, t * 14 * calm, (x, y, long) => {
+          if (long > shown - 40) put(x, y, ICES + 2); // it goes on from here
           else blob(x, y, ICES + 2);
         });
       }
@@ -992,6 +991,9 @@
         const s = see(x, y);
         [boat.x, boat.y] = [Math.floor(s.x), Math.floor(s.y)];
         boat.small = Math.hypot(x - AWAY * back[0], y) > 19;
+        boatPicture(t);
+      }
+      function boatPicture(t) {
         const rocks = Math.round(Math.sin(t * 0.8) * 0.8);
         const ink = (c) => (c === "L" ? ROCKS + 2 : (boat.lamp && c > "3" ? GLOWS + 2 : ROCKS - 1) + +c);
         if (boat.small) picture(SMALL_BOAT, boat.x - 5, boat.y - 4, ink);
@@ -1028,12 +1030,28 @@
         if (ice.pull) {
           const [x, y] = [Math.round(boat.x + ice.pull[0]), Math.round(boat.y + ice.pull[1])];
           const [bow, stern] = boat.small ? [1, 5] : [11, 27];
+          // How hard it is pulled can be seen: from pale over gold to orange, with a tick for every
+          // bit. A small circle stays where the last pull ended.
+          const much = Math.hypot(...ice.pull);
+          const s = strength(much);
+          const ink = s < 0.33 ? ICES + 2 : s < 0.66 ? LIGHTS + 1 : GLOWS + 6;
           for (const end of [bow, stern]) {
             line(boat.x - end, boat.y, x, y + 1, ROCKS);
-            line(boat.x - end, boat.y - 1, x, y, ROCKS + 5);
+            line(boat.x - end, boat.y - 1, x, y, ink);
+          }
+          const [ax, ay] = [ice.pull[0] / much, ice.pull[1] / much];
+          for (let d = 9; d < much - 8; d += 7) {
+            const [px, py] = [boat.x + ax * d, boat.y + ay * d];
+            line(px - ay * 4, py + ax * 4 + 1, px + ay * 4, py - ax * 4 + 1, ROCKS);
+            line(px - ay * 4, py + ax * 4, px + ay * 4, py - ax * 4, ink);
+          }
+          boatPicture(t);
+          if (tried) {
+            const [lx, ly] = trails[0].pull;
+            circle(Math.round(boat.x + lx), Math.round(boat.y + ly), 4, 0.8, ICES + 1);
           }
           paintPiece(x, y);
-          circle(x, y, 8, 1, LIGHTS + 1);
+          circle(x, y, 8, 1, ink);
           return;
         }
         const y = boat.y + Math.round(Math.sin(t * 1.1));
@@ -1157,6 +1175,9 @@
         ice.pull = hold = null;
       }
 
+      // A round is won, and the next one has not begun.
+      const partying = () => born < 0 && round < OF;
+
       // ---- time -----------------------------------------------------------------------------
       if (done) hangUp();
       else setUp(round, 0);
@@ -1178,9 +1199,6 @@
               x * skyX[1] + y * skyY[1] + z * skyZ[1],
               x * skyX[2] + y * skyY[2] + z * skyZ[2], s[3]);
           }
-          // Now and then a bright one passes right behind the hole, and is drawn out into a ring.
-          const pass = (((t * calm + 38) % VISITOR.every) / VISITOR.takes - 0.5) * VISITOR.wide;
-          if (pass < VISITOR.wide / 2) paintStar(-cu * Math.cos(pass), -cu * Math.sin(pass), -su, 0.92);
 
           paintThread(t, dt);
           paintMoon();
@@ -1190,7 +1208,7 @@
             const s = see(...moon);
             const came = smooth(-PARTY, 0.6, born);
             const x = lerp(s.x, rock.x, came), y = lerp(s.y, rock.y, came) + Math.sin(came * Math.PI) * 30;
-            paintRock(Math.floor(x), Math.floor(y), lerp(3, ROCK_SIZE, came));
+            paintRock(Math.floor(x), Math.floor(y), lerp(3, rock.size, came));
           }
           paintRings(t, dt);
           paintBoat(t, dt);
@@ -1221,9 +1239,14 @@
           pic.draw({ hole, zoom, back, right, down, skyX, skyY, skyZ, swirl, warmth, gulp });
         },
         press,
-        goal: () => ({ round, of: OF, part: round === OF ? 1 : lineGood ? lineGood * 0.95 : best }),
+        goal() {
+          if (round === OF || partying()) return { round: partying() ? round - 1 : OF, of: OF, part: 1 };
+          return { round, of: OF, part: lineGood ? lineGood * 0.95 : best };
+        },
         help(level) {
+          if (round === OF || partying()) return "";
           helped = level;
+          if (rockHits > 2) level = Math.max(level, 1);
           return HELP[round][Math.min(level, HELP[round].length - 1)];
         },
         demo(level) {
