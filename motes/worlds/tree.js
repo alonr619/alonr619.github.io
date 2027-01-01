@@ -11,7 +11,7 @@
   const SEASONS = [15.5, 45, 70, 90.5]; // where it stops while somebody turns it. In hundredths of a year, like every date here
   const EVENINGS = [28.2, 55.8, 79.3, 95.5]; // and the light it has then in the last round
   const LEAVES = 0.27; // for each art pixel a tuft covers
-  const REACH = 14; // how far from the middle of a perch a tap still counts, in art pixels
+  const REACH = 15; // how far from the middle of a perch a tap still counts, in art pixels
   const TURN = 2.2; // seasons a second, at most
   const WIND = { calm: 0.15, pointer: 0.02, travels: 135, reach: 36 };
   const CELL = 12; // the wind is worked out on squares this big
@@ -129,7 +129,7 @@
   // the perches, four colours each: blossom, leaf, apple, snow, bare wood, golden leaf; and their edge
   const LAMPS = `#fff6c8 #fdf3d6 #d9cdbd #fdfbe8 #9fb4dc #f6ff9a #a8c85a #ffd27a #fffae6 #f5d391
     #7c3a34 #c8703a #f3ad54 #ffdd8e #fffae6  #a8557e #ea8f9c #ffbfae #ffe4c6 #fffdf0  #2f5a50 #6d8f55 #c9b866
-    #6a3a60 #e87fae #ffc4da #fff6fa  #1e5038 #4fae3f #a4e04e #f2ffa0  #6a2026 #d8362f #ff7a4a #ffe0a8
+    #6a3a60 #e87fae #ffc4da #fff6fa  #1e5038 #4fae3f #a4e04e #f2ffa0  #6a2026 #c22a34 #f04a3c #ffd9b0
     #3f5f96 #8fb8ee #dcecff #ffffff  #3a2030 #80523a #c08a56 #f0c890  #7c4a1a #dc9a20 #ffd84a #fff4a8  #140d1e`;
 
   // The roles, each group starting where the one before ends. 0 is nothing.
@@ -517,11 +517,11 @@
     return { cells, edge: [...layer[0].values()], ring: last };
   };
   const PICTURES = [
-    ["...111.....", "..12221.11.", ".112222122.", "12221212221", "122213y2221", ".1122yyy221", "..12213y21.", ".122212221.", ".12221.221.", "..111...1.."],
-    ["........11.", "....111221.", "...1222231.", "..12223221.", ".122232221.", ".12232221..", "122322211..", "1232221....", "132111.....", "b11........", "b.........."],
-    [".....b.gg..", ".....bgg...", "..111b111..", ".122212221.", "12332222211", "12322222211", "12222222211", "12222222111", ".122222111.", "..1221111..", "...11.11..."],
-    ["....333......", "..33333233...", ".3333333333..", "3333323333332", "2333333333322", "1223332233221", ".11222112211.", "..bbbbbbbb..."],
-    ["...1111....", "..122221...", ".12211221..", "1221001221.", "1210330121.", "1210310121.", "1221001221.", ".12211221..", "..122221...", "...1111...."],
+    [".....33333.....", "....3333222....", "....1332221....", ".3331222221332.", "333321222133222", "333222221322222", "322222yyy222221", "222221yyy222211", ".21113yyy31111.", "..13322233221..", ".3332221222222.", ".3222221222211.", "..22221122211..", "...221112111..."],
+    [".......222233", "......2222231", "....223222321", "...2222223221", "...2222232211", "..22222322211", "..2222322211.", "..233322211..", "..223122111..", "..33211111...", ".bb11111.....", "bbb..........", ".b..........."],
+    [".......bb.gggg.", ".......bbggggg.", ".......bbgggg..", "...2221b1gg2...", "..22222b22222..", ".2233222222222.", "222332222222221", "222222222222211", "222222222222111", "222222222211111", "222222222111111", ".2222222111111.", "..22222111111..", "...222111111..."],
+    [".....33333.....", "....3333333....", "...333333333...", ".3333333333333.", "333333333323333", "333333322233333", "333332222233332", "332222221133222", "111111111111111", "bbbbbbbbbbbbbbb"],
+    ["...2222222...", "..222222222..", ".22220002222.", "2220022200211", "2220222220221", "2202200011021", "2202203011011", "2202200011011", "2220211110111", "2220011100111", ".22220001111.", "..212211111..", "...1111111..."],
   ].map(picture);
   const EMPTY = picture(FIGURES.nest[0]);
 
@@ -1341,13 +1341,13 @@
     let party = -1; // seconds since a round was solved, or -1
     let evening = solved === 2 ? 1 : 0; // the last round is in the evening light
     let date = SEASONS[0]; // while the year runs by itself
-    const seat = (i) => [route.spots[i].x, route.spots[i].y - (i === route.goal ? 6 : 9)];
+    const seat = (i) => [route.spots[i].x, route.spots[i].y - (i === route.goal ? 8 : 12)];
     const light = { x: seat(0)[0], y: seat(0)[1] };
     const plays = () => !free && party < 0 && home < 0;
     const left = () => route.left[here * 4 + season];
     const part = () => 1 - left() / route.left[0];
     function hideLeaves() { // behind the perches it is dark
-      for (let i = 0; i < L; i++) behind[i] = plays() && route.spots.some((p) => Math.hypot(leafX[i] - p.x, leafY[i] - p.y) < 11) ? 1 : 0;
+      for (let i = 0; i < L; i++) behind[i] = plays() && route.spots.some((p) => Math.hypot(leafX[i] - p.x, leafY[i] - p.y) < 13) ? 1 : 0;
     }
     hideLeaves();
 
@@ -1373,7 +1373,7 @@
       hideLeaves();
     }
     function tap(x, y) {
-      const station = stations.findIndex((p) => Math.hypot(p.x - x, p.y - y) < 11);
+      const station = stations.findIndex((p) => Math.hypot(p.x - x, p.y - y) < 14);
       if (station >= 0) return (want = station);
       const i = nearest(x, y);
       if (i < 0 || i === here || flight) return;
@@ -1483,12 +1483,13 @@
     }
 
     // ---- painting: the puzzle -----------------------------------------------------------------------
+    // One that is not there in this season is only a dark hole with an outline in its colour
     function icon({ cells, edge, ring }, x, y, colours, ghost, around) {
-      if (around) dots(x, y, ring, around);
+      if (!ghost) dots(x, y, ring, around || EDGE);
       dots(x, y, edge, EDGE);
       for (const [dx, dy, tone, rim] of cells) {
         const at = PERCH + 4 * colours[dx > 0 ? colours.length - 1 : 0];
-        if (ghost) dot(x + dx, y + dy, at + (rim ? 1 : 0));
+        if (ghost) dot(x + dx, y + dy, rim || Math.abs(dx) + Math.abs(dy) < 2 ? at + 1 : EDGE);
         else dot(x + dx, y + dy, tone === "y" ? HALO : tone === "b" ? PERCH + WOOD * 4 + 1 : tone === "g" ? PERCH + 5 : at + +tone);
       }
     }
@@ -1530,9 +1531,9 @@
       figure("nest", 0, top.x, top.y + 2);
     }
     // The dial: four seasons in a row, and the sun (in winter the moon) on its arc over them
-    const GAP = 21;
-    const stations = [0, 1, 2, 3].map((i) => ({ x: Math.round((upright ? w / 2 : Math.max(57, w * 0.14)) + (i - 1.5) * GAP), y: h - safe.bottom - (upright ? 21 : 11) }));
-    function paintDial(clock) {
+    const GAP = 24;
+    const stations = [0, 1, 2, 3].map((i) => ({ x: Math.round((upright ? w / 2 : Math.max(66, w * 0.15)) + (i - 1.5) * GAP), y: h - safe.bottom - (upright ? 23 : 13) }));
+    function paintDial(clock, pointer) {
       const [{ x: x0, y: y0 }, x1] = [stations[0], stations[3].x];
       const bar = (x0, x1, high, role) => { // with round corners
         for (let y = -high; y <= high; y++) {
@@ -1540,20 +1541,22 @@
           for (let x = x0 + inset; x <= x1 - inset; x++) dot(x, y0 + y, role);
         }
       };
-      bar(x0 - 22, x1 + 22, 9, EDGE);
-      bar(stations[season].x - 9, stations[season].x + 9, 9, HALO);
-      bar(stations[season].x - 8, stations[season].x + 8, 8, PERCH + WOOD * 4);
+      bar(x0 - 24, x1 + 24, 13, EDGE);
       const asks = route.spots.find((p) => p.shake > 0);
       stations.forEach((p, i) => {
         const hint = asks?.seasons?.includes(i);
-        icon(PICTURES[i], p.x, p.y - (hint ? Math.round(Math.abs(Math.sin(asks.shake * 12)) * 4) : 0), [i], i !== season && !hint, 0);
+        // Every season is a button, and the one it is now has the brightest frame
+        const close = pointer && Math.hypot(p.x - pointer.x, p.y - pointer.y) < 14;
+        bar(p.x - 11, p.x + 11, 11, i === season || hint ? HALO : PERCH + WOOD * 4 + (close ? 3 : 1));
+        bar(p.x - 10, p.x + 10, 10, i === season ? PERCH + WOOD * 4 + 1 : EDGE);
+        icon(PICTURES[i], p.x, p.y - (hint ? Math.round(Math.abs(Math.sin(asks.shake * 12)) * 4) : 0), [i], false, 0);
       });
-      const arc = (v) => [x0 + v * GAP, y0 - 15 - Math.sin(((v + 0.5) / 4) * Math.PI) * 8];
+      const arc = (v) => [x0 + v * GAP, y0 - 20 - Math.sin(((v + 0.5) / 4) * Math.PI) * 8];
       for (let v = -0.4; v < 3.5; v += 0.2) dots(...arc(v), [[0, 0], [1, 0]], PERCH + WOOD * 4 + 3);
       const [x, y] = arc(turned).map(Math.round);
       disc(x, y, 5.6, () => EDGE);
       disc(x, y, 4.6, (dx) => (turned > 2.5 ? (dx > 0.2 ? MOONSEA : MOON) : SUN));
-      const far = 16 + (Math.sin(clock * 3.2) > 0); // it can be dragged
+      const far = 18 + (Math.sin(clock * 3.2) > 0); // it can be dragged
       if (season > 0) dots(x0 - far, y0, [[-1, 0], [0, -1], [0, 1], [1, -2], [1, 2], [0, 0], [1, -1], [1, 1]], HALO);
       if (season < 3) dots(x1 + far, y0, [[1, 0], [0, -1], [0, 1], [-1, -2], [-1, 2], [0, 0], [-1, -1], [-1, 1]], HALO);
     }
@@ -1687,7 +1690,7 @@
         fireflies(clock, v);
         if (!free && home < 0) {
           if (party < 0 || flight) paintPerches(clock, pointer);
-          paintDial(clock);
+          paintDial(clock, pointer);
         }
         paintLight(clock);
         for (let i = 0; i < data.length; i++) data[i] = colours[paint[i]];
