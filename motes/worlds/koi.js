@@ -90,7 +90,7 @@
   // and what it turns to when the light is found, from the darkest to the brightest colour
   const GILD = ["#4a2c10", "#b8691c", "#f6ad32", "#ffe07a", "#fff8d8"].map(hex);
   const ink = (c) => (0xff000000 | (hex(c)[2] << 16) | (hex(c)[1] << 8) | hex(c)[0]) >>> 0;
-  const [CORE, HALO, GREY] = [ink("#fffae6"), ink("#f5d391"), ink("#6b8294")];
+  const [CORE, HALO, GREY, PALE] = ["#fffae6", "#f5d391", "#6b8294", "#cfe6da"].map(ink);
 
   // ---- the koi, by hand ----------------------------------------------------
   // Nose to the left, seen from above. A letter is a patch: . white, r red, b black, g gold, s blue.
@@ -714,13 +714,18 @@
       let held = -1; // the leaf a press began on, or has slid to
       let pressing = false;
       const runs = []; // taps on their way along a stem
-      const rings = []; // on the water after a tap, gold or grey
+      const rings = []; // on the water after a tap: gold, grey, or pale when it says nothing
       const shown = (i) => !((closed >> i) & 1); // whether the flower is open
       const inRound = (i) => round < LAST && i < flips.length;
       // How near this round is to its end, from 0 to 1. The number of open flowers would mislead:
       // a right tap often closes some. What counts is how many right taps are left.
+      // In the last round it only moves in steps of two taps, and the leaves do not tell either,
+      // unless somebody asked for the next step: else one could solve it by trying every leaf.
+      const verdict = () => round < LAST - 1 || asked > 1;
       function part() {
-        return clamp(1 - bits(todo) / bits(answer));
+        const all = bits(answer);
+        const good = all - bits(todo); // right taps less wrong ones
+        return clamp((verdict() || good === all ? good : Math.floor(good / 2) * 2) / all);
       }
       function spotOf(i) {
         const [u, v] = h > w ? ROUNDS[round].tall[i] : ROUNDS[round].wide[i];
@@ -767,10 +772,11 @@
         ROUNDS[round].stems.forEach((ends, n) => ends.includes(i) && runs.push({ n, from: i, age: 0 }));
         l.dip = 0.25;
         const right = bits(todo) < was;
-        drop(l.nowX, l.nowY, l.r * 0.2, right ? 0.9 : 0.3);
-        rings.push({ x: l.nowX, y: l.nowY, r: l.r, age: 0, right });
-        if (right) {
-          l.glow = 0.8;
+        const told = verdict();
+        drop(l.nowX, l.nowY, l.r * 0.2, !told ? 0.6 : right ? 0.9 : 0.3);
+        rings.push({ x: l.nowX, y: l.nowY, r: l.r, age: 0, kind: !told ? "pale" : right ? "gold" : "grey" });
+        if (right || !told) {
+          if (told) l.glow = 0.8;
           sing(Math.round(part() * 7));
         } else {
           l.shiver = 0.45;
@@ -1439,14 +1445,15 @@
           const x = l.nowX + (l.shiver > 0 ? Math.round(Math.sin(l.shiver * 40) * 1.6) : 0);
           const y = l.nowY + (l.dip > 0 || (pressing && held === l.n) ? 1 : 0);
           put(l.look, x - 1.5, y + 2, WET, 1, l.size);
-          // Tapped and right: a gold rim that stays. Tapped and wrong: in the shade until the next tap.
+          // Tapped and right: a gold rim that stays. Tapped and wrong: in the shade until the next
+          // tap. Where the leaves do not tell, every tapped one has the same pale rim.
           const tapped = mode === "play" && ((answer ^ todo) >> l.n) & 1;
-          const wrong = tapped && !((answer >> l.n) & 1);
+          const wrong = tapped && verdict() && !((answer >> l.n) & 1);
           put(l.look, x, y, wrong ? DULL : 0, 1, l.size);
           if (l.glow > 0) put(l.look, x, y, GILT, l.glow / 0.5, l.size);
           if (near === l.n) put(l.edge, x, y, STEM0 + 5);
           else if (wrong) put(l.edge, x, y, STONE0);
-          else if (mode === "play") put(l.edge, x, y, 0, tapped ? 1 : 0.3 + 0.2 * Math.sin(t * 2.4), l.size);
+          else if (mode === "play") put(l.edge, x, y, tapped && !verdict() ? LILY0 + 2 : 0, tapped ? 1 : 0.3 + 0.2 * Math.sin(t * 2.4), l.size);
           if (l.n === hinted) for (let r = 3; r < 9; r += 2) dotRing(x, y, l.r + r + 1.5 * Math.sin(t * 3), 1 - r * 0.09);
           // The flowers that a tap here would flip tremble in a gold edge.
           const touched = near >= 0 && (flips[near] >> l.n) & 1;
@@ -1631,8 +1638,8 @@
             put(look, leaf.x - 1, leaf.y + 2, WET);
             put(look, leaf.x, leaf.y);
           }
-          for (const { x, y, r, age, right } of rings) {
-            if (!right) dotRing(x, y, r + age * 24 * S, 1.3 - age * 1.3, GREY, 1.6);
+          for (const { x, y, r, age, kind } of rings) {
+            if (kind !== "gold") dotRing(x, y, r + age * (kind === "grey" ? 24 : 40) * S, 1.3 - age * 1.3, kind === "grey" ? GREY : PALE, 1.6);
             else for (const lag of [0, 11]) dotRing(x, y, r + 4 + age * 52 * S - lag, 1.6 - age * 1.5, HALO, 1.9);
           }
           if (rare.kind === 0) stamp(DRAGONFLY, fly.x - 14 * S * fly.up, fly.y + 18 * S * fly.up, fly.angle, 1, pic, false);
@@ -1673,15 +1680,15 @@
             return more > 0 ? `tap the glowing leaf, then ${more} more` : "tap the glowing leaf";
           }
           if (!level) {
-            return round ? "a tap flips that flower and every joined one" : "tap the leaves until all the flowers are open";
+            return ["tap the leaves until all the flowers are open", "a tap flips that flower and every joined one", "open all eight: now only the lamp tells you"][round];
           }
-          if (todo & ~answer) return "the dark leaf was a wrong tap: tap it again";
+          if (todo & ~answer) return verdict() ? "the dark leaf was a wrong tap: tap it again" : "one tap too many: tap one of the pale rims again";
           if (!round) return "a tap flips that flower and every joined one";
           if (todo === answer) return "begin with the leaf that has the most stems";
           return [
             "one left: tap beside it, on a side with two leaves",
-            "tap the closed flower without a gold rim",
-          ][bits(closed) - 1] || "a gold rim means done: try the other leaves";
+            `tap the closed flower without a ${verdict() ? "gold" : "pale"} rim`,
+          ][bits(closed) - 1] || "no leaf needs two taps: try one without a rim";
         },
         // Where the little hand goes: to the next right leaf.
         demo(level) {
