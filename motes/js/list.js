@@ -14,3 +14,6 @@ MOTES.list = [
   { id: "deep", title: "where the light runs out", glow: "#ffa78f" },
   { id: "dunes", title: "a very long walk", glow: "#ffd08a" },
 ];
+
+// The grand challenge. It waits behind the telescope until all the lights are home.
+MOTES.grand = { id: "night", title: "the clear night", glow: "#9db8ff" };

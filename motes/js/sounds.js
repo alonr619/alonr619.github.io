@@ -23,7 +23,7 @@
   };
   const ONE_LOUD = {
     peek: 0.12, fall: 0.7, rise: 0.7, found: 0.4, purr: 0.19, creak: 0.14, paper: 0.24, night: 0.05,
-    whistle: 0.1,
+    whistle: 0.1, round: 0.3, good: 0.2, bad: 0.35,
   };
 
   const AHEAD = 1.6; // seconds that are planned ahead, so that a busy page is never heard
@@ -913,6 +913,16 @@
     [240, 0.012, 0.3], [410, 0.01, 0.5], [760, 0.007, 1],
     [1350, 0.004, 1.2], [2300, 0.0025, 1.4], [3900, 0.0015, 1.4],
   ];
+  // Note n of a scale in which everything goes together, struck on something between glass and wood.
+  const SCALE = [0, 2, 4, 7, 9];
+  const tuned = (n) => 392 * 2 ** ((SCALE[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12);
+  const struck = (pitch, long = 0.5) =>
+    shaped(long * 2.6, (t, part) => {
+      const ring = Math.exp(-t / long) * Math.sin(Math.PI * 2 * pitch * t);
+      const edge = 0.35 * Math.exp(-t / (long * 0.22)) * Math.sin(Math.PI * 2 * pitch * 2.76 * t);
+      const knock = 0.12 * Math.exp(-t / 0.006) * either(1);
+      return (ring + edge + knock) * Math.min(1, t / 0.002) * Math.min(1, (1 - part) * 8) * 0.6;
+    });
   const ONES = {
     // A glass marble rolls a few millimetres over wood.
     peek(k) {
@@ -994,6 +1004,25 @@
       const board = body(touches(long + 0.2, hits, 0.0007), uneven(wood, 0.5));
       k.once(board, k.way(1, [k.filter("lowpass", 3200)], 0.5), k.start, 1, either(0.5));
       return long + 0.2;
+    },
+
+    // ---- for the puzzles
+    // A round is solved: three notes up.
+    round(k) {
+      const notes = [0, 2, 4].map((n, i) => [i * 0.11, 0.7 + i * 0.15, struck(tuned(n + 3))]);
+      k.once(together(notes), k.way(1, [k.filter("lowpass", 5000)], 0.5), k.start);
+      return 0.9;
+    },
+    // One thing is right.
+    good(k) {
+      k.once(struck(tuned(5)), k.way(1, [k.filter("lowpass", 5000)], 0.4), k.start);
+      return 0.12;
+    },
+    // This does not go: two soft low knocks. Nobody is told off.
+    bad(k) {
+      const knock = struck(tuned(-6), 0.12);
+      k.once(together([[0, 1, knock], [0.11, 0.7, knock]]), k.way(1, [k.filter("lowpass", 700)], 0.15), k.start);
+      return 0.25;
     },
 
     // The toy train: two little pipes at once, blown twice.
@@ -1129,6 +1158,11 @@
       if (!volume || !Object.hasOwn(ONES, name)) return;
       if (ones.some(([same, sound]) => same === name && ctx.currentTime < sound.quiet)) return;
       ones.push([name, open(ONES[name], ONE_LOUD[name])]);
+    },
+    // Note n of the scale the puzzles sing in. 0 is a low one, 5 is the same one higher.
+    sing(n) {
+      if (!volume) return;
+      ones.push(["sing", open((k) => (k.once(struck(tuned(n)), k.way(1, [k.filter("lowpass", 5000)], 0.45), k.start), 0.05), 0.24)]);
     },
     // From 0 to 1. At 0 everything stops, and the next time it begins afresh.
     volume(v) {
