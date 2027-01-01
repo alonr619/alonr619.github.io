@@ -1,0 +1,116 @@
+/* The page of the motes. It shares the fonts of the main site and nothing else. */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("../fonts/pixelify-sans-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --night: #070914;
+  --ink: #fff6da;
+  --dim: #b9a8b8;
+  --gold: #f5d391;
+  --side: 28px;
+  --top: 24px;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; overflow: hidden; background: var(--night); }
+body {
+  color: var(--ink);
+  font: 22px/26px "Pixelify Sans", monospace;
+  -webkit-user-select: none;
+  user-select: none;
+  /* a dark edge around the letters, so that they can be read on anything */
+  text-shadow:
+    0 2px 0 var(--night), 2px 0 0 var(--night), -2px 0 0 var(--night), 0 -2px 0 var(--night);
+}
+button { all: unset; box-sizing: border-box; cursor: pointer; }
+a { color: inherit; }
+
+#stage {
+  position: fixed;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+#title, #sound, #out, #next, #words, #skip, #line { position: fixed; }
+#title { left: var(--side); top: var(--top); pointer-events: none; }
+#title h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
+#title p { color: var(--dim); }
+#again { pointer-events: auto; color: var(--dim); }
+
+/* ---- the motes. The canvas draws them, these are what a hand or a key can reach ---- */
+.mote, #home, #cat, #telescope {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: calc(29 * var(--px));
+  height: calc(29 * var(--px));
+  border-radius: 50%;
+}
+#home { width: calc(13 * var(--px)); height: calc(13 * var(--px)); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+.mote:focus-visible { outline: none; } /* it opens instead */
+#tag { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
+
+/* ---- in a world ---- */
+#out, #next, #sound, #skip { padding: 4px 8px; margin: -4px -8px; color: var(--ink); }
+#out { left: var(--side); top: var(--top); }
+#next, #skip { right: var(--side); top: var(--top); }
+#sound { right: var(--side); bottom: var(--top); color: var(--dim); }
+#words { left: calc(var(--side) - 8px); right: var(--side); bottom: calc(var(--top) - 4px); pointer-events: none; }
+/* on a piece of night, so that they can be read over anything */
+#words span { display: table; }
+#words span, body.in :is(#out, #next, #sound), #skip {
+  background: rgb(7 9 20 / 0.66);
+  text-shadow: none;
+}
+#words span { padding: 0 8px; }
+#words span:empty { display: none; }
+#hint, #caption, #skip { color: #d9cbd3; }
+body.found #out { color: var(--gold); } /* there is something to bring home */
+:is(#out, #next, #sound, #skip, #again):hover { color: var(--gold); }
+
+#title, #inside > * { transition: opacity 0.6s steps(5); }
+#inside > * { opacity: 0; }
+body.in #title, body.ending :is(#title, #sound) { opacity: 0; }
+body.ending :is(#title, #sound) { pointer-events: none; }
+body.in #inside > * { opacity: 1; }
+#sound { transition: opacity 0.6s steps(5); }
+body.quiet #skip, body.in.quiet :is(#out, #next, #sound, #name, #hint):not(:focus-visible) { opacity: 0; }
+#name, #hint, #skip { transition: opacity 0.6s steps(5); }
+
+/* ---- the words in the ending ---- */
+#line {
+  left: 50%;
+  bottom: 14vh;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--side));
+  padding: 1px 10px;
+  transform: translateX(-50%);
+  background: rgb(7 9 20 / 0.6);
+  text-shadow: none;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.4s steps(9);
+}
+#line.shown { opacity: 1; }
+
+@media (max-width: 699px), (max-height: 479px) {
+  :root { --side: 18px; --top: 16px; }
+  #title h1 { font-size: 33px; line-height: 36px; }
+  .long { display: none; }
+}
+@media (max-width: 699px) {
+  #words { bottom: calc(var(--top) + 46px); } /* over the sound button */
+}
+@media (pointer: coarse) {
+  #out, #next, #sound, #skip { padding: 9px 12px; margin: -9px -12px; } /* for a thumb */
+}
