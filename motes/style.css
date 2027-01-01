@@ -109,6 +109,7 @@ a { color: inherit; }
 @keyframes down { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 #steps .lit { border-color: var(--gold); box-shadow: 0 0 0 3px rgb(245 211 145 / 0.35); }
 #skip { color: #d9cbd3; }
+.short { display: none; }
 body.found #out { /* there is something to bring home */
   color: var(--night);
   background: var(--gold);
@@ -149,10 +150,13 @@ body.quiet #skip, body.in.quiet:not(.found) #out:not(:focus-visible), body.in.qu
   :root { --side: 18px; --top: 16px; }
   #title h1 { font-size: 33px; line-height: 36px; }
   .long { display: none; }
+  .short { display: inline; }
 }
 @media (max-width: 699px) {
-  #words { bottom: calc(var(--top) + 34px); max-width: calc(100vw - 24px); } /* over the sound button */
+  #words { bottom: calc(var(--top) + 40px); max-width: calc(100vw - 24px); } /* over the sound button */
   #name { display: none !important; }
+  #steps { top: calc(var(--top) - 2px); gap: 6px; padding: 6px 8px; margin-left: 10px; }
+  #steps i { width: 17px; height: 17px; }
 }
 @media (pointer: coarse) {
   #out, #next, #sound, #skip { padding: 9px 12px; margin: -9px -12px; } /* for a thumb */
