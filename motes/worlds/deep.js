@@ -38,29 +38,29 @@
   const SAND = 1, BONE = 2, ROCK = 3, CORAL = 4;
 
   // ---- the puzzle -----------------------------------------------------------
-  // East, and on with the clock. A tap turns a creature one step against it.
+  // East, and on with the clock. A tap on the right of a creature turns it one step on, and on the left one back.
   const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 
   // Two boards of squares, for lying and for upright windows: where the jellyfish, the eye, the
   // small jellyfish and the standing bone are, and who is where in each round, as
   // [across, down, the way it faces at first, what it is]. Everybody stands exactly in line with
   // those they can reach. Every round has been walked through in all its positions: there is one way
-  // to do it, in 2, 6 and 9 taps (upright: 2, 6 and 8).
+  // to do it, in 2, 6 and 9 taps (upright: 2, 7 and 8). In the second, another way stops at the bone.
   const BOARDS = {
     wide: {
       hero: [13.5, 5.8], eye: [30, 7], pal: [4, 3], bone: [[24.2, 17], [23.6, 12], [24.2, 8], [25.8, 4.6]],
       rounds: [
         [[20, 8, 0, "angel"], [26, 2, 2, "comb"]],
-        [[19, 8, 0, "angel"], [19, 3, 3, "comb"], [34, 3, 4, "salp"], [9, 13, 5, "fish"]],
-        [[23, 4, 1, "angel"], [26, 1, 1, "string"], [34, 1, 5, "salp"], [20, 1, 3, "comb"], [20, 7, 5, "fish"], [4, 7, 0, "squid"]],
+        [[10, 11, 5, "angel"], [20, 11, 7, "comb"], [20, 6, 0, "salp"], [24, 2, 2, "fish"], [6, 7, 0, "squid"]],
+        [[23, 5, 1, "angel"], [26, 2, 1, "string"], [34, 2, 5, "salp"], [20, 2, 3, "comb"], [20, 8, 5, "fish"], [4, 8, 0, "squid"]],
       ],
     },
     tall: {
       hero: [8.2, 6], eye: [12, 20], pal: [15, 2], bone: [[2.2, 30], [3, 25], [4.4, 20.5], [6.6, 17.2]],
       rounds: [
         [[2, 13, 1, "angel"], [11, 13, 3, "comb"]],
-        [[1, 19, 0, "angel"], [1, 4, 3, "comb"], [11, 14, 4, "salp"], [16, 9, 5, "fish"]],
-        [[1, 14, 2, "angel"], [7, 14, 0, "string"], [15, 6, 4, "salp"], [3, 18, 0, "comb"], [3, 2, 1, "fish"], [14, 14, 6, "squid"]],
+        [[5, 16, 6, "angel"], [2, 13, 2, "comb"], [12, 12, 3, "salp"], [2, 2, 2, "fish"], [2, 20, 0, "squid"]],
+        [[2, 14, 2, "angel"], [7, 14, 0, "string"], [15, 6, 4, "salp"], [3, 18, 0, "comb"], [3, 2, 1, "fish"], [14, 14, 2, "squid"]],
       ],
     },
   };
@@ -598,7 +598,7 @@
     const cell = tall ? Math.min(w / 17.6, room / 26) : Math.min(w / 36.6, room / 13.6, 13.4 * U);
     const B = cell / 13.3; // how big things on the board are
     const left = w / 2 - (tall ? 8.5 : 18) * cell;
-    const top = safe.top + (tall ? (room - 25 * cell) * 0.3 : 9 * U);
+    const top = safe.top + (tall ? (room - 25 * cell) * 0.3 : Math.min(14 * U, room - 13.2 * cell));
     const spot = ([i, j]) => [left + i * cell, top + j * cell];
 
     const floor = paintFloor(w, h, U, tall, board.bone.map(([i, j], k) => [...spot([i, j]), (k - 6) * 6 * U]));
@@ -741,7 +741,7 @@
     let ways = []; // every way to do this round
     let got = {}; // what the light has reached: { eye, pal }
     let settle = 0; // seconds until everybody is in place
-    let part = 0, first = 0; // how far this round is, and where it began
+    let part = 0; // of those who are needed, how many stand right, counted along the light
     let gain = round; // the same as `round`, but growing slowly: how rich the sea is
     const grown = (at) => smooth(at, at + 0.9, gain);
 
@@ -754,7 +754,7 @@
         const away = same ? [same.x, same.y] : [x + (x < w / 2 ? -50 : 50), y - 24];
         return {
           i, j, face, what, x, y, away, angle: same ? same.angle : 0, start: face, aim: (face * TAU) / 8,
-          run: [0, 0], lit: false, v: same ? same.v : 0, flash: 0, near: 0, seen: same ? 1 : 0, deep: 0, meets: [],
+          run: [0, 0], lit: false, v: same ? same.v : 0, flash: 0, near: 0, arrows: 0, side: 0, seen: same ? 1 : 0, deep: 0, meets: [],
         };
       });
       goals = round < 2 ? ["eye"] : ["eye", "pal"];
@@ -762,8 +762,7 @@
       ways = solve(crew, goals);
       got = {};
       source.run = 0;
-      first = part = 0;
-      first = judge();
+      part = judge();
       settle = was.length ? 1.1 : 0;
     }
     // Where a ray ends in the picture. One that gets lost goes on to the ground or out of the window.
@@ -792,7 +791,7 @@
       const step = SPEED * dt;
       const lead = (c, n, ray) => {
         c.run[n] = Math.min(ray.long, c.run[n] + step);
-        rays.push({ x: c.x, y: c.y, dx: ray.dx, dy: ray.dy, run: c.run[n], lost: !ray.hit || ray.hit === "bone", ended: c.run[n] === ray.long });
+        rays.push({ x: c.x, y: c.y, dx: ray.dx, dy: ray.dy, run: c.run[n], lost: !ray.hit || ray.hit === "bone", stopped: ray.hit === "bone", ended: c.run[n] === ray.long });
         return c.run[n] === ray.long ? ray.hit : null;
       };
       rays.length = 0;
@@ -836,32 +835,25 @@
     }
 
     // ---- how far it is --------------------------------------------------------
-    const missing = (c, face) => (c.face - face + 8) % turns(c); // in taps
-    const tapsOf = (way) => [...way].reduce((sum, [c, face]) => sum + missing(c, face), 0);
-    // Goes along one way to do it as far as the light is right, and adds up the places it gets to. A
-    // creature that is nearly right counts a little.
+    // The shortest turn from how it lies to `face`, in steps. Less than 0: back.
+    const steps = (c, face) => ((face - c.face + 8 + turns(c) / 2) % turns(c)) - turns(c) / 2;
+    const tapsOf = (way) => [...way].reduce((sum, [c, face]) => sum + Math.abs(steps(c, face)), 0);
+    // Goes along one way to do it with the light, as far as they stand right.
     function along(way) {
-      let places = 0, wrong = null;
+      let right = 0, wrong = null;
       const seen = new Set([crew[0]]);
       for (const c of seen) {
-        const taps = missing(c, way.get(c));
-        if (taps) {
-          places += 0.7 * Math.max(0, 1 - taps / 4);
-          wrong ??= { c, taps };
+        const by = steps(c, way.get(c));
+        if (by) {
+          wrong ??= { c, by };
           continue;
         }
-        for (const k of leaves(c, c.face)) {
-          const { hit } = c.meets[k];
-          if (goals.includes(hit)) places++;
-          else if (way.has(hit) && !seen.has(hit)) {
-            places++;
-            seen.add(hit);
-          }
-        }
+        right++;
+        for (const k of leaves(c, c.face)) if (way.has(c.meets[k].hit)) seen.add(c.meets[k].hit);
       }
-      return { part: places / (way.size - 1 + goals.length), wrong };
+      return { part: right / way.size, wrong };
     }
-    const judge = () => clamp((Math.max(...ways.map((way) => along(way).part)) - first) / (1 - first));
+    const judge = () => Math.max(...ways.map((way) => along(way).part));
     const nextStep = () => along(ways.reduce((a, b) => (tapsOf(b) < tapsOf(a) ? b : a))).wrong;
 
     const playing = () => round < 3 && settle <= 0 && won === null;
@@ -871,8 +863,8 @@
       c.run[0] = c.run[1] = 0;
       const before = part;
       part = judge();
-      if (part > before + 0.01) tell?.("good");
-      else if (part < before - 0.1) tell?.("bad");
+      if (part > before) tell?.("good");
+      else if (part < before) tell?.("bad");
     }
     const touched = (x, y) => {
       const near = crew.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a));
@@ -890,7 +882,11 @@
         if (by) turn(c, by);
       }
       const over = held ? c : pointer && touched(pointer.x, pointer.y);
-      for (const o of crew) o.near += ((o === over ? 1 : 0) - o.near) * (1 - Math.exp(-dt * 12));
+      for (const o of crew) {
+        o.near += ((o === over ? 1 : 0) - o.near) * (1 - Math.exp(-dt * 12));
+        o.arrows = o === over ? 1 : Math.max(round ? 0 : 0.5, o.arrows - dt * 1.2); // in the first round they always show
+        if (o === over) o.side = pointer.x < o.x ? -1 : 1;
+      }
     }
 
     // ---- the rounds -----------------------------------------------------------
@@ -902,7 +898,6 @@
       if (won === null) {
         if (settle > 0 || !goals.every((g) => got[g])) return;
         won = 0;
-        part = 1;
         for (const c of crew) c.flash = 1.4;
         hero.flash = 1;
         ringFrom(giant.x, giant.y, 0.6);
@@ -991,7 +986,7 @@
             const rim = deep < 1;
             if (rim && edge) dot(X, Y, edge);
             else if (c.v > 0.12) dot(X, Y, pick(colours, colours.length * (0.12 + c.v * (0.62 * tone + 0.14 + 0.22 * c.flash)) + (rim ? 1 : 0) + dither - 0.5));
-            else if (!rim && tone > 0.5) dot(X, Y, pick(colours, 1 + mine + dither * 0.9)); // asleep, a little of its colour shows
+            else if (!rim && tone > 0.5) dot(X, Y, pick(colours, (c.what === "salp" ? 3.2 : colours.length * 0.27) + mine + dither * 0.9)); // asleep, a little of its colour shows
             else dot(X, Y, pick(water, (rim ? 8 : 5.4 + tone + dither * 0.6) + mine * 2));
           }
         }
@@ -1014,7 +1009,14 @@
           }
         }
         if (c === told) ringAround(x, y, long * 1.95);
+        else if (playing() && c.arrows > 0.1) for (const side of [-1, 1]) bentArrow(x, y, long * 1.62, side, c.near > 0.3 && side === c.side);
       }
+    }
+    // Which way a tap on this side turns it.
+    function bentArrow(x, y, size, side, bright) {
+      const ink = bright ? speck[1] : ember[6];
+      for (let a = -0.95; a < 0.1; a += 0.5 / size) dot(x + side * Math.cos(a) * size, y + Math.sin(a) * size, ink);
+      for (const [a, b] of [[-2, -2], [-1, -1], [0, 0], [1, -1], [2, -2]]) dot(x + side * size + a, y + size * 0.1 + b + 1, ink);
     }
     // A ring of gold around the one to turn next.
     function ringAround(x, y, size) {
@@ -1026,7 +1028,7 @@
 
     // Each ray lights the water, the snow and the bones beside it, and where it gets lost it thins out.
     let shown = 1; // the rays go out while the eye opens
-    const strength = (ray, s) => shown * (ray.lost ? Math.max(0.22, 1 - s / (170 * U)) : 1);
+    const strength = (ray, s) => shown * (ray.lost ? Math.max(ray.stopped ? 0.8 : 0.22, 1 - s / (170 * U)) : 1);
     function shineRays() {
       const lay = (x, y, v) => {
         x = Math.round(x);
@@ -1060,14 +1062,21 @@
         }
       }
     }
-    // The small jellyfish sleeps too. When it is its turn, gold runs around it as along the eye.
-    function paintPal() {
-      pal.light = got.pal || done ? 0.85 : round === 2 ? 0.3 : 0.1;
-      if (round !== 2 || got.pal) return;
-      for (let k = 0; k < 40; k++) {
-        const a = (k / 40) * TAU;
-        if (Math.sin(now * 1.6 - k * (TAU / 10)) > -0.2) behind(pal.core[0] + Math.cos(a) * pal.R * 1.55, pal.core[1] + Math.sin(a) * pal.R * 1.45, speck[0]);
-      }
+    // In the last round each of the two goals has a ring, which is lit while the light is there.
+    function paintGoals() {
+      pal.light = got.pal || done ? 0.85 : round === 2 ? 0.5 : 0.12;
+      if (round !== 2) return;
+      const ring = (x, y, a, b, lit) => {
+        for (let k = 0; k < 96; k++) {
+          const at = (k / 96) * TAU;
+          if (!lit && (k % 8 > 4)) continue;
+          const [c, s] = [Math.cos(at), Math.sin(at)];
+          behind(x + c * a, y + s * b, lit ? speck[1] : Math.sin(now * 2 - k * 0.2) > 0.3 ? speck[0] : ember[6]);
+          if (lit) behind(x + c * (a + 1), y + s * (b + 1), speck[0]);
+        }
+      };
+      ring(...pal.core, pal.R * 1.6, pal.R * 1.5, got.pal);
+      ring(giant.x, giant.y + giant.b * 0.2, giant.a * 1.16, giant.b * 1.1, got.eye);
     }
 
     // ---- the sea around them ------------------------------------------------------
@@ -1086,7 +1095,7 @@
     function worms() {
       for (const o of floor.worms) {
         const out = smooth(1.1 + 0.03 * o.turn, 2, gain);
-        const base = 1 + out * 2.6 + haloAt(o.x, o.y) * 2 + beamAt(o.x, o.y) * 2;
+        const base = 0.4 + out * 1.3 + haloAt(o.x, o.y) + beamAt(o.x, o.y) * 2;
         for (let k = 0; k < o.long * out; k++) {
           const u = k / o.long;
           const bend = Math.sin(now * 0.7 + o.turn + u * 2) * u * 2.2 + u * 1.5;
@@ -1472,12 +1481,12 @@
     // ---- what the page asks ---------------------------------------------------------
     let helped = 0;
     const HELP = [
-      ["tap creatures to lead the light to the eye", "follow the ray to where it gets lost, and turn that one"],
+      ["turn the creatures, lead the light to the eye", "tap the left or the right of one to turn it that way"],
       ["lead the light around the bone to the eye", "follow the ray to where it gets lost. you can drag them round too"],
-      ["light up the eye and the small jellyfish together", "the long one shines from both ends, one end for each of them"],
+      ["light both at once: the eye and the small jellyfish", "the long one shines from both ends, one end for each ring"],
     ];
     const NAMES = { angel: "one with wings", comb: "green one", salp: "striped one", fish: "little fish", squid: "squid", string: "long one" };
-    const TIMES = ["", "once", "twice", "three times", "four times", "five times", "six times", "seven times"];
+    const TIMES = ["", "once", "twice", "three times", "four times"];
     return {
       frame(t, dt, pointer) {
         now = t;
@@ -1528,7 +1537,7 @@
         paintWater();
         paintGiant(dt);
         farLights(slow);
-        paintPal();
+        paintGoals();
         for (const o of others) {
           o.draw(sum, lace, w, h, t);
           develop(o.box, true);
@@ -1550,26 +1559,26 @@
         const c = touched(x, y);
         if (!c) return ringFrom(x, y, 0.45);
         held = { c, x, y, dragged: false };
-        turn(c, -1);
+        turn(c, x < c.x ? -1 : 1);
       },
-      goal: () => ({ round, of: 3, part: round === 3 ? 1 : part }),
+      goal: () => ({ round, of: 3, part: won !== null || round === 3 ? 1 : part }),
       help(level) {
         helped = level;
-        if (round > 2) return "";
+        if (round > 2 || won !== null) return "";
         if (level < 2) return HELP[round][level];
         const next = playing() && nextStep();
-        return next ? `tap the ${NAMES[next.c.what]} ${TIMES[next.taps]}` : HELP[round][0];
+        return next ? `tap the ${NAMES[next.c.what]} ${TIMES[Math.abs(next.by)]}, on the ${next.by < 0 ? "left" : "right"}` : HELP[round][0];
       },
       demo() {
         const next = playing() && nextStep();
         if (!next) return null;
-        const { x, y } = next.c;
-        const way = [[x + 24, y + 22], [x + 1, y + 3]];
-        for (let n = 0; n < next.taps; n++) way.push([x + 1, y + 1, true], [x + 1, y + 1, false], [x + 2, y + 6]);
+        const x = next.c.x + Math.sign(next.by) * SIZE * 0.5, { y } = next.c;
+        const way = [[x + 24, y + 22], [x, y + 3]];
+        for (let n = 0; n < Math.abs(next.by); n++) way.push([x, y + 1, true], [x, y + 1, false], [x + 1, y + 6]);
         return way;
       },
       again() {
-        for (const c of crew) turn(c, ((c.start - c.face + 12) % 8) - 4);
+        for (const c of crew) turn(c, steps(c, c.start));
       },
     };
   }
