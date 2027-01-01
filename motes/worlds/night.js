@@ -30,15 +30,15 @@
   };
 
   // 3. A comet, three hoops, and two planets on their arms. `a` is where a planet stands in the first
-  // month and `per` how far it goes in one, in degrees. Only in month 9 a line gets through all.
+  // month and `per` how far it goes in one, in degrees. Month 4 leaves the widest way through all three.
   const YEAR = {
-    from: [-75.8, 6.1], speed: 60, start: 2, aim: -28, best: 9,
-    hoops: [[-18, 41], [44, 51], [51, 5]], ring: 10,
-    planets: [{ r: 30, a: 317.5, per: -30, pull: 48148, size: 9 }, { r: 60, a: 260, per: 30, pull: 42789, size: 8 }],
+    from: [-67.8, -34.3], speed: 60, start: 8, aim: 48, best: 4,
+    hoops: [[-5, -22], [18, 8], [33, 52]], ring: 10,
+    planets: [{ r: 35, a: 101, per: -60, pull: 44886, size: 9 }, { r: 49, a: 313, per: 30, pull: 44881, size: 8 }],
   };
 
   // 4. Rings of panes: green, violet or clear. At 0 notches each the rays have the right colours.
-  const ROSE = { bands: [[20, 37], [41, 58], [62, 79]], panes: ["gv..vg.....g", "g..v..gv.v.v", "vgg....gv.v."], start: [-3, -4, 3] };
+  const ROSE = { bands: [[19, 35], [38.5, 54.5], [58, 74]], panes: ["gv..vg.....g", "g..v..gv.v.v", "vgg....gv.v."], start: [-3, -4, 3] };
 
   // 5. The eleven lights, in the order of the one line through them, and pieces of rings in the way:
   // how far out, and from where to where in degrees.
@@ -63,7 +63,7 @@
     ["#0e1433", "#231c4c", "#40296c", "#653c92", "#8f58b8", "#b881d6", "#dcb2ee", "#f6e2ff"],
     ["#101c36", "#2a3a56", "#55657c", "#8b98a4", "#bcc4c2", "#e0e2d2", "#f6f4e2", "#ffffff"],
   ].map(ramp);
-  const GOLD = hex("#f5d391");
+
   const LAMPLIGHT = hex("#ffb45e");
   const STARLIGHT = hex("#8fb0ff");
   const [CREAM, HONEY, BRONZE, PALE, BLUE, RED, EDGE] = ["#fffbe6", "#f6c56a", "#a5744a", "#dbe6ff", "#8fb0e8", "#e0694a", "#060813"].map(ink);
@@ -154,6 +154,11 @@
           }
         }
       },
+      // Where a hand has been since the last picture: it may be quicker than the pictures.
+      trail(a, b) {
+        const n = Math.ceil(near(a, [b.x, b.y]) / 5) || 1;
+        return Array.from({ length: n }, (_, i) => [lerp(a[0], b.x, (i + 1) / n), lerp(a[1], b.y, (i + 1) / n)]);
+      },
       // The pixels from a to b, or along a circle.
       way(a, b) {
         const n = Math.max(1, Math.ceil(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) * u));
@@ -231,19 +236,22 @@
       wrong: (i) => wrap(off[i] / 12) * 12,
       again: () => ((off = [...start]), (held = null)),
       press(x, y) {
+        // one that still slides into its notch gets there at once
+        if (held) push(held.i, held.left ?? Math.round(held.total) - held.total);
+        off = off.map(Math.round);
         const i = find(x, y);
         held = i === null ? null : { i, last: angle(x, y), moved: 0, total: 0 };
       },
       // Gives true while everything lies in its notches.
       move(p, dt) {
-        if (held && p?.down) {
+        if (held && p && held.left === undefined) { // the last bit of the way counts too
           const now = angle(p.x, p.y);
           const by = wrap(now - held.last) * 12;
           held.last = now;
           held.moved += Math.abs(by);
           held.total += by;
           push(held.i, by);
-          return false;
+          if (p.down) return false;
         }
         if (held) {
           // To the nearest notch. Somebody who only taps means one notch.
@@ -462,7 +470,7 @@
     let used = []; // and the wires, one less
     const on = at.map(() => 0); // how brightly each burns, for the picture
     const pop = at.map(() => 9); // seconds since it turned over, and which way
-    let drag = false;
+    let drag = false; // or where the hand was in the last picture
     let shake = 0; // seconds left of a no
     let puff = null;
 
@@ -537,7 +545,7 @@
       },
       press(x, y) {
         const i = pick(x, y, 16);
-        drag = true;
+        drag = [x, y];
         if (i >= 0 && !go(i)) {
           shake = 0.4;
           plate.tell("bad");
@@ -564,8 +572,11 @@
       draw(t, dt, p) {
         if (!p?.down) drag = false;
         if (drag && !this.solved) {
-          const i = pick(p.x, p.y, TOUCH);
-          if (i >= 0) go(i);
+          for (const q of plate.trail(drag, p)) {
+            const i = pick(...q, TOUCH);
+            if (i >= 0 && !lit.every(Boolean)) go(i);
+          }
+          drag = [p.x, p.y];
         }
         if (!this.solved && lit.every(Boolean)) this.solved = true;
         shake = Math.max(0, shake - dt);
@@ -627,6 +638,7 @@
   const SEASON = MONTHS.map((c) => ramp([mix(hex(c), hex("#0a1026"), 0.86), mix(hex(c), hex("#141a38"), 0.55), mix(hex(c), hex("#2a2438"), 0.2), hex(c)]));
   const STEPS = 230;
   const DT = 1 / 50;
+  const SLOW = 0.9; // how much slower than that the comet flies in the end
   function yearBoard(plate) {
     const { far, turn, data, base } = plate;
     const { from, hoops, planets, ring, speed } = YEAR;
@@ -685,6 +697,7 @@
 
     return {
       solved: false,
+      get won() { return flight !== null; },
       again() {
         [month, aim, held, flight] = [YEAR.start, YEAR.aim / 360, null, null];
       },
@@ -704,10 +717,11 @@
       demo() {
         const off = Math.round(wrap((YEAR.best - month) / 12) * 12);
         if (off) return Array.from({ length: 9 }, (_, k) => [...polar(92, 0.6 + (off / 12) * (k / 8)), true]);
-        return [0, 1, 2, 3, 4].map((k) => [from[0] + 52 * Math.cos(lerp(aim, best, k / 4) * TAU), from[1] + 52 * Math.sin(lerp(aim, best, k / 4) * TAU), true]);
+        const [x, y] = polar(52, best);
+        return [[...from, true], [from[0] + x, from[1] + y, true]];
       },
       draw(t, dt, p) {
-        if (held && p?.down && flight === null) {
+        if (held && p && flight === null) {
           if (held === "year") {
             const now = angle(p.x, p.y);
             month += wrap(now - last) * 12;
@@ -715,9 +729,8 @@
           } else if (near([p.x, p.y], from) > 7) {
             aim = clamp(wrap(angle(p.x - from[0], p.y - from[1])), -0.23, 0.23);
           }
-        } else if (held) {
-          held = null;
         }
+        if (held && !p?.down) held = null;
         if (held !== "year") month += (Math.round(month) - month) * (1 - Math.exp(-dt * 14));
         path = fly(month, aim);
         const now = passes(path);
@@ -727,10 +740,9 @@
         if (flight === null && now === 3 && (held ? quiet > 0.7 : quiet > 0.25)) [flight, held] = [0, null];
         if (flight !== null) {
           flight += dt;
-          const k = flight / DT / 1.7;
-          if (k > path.way.length + 14) this.solved = true;
+          if (flight / DT / SLOW > Math.max(...path.when) + 10) this.solved = true; // and it flies on
         }
-        const fly_ = flight === null ? -1 : Math.floor(flight / DT / 1.7);
+        const fly_ = flight === null ? -1 : Math.floor(flight / DT / SLOW);
 
         data.set(base);
         // the year, painted in enamel on the rim
@@ -813,6 +825,7 @@
   }
 
   // ---- 4. rays that take on colours, and jewels that want them --------------------
+  const JEWEL = ["#f5d391", "#54e08a", "#a86cf0", "#fff6e0"].map(hex);
   function roseBoard(plate) {
     const { far, turn, data, base } = plate;
     const { bands } = ROSE;
@@ -823,10 +836,13 @@
     const dust = makeDust(plate, 50, 9);
     const light = [0, 1, 2, 3].map(() => new Int8Array(720)); // what colour the light has after each ring, -1 for none
     const right = goal.map(() => 0);
+    const lit = goal.map(() => 0); // the same, gliding
     let hits = 0;
     let hold = 0;
     const sector = (a) => ((a - 0.75) * 12 + 24.5) % 12; // one is in the middle above
-    const pane = (k, a) => (((sector(a) - rings.off[k]) % 12) + 12) % 12;
+    const pane = (k, s) => (((s - rings.off[k]) % 12) + 12) % 12;
+    const place = turn.map(sector); // the sector and the direction of each pixel
+    const way = Uint16Array.from(turn, (a) => Math.min(719, a * 720));
     const fits = () => goal.reduce((n, _, i) => n + (right[i] > 0 ? 1 : 0), 0);
     const wrong = () => [0, 1, 2].filter((i) => Math.abs(rings.wrong(i)) > 0.3);
 
@@ -838,7 +854,7 @@
         const a = (i + 0.5) / 720;
         let c = 0;
         for (let k = 0; k < 3; k++) {
-          const s = pane(k, a);
+          const s = pane(k, sector(a));
           if (Math.abs((s % 1) - 0.5) > 0.44) c = -1; // the lead between two panes
           if (c >= 0) c |= panes[k][Math.floor(s)];
           light[k + 1][i] = c;
@@ -859,7 +875,7 @@
       help(level) {
         const off = wrong();
         if (level > 1 && off.length) return rings.say(off[0]);
-        return ["turn the rings until every jewel gets its colour", "green and violet together make white. three white jewels lie side by side"][Math.min(1, level)];
+        return ["turn the rings so every jewel gets its colour", "green and violet together make white. three white jewels lie side by side"][Math.min(1, level)];
       },
       demo() {
         const off = wrong();
@@ -877,15 +893,17 @@
         data.set(base);
         air.forEach((list, k) => {
           for (const i of list) {
-            const c = light[k][(turn[i] * 720) | 0];
+            const c = light[k][way[i]];
             const r = far[i];
             const [x, y] = [i % plate.D, (i / plate.D) | 0];
             if (c < 0) data[i] = enamel(0.16, x, y);
             else if (k === 0) data[i] = RAYS[0](1.06 - r / 34, x, y);
             else if (k < 3) data[i] = RAYS[c](c === 3 ? 0.84 : c ? 0.66 : 0.3, x, y);
-            // where a jewel has its colour the whole ray lights up
-            else if (right[Math.floor((sector(turn[i]) + 12) % 12)]) data[i] = RAYS[c]((c === 3 ? 0.98 : 0.86) - (r - 80) * 0.01, x, y);
-            else data[i] = RAYS[c](c === 3 ? 0.56 : c ? 0.4 : 0.22, x, y);
+            // What a jewel gets ends at a closed shutter in front of it. When that is what it wants, the
+            // shutter opens and the ray goes on to the rim.
+            else if (right[place[i] | 0]) data[i] = RAYS[c]((c === 3 ? 0.96 : 0.82) - (r - 76) * 0.012, x, y);
+            else if (r < 80) data[i] = RAYS[c](c === 3 ? 0.8 : c ? 0.6 : 0.28, x, y);
+            else data[i] = r < 80.9 || r > 83 ? (r < 84 ? EDGE : enamel(0.2 - (r - 84) * 0.006, x, y)) : metal(0.4, 0.42 + 0.25 * fans(turn[i], 0.13, 6), x, y);
           }
         });
         bands.forEach(([a, b], k) => {
@@ -894,31 +912,40 @@
             const i = rings.list[k][n];
             const [x, y] = [i % plate.D, (i / plate.D) | 0];
             const e = (far[i] - a) / (b - a);
-            const s = pane(k, turn[i]);
+            const s = pane(k, place[i]);
             const side = (0.5 - Math.abs((s % 1) - 0.5)) * far[i] * 0.52; // hundredths to the lead
             if (e < 0.13 || e > 0.87 || side < 0.9) {
               data[i] = e < 0.03 || e > 0.97 || (side > 0.55 && side < 0.9) ? EDGE : metal(cold[n], warm[n] + 0.08, x, y);
               continue;
             }
             const c = panes[k][Math.floor(s)];
-            const before = light[k][(turn[i] * 720) | 0] >= 0 ? 1 : 0;
+            const before = light[k][way[i]] >= 0 ? 1 : 0;
             const sheen = smooth(0.25, 0, Math.abs(e - 0.3)) * 0.12 + 0.14 * fans(turn[i], 0.84, 12);
             if (c) data[i] = RAYS[c](0.4 + before * 0.16 + sheen - e * 0.1, x, y);
-            else data[i] = light[k][(turn[i] * 720) | 0] > 0 ? RAYS[light[k][(turn[i] * 720) | 0]](0.3 + sheen, x, y) : enamel(0.34 + sheen * 1.4, x, y);
+            else data[i] = light[k][way[i]] > 0 ? RAYS[light[k][way[i]]](0.3 + sheen, x, y) : enamel(0.34 + sheen * 1.4, x, y);
           }
         });
         if (!this.solved) rings.edges(t, p);
         bulb(plate, 0, 0, 7.5 * plate.u, 1, t);
         goal.forEach((g, i) => {
-          const [x, y] = polar(90.5, i / 12 + 0.75);
-          const fit = right[i];
-          plate.disc(x, y, 9.6 * plate.u, (a, b, d, px, py) => {
-            if (d > 0.9) return EDGE;
-            if (d > 0.7) return metal(0.3 - b * 0.2, fit ? 0.95 - b * 0.12 : 0.34 - b * 0.16, px, py);
-            // cut like a stone: a flat table, and facets around it
-            const facet = Math.max(Math.abs(a), Math.abs(b), (Math.abs(a) + Math.abs(b)) * 0.72) < 0.34 ? 0.1 : (-a - b) * 0.3;
-            return RAYS[g]((fit ? (g === 3 ? 1.05 : 0.84) : g === 3 ? 0.74 : 0.56) + facet, px, py);
+          const [x, y] = polar(91.5, i / 12 + 0.75);
+          lit[i] = clamp(lit[i] + (right[i] ? dt * 7 : -dt * 7));
+          const r = Math.max(4.6, 7.8 * plate.u);
+          if (lit[i] < 0.5) {
+            // empty: a dark stone with only its edge in the colour it wants
+            plate.disc(x, y, r, (a, b, d, px, py) => (d > 0.92 ? EDGE : d > 0.55 ? RAYS[g]((g === 3 ? 0.84 : 0.62) - (a + b) * 0.1, px, py) : enamel(0.06 - (a + b) * 0.12, px, py)));
+            return;
+          }
+          // lit: gold around it, cut like a stone with a flat table, and a glint
+          plate.halo(x, y, r * 2.3, JEWEL[g], 0.55);
+          plate.disc(x, y, r + 1.2, (a, b, d, px, py) => {
+            if (d > 0.93) return EDGE;
+            if (d > 0.74) return metal(0.3, 0.9 - b * 0.1, px, py);
+            const table = Math.max(Math.abs(a), Math.abs(b), (Math.abs(a) + Math.abs(b)) * 0.72) < 0.4;
+            return RAYS[g]((g === 3 ? 0.96 : 0.8) + (table ? 0.14 : (-a - b) * 0.16), px, py);
           });
+          const glint = Math.round(r * (0.55 + 0.25 * Math.sin(t * 2 + i * 1.7)));
+          for (let k = -glint; k <= glint; k++) for (const [a, b] of [[k, 0], [0, k]]) plate.dot(x + a / plate.u, y + b / plate.u, CREAM);
         });
         dust(t, (x, y) => {
           const r = Math.hypot(x, y);
@@ -948,7 +975,7 @@
       at.map((b, j) => i !== j && at.every((q, k) => k === i || k === j || beside(q, a, b) >= 11) && !walls.some((w) => w.some((q) => beside(q, a, b) < 3.5)))
     );
     let line = [];
-    let drag = false;
+    let drag = false; // or where the hand was in the last picture
     let no = null; // { a, b, at, age } of a line that could not be drawn
     let cold = at.map(() => false); // lights that cannot be reached any more
     const pop = at.map(() => 9);
@@ -1063,14 +1090,14 @@
         check();
       },
       press(x, y) {
-        drag = true;
+        drag = [x, y];
         const i = pick(x, y, 17);
         if (i >= 0 && !go(i, true)) plate.tell("bad");
       },
       part: () => line.length / N,
       help(level) {
         if (level === 0) return line.length ? "one line through all eleven lights, never crossing itself" : "one line through eleven lights. begin at a square one";
-        if (level === 1) return "a light that shivers has too few ways left. then go back";
+        if (level === 1) return "if a light shivers, it has too few ways left. then go back";
         if (!line.length) return "begin at a square one";
         const { back } = next();
         return back ? `no way through from here. draw back ${NUMBER[Math.min(6, back)]} ${back === 1 ? "light" : "lights"}` : "on to the light the hand shows";
@@ -1084,8 +1111,11 @@
         come += dt;
         if (!p?.down) drag = false;
         if (drag && !this.solved) {
-          const i = pick(p.x, p.y, TOUCH);
-          if (i >= 0) go(i, false);
+          for (const q of plate.trail(drag, p)) {
+            const i = pick(...q, TOUCH);
+            if (i >= 0 && line.length < N) go(i, false);
+          }
+          drag = [p.x, p.y];
         }
         if (!this.solved && line.length === N) this.solved = true;
         data.set(base);
@@ -1186,6 +1216,11 @@
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
+        if (x & 1 || y & 1) { // every second pixel is enough, the pattern of the colours hides it
+          const k = (y & ~1) * w + (x & ~1);
+          [milk[i], plain[i]] = [milk[k], plain[k]];
+          continue;
+        }
         // the Milky Way, from the lower left to the upper right, with a dark rift in it
         const [dx, dy] = [(x - cx) / 100, (y - cy) / 100];
         const across = upright ? dx * 0.94 - dy * 0.34 : dx * 0.5 + dy * 0.87 + 0.15;
@@ -1536,7 +1571,11 @@
       const OF = BOARDS.length;
 
       let round = done ? OF : clamp(from, 0, OF - 1);
-      let board = done ? null : BOARDS[round](plate);
+      const begin = () => {
+        const b = BOARDS[round](plate);
+        return [b, b.part()];
+      };
+      let [board, empty] = done ? [null, 0] : begin(); // empty: the part of it that is right from the start
       let cheer = null; // seconds since a board was solved
       let flip = null; // from 0 to 1 while the face turns over
       let end = done ? 99 : null; // seconds since the last one was solved
@@ -1593,7 +1632,7 @@
         if (flip !== null) {
           const before = flip;
           flip += dt / FLIP;
-          if (before < 0.5 && flip >= 0.5) board = BOARDS[round](plate);
+          if (before < 0.5 && flip >= 0.5) [board, empty] = begin();
           if (flip >= 0.5) board.draw(t, dt, null);
           if (flip >= 1) flip = null;
         }
@@ -1674,14 +1713,19 @@
         press(x, y) {
           if (quiet()) board.press(...local(x, y));
         },
-        goal: () => ({ round, of: OF, part: round === OF ? 1 : quiet() ? board.part() : 0 }),
-        help: (n) => (quiet() ? board.help(n) : ""),
+        // A board that is won stays full until the next one lies there.
+        goal() {
+          if (round === OF) return { round, of: OF, part: 1 };
+          if (!quiet()) return { round: round - 1, of: OF, part: 1 };
+          return { round, of: OF, part: board.won ? 1 : clamp((board.part() - empty) / (1 - empty), 0, 0.97) };
+        },
+        help: (n) => (quiet() && !board.won ? board.help(n) : ""),
         demo(n) {
-          const way = quiet() ? board.demo(n) : null;
+          const way = quiet() && !board.won ? board.demo(n) : null;
           return way && way.map(([x, y, down]) => [cx + (x * B) / 100, cy + (y * B) / 100, down]);
         },
         again() {
-          if (quiet()) board.again();
+          if (quiet() && !board.won) board.again();
         },
       };
     },
