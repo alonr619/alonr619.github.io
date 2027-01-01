@@ -2,7 +2,7 @@
 // wander over the sky in three dimensions, with a ray standing on every point of them; the snow,
 // the ice and the water take their light from whatever those ribbons do.
 // The puzzle: a skier with a head lamp is high on the far slope, and along the way home stand
-// lanterns that only burn in light of their own colour. Three times the visitor hangs curtains
+// lanterns that only burn in light of their own colour. Four times the visitor hangs curtains
 // of northern lights so that what falls from them reaches every lantern.
 (function () {
   const { clamp, lerp, smooth, random, hex, pack, BAYER, screen } = MOTES.tools;
@@ -40,6 +40,7 @@
   ];
   const DARK = ["#03060c", "#050b14", "#08121d", "#0c1b28", "#122634", "#1a3542"]; // rock and needles
   const WARM = ["#33201f", "#6b3a22", "#b4581f", "#ee8a2c", "#ffc765", "#fff0b8"]; // the cabin's light
+  const WRONG = "#b0443f"; // the rim of a lantern in the wrong light
   const LAMP = ["#f5d391", "#fffae6", "#a98f66"]; // gold, the light itself, and gold that breathes out
   // The glass of a lantern, [empty, its rim, burning]: green, violet, and both at once
   const GLASS = {
@@ -48,23 +49,26 @@
     w: ["#31475c", "#a3b8bf", "#fdfdf2"],
   };
 
-  // ---- the three rounds ----------------------------------------------------
-  // lanterns: from left to right, two places apart: g wants green, v violet, w both at once.
-  // curtains, from the highest to the lowest: [colour, cut, place]. In the cut every letter is as
-  // wide as two places: # is light and . a gap. The place is where its left end hangs at first.
-  // rope: pushing one curtain two places pulls its neighbours one place the other way.
-  // Every position was tried out: each curtain of a solution has two places, and no other way works.
+  // ---- the four rounds ----------------------------------------------------
+  // lanterns: from left to right: g wants green, v violet, w both at once.
+  // curtains, from the highest to the lowest: [colour, cut, place]. Every letter of the cut is as
+  // wide as the way from one lantern to the next: # is light and . a gap. The place is the lantern
+  // that its left end hangs over at first.
+  // rope: pulling a curtain by two lanterns moves its neighbours one lantern the other way.
+  // Every position was tried out: each round has one solution, and it can be reached from everywhere.
   const ROUNDS = [
-    { lanterns: "ggg", curtains: [["g", "###", 4]], rope: false },
-    { lanterns: "ggvgw", curtains: [["v", "#.#", -2], ["g", "##.##", -5]], rope: false },
-    { lanterns: "vgvwwgg", curtains: [["g", "#..#", 7], ["v", "#.###", 3], ["g", "#..###", -3]], rope: true },
+    { lanterns: "ggg", curtains: [["g", "###", 2]], rope: false },
+    { lanterns: "ggvgw", curtains: [["v", "#.#", -1], ["g", "##.##", -2]], rope: false },
+    { lanterns: "gvwg", curtains: [["v", "##", 1], ["g", "#.##", -3]], rope: true },
+    { lanterns: "vgvwwgg", curtains: [["g", "#..#", 6], ["v", "#.###", -1], ["g", "#..###", -2]], rope: true },
   ];
-  const ROOM = 5; // places that a curtain can go beyond the lanterns on both sides
+  const ROOM = 3; // lanterns that a curtain can go beyond the row on both sides
   // What the page says in each round: what to do, and how to think about it
   const WORDS = [
     ["drag the green light over the three lanterns", "the light falls straight down: hang it above the lanterns"],
     ["give every lantern the light of its colour", "two-coloured lanterns need both lights, one on top of the other"],
-    ["one rope moves all three: light every lantern", "pushing a curtain pulls its neighbours half as far the other way"],
+    ["pull one curtain and its neighbour slides half as far back", "pull one a little too far: the other one pulls it back"],
+    ["pull one curtain and its neighbours slide half as far back", "the lamp above fills when you pull the right way"],
   ];
   const COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven"];
 
@@ -328,44 +332,47 @@
       const crest = (x) => cabin.y - shore * 0.045 * smooth(tip + 5, tip + 90, x) + hills(x / 31, 5) * 1.5;
 
       // Each round is one leg of the way down, with its lanterns in a row: the slope to the left,
-      // the slope to the right, and the ice. `left` is the left end of place 0.
-      const PLACE = upright ? Math.round(w * 0.036) : Math.round(shore * 0.054);
+      // the slope to the right, back to the left, and the ice. `left` is the left end of the place of
+      // the first lantern, and STEP is from one lantern to the next.
+      const STEP = 2 * (upright ? Math.round(w * 0.036) : Math.round(shore * 0.054));
       const peak = PEAKS[0][0] * w;
       const door = cabin.x + 14;
       const yard = cabin.x + 29; // open snow beside the cabin, where one can see the sky
       const rounds = ROUNDS.map(({ lanterns, curtains, rope }, n) => {
         const left = Math.round([
-          peak + shore * 0.03 - PLACE * 4.5,
-          peak - shore * (upright ? 0.1 : 0.29) - PLACE * 0.5,
-          cabin.x + (upright ? 1 : -4) - PLACE * 12.5,
+          peak + shore * 0.03 - STEP * 2.5,
+          peak - shore * (upright ? 0.1 : 0.29) - STEP * 0.5,
+          peak - shore * (upright ? 0.08 : 0.25) - STEP * 0.5,
+          cabin.x + (upright ? 1 : -4) - STEP * 6.5,
         ][n]);
         // how far down the lanterns on the left and on the right are
-        const [a, b] = [[0.76, 0.705], [0.87, 0.935], [1 + 4 / shore, (ground + 1) / shore]][n];
+        const [a, b] = [[0.745, 0.7], [0.815, 0.865], [0.965, 0.935], [1 + 4 / shore, (ground + 1) / shore]][n];
         const last = lanterns.length - 1;
         const posts = [...lanterns].map((need, i) => ({
           need,
-          x: left + Math.floor((i * 2 + 0.5) * PLACE),
-          y: Math.round(shore * (lerp(a, b, i / last) + (n < 2 ? 0.012 * Math.sin(i * 2.2) : 0))),
+          x: left + (i + 0.5) * STEP,
+          y: Math.round(shore * (lerp(a, b, i / last) + (n < 3 ? 0.01 * Math.sin(i * 2.2) : 0))),
           at: 0, // where on the way it stands
           state: "", // what it gets
           lit: 0, // how brightly it burns, and how upset it is
           upset: 0,
         }));
         const hung = curtains.map(([colour, cut, place], i) => {
-          const low = curtains.length === 1 ? 0.53 : lerp(curtains.length === 2 ? 0.38 : 0.29, 0.55, i / (curtains.length - 1));
-          return { colour, cut, start: place, place, shown: place, low: shore * low, near: 0 };
+          const low = [0.53, lerp(0.4, 0.55, i), lerp(0.37, 0.57, i / 2)][curtains.length - 1];
+          return { colour, cut, start: place, place, shown: place, low: shore * low, near: 0, frilly: i === 2 };
         });
-        return { lanterns, left, posts, rope, curtains: hung, most: (lanterns.length + ROOM / 2) * 2 };
+        return { lanterns, left, posts, rope, curtains: hung, most: lanterns.length + ROOM };
       });
-      const [one, two, three] = rounds.map((r) => r.posts.map((p) => [p.x, p.y + 1]));
+      const [one, two, three, four] = rounds.map((r) => r.posts.map((p) => [p.x, p.y + 1]));
       const legs = [
         [peak + shore * 0.095, shore * 0.685],
         ...one.reverse(),
-        [lerp(one.at(-1)[0], two[0][0], 0.5) - shore * 0.05, shore * 0.82],
+        [lerp(one.at(-1)[0], two[0][0], 0.5) - shore * 0.05, shore * 0.78],
         ...two,
-        [two.at(-1)[0] + shore * 0.02, shore * 0.955],
-        [lerp(two.at(-1)[0], three[0][0], 0.5), shore * 0.985],
-        ...three,
+        [two.at(-1)[0] + shore * 0.03, shore * 0.9],
+        ...three.reverse(),
+        [lerp(three.at(-1)[0], four[0][0], 0.5), shore * 0.99],
+        ...four,
         [yard, ground + 2],
       ];
       const path = follow(legs, (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]));
@@ -1038,23 +1045,24 @@
       let held = null; // { curtain, x, places } while one is being dragged
       let pressed = false; // was the pointer down a moment ago?
       let last = null; // the curtain that was touched last
+      let told = null; // the curtain that the hint on the page is about
 
       // Where a curtain hangs in the picture: the left end of letter k of its cut
-      const endOf = (r, c, k) => r.left + (c.shown + k * 2) * PLACE;
+      const endOf = (r, c, k) => r.left + (c.shown + k) * STEP;
       // What lantern i gets if the curtains hang in these places: "", "g", "v" or "w"
       const gets = (r, places, i) => {
         let [g, v] = [false, false];
         r.curtains.forEach((c, n) => {
-          if (c.cut[Math.floor((i * 2 - places[n]) / 2)] !== "#") return;
+          if (c.cut[i - places[n]] !== "#") return;
           if (c.colour === "g") g = true;
           else v = true;
         });
         return g && v ? "w" : g ? "g" : v ? "v" : "";
       };
       const right = (r, places) => r.posts.filter((p, i) => gets(r, places, i) === p.need).length;
-      const fits = (r, places) => places.every((p, n) => p >= -ROOM && p + r.curtains[n].cut.length * 2 <= r.most);
-      // The places after curtain n was pushed `by` steps, or as many of them as there is room for.
-      // On the rope a step is two places.
+      const fits = (r, places) => places.every((p, n) => p >= -ROOM && p + r.curtains[n].cut.length <= r.most);
+      // The places after curtain n was pushed `by` times, or as often as there is room for. On the
+      // rope it goes two lanterns at a time.
       const push = (r, places, n, by) => {
         for (let i = 0; i < Math.abs(by); i++) {
           const next = places.map((p, m) => {
@@ -1067,36 +1075,38 @@
         return places;
       };
 
-      // All the ways to solve each round
+      // How many pushes each position is away from the solution, for every position that there is:
+      // counted outwards from the solution, so a good push can always be found.
       for (const r of rounds) {
-        r.solutions = [];
+        let edge = [];
         const all = (places) => {
-          if (places.length === r.curtains.length) {
-            if (fits(r, places) && right(r, places) === r.posts.length) r.solutions.push(places);
-          } else for (let p = -ROOM; p < r.most; p++) all([...places, p]);
+          if (places.length < r.curtains.length) for (let p = -ROOM; p < r.most; p++) all([...places, p]);
+          else if (fits(r, places) && right(r, places) === r.posts.length) edge.push(places);
         };
         all([]);
+        r.away = new Map(edge.map((places) => [places.join(), 0]));
+        for (let away = 1; edge.length; away++) {
+          edge = edge.flatMap((places) => places.flatMap((_, n) => [push(r, places, n, -1), push(r, places, n, 1)])).filter((places) => {
+            const known = r.away.has(places.join());
+            if (!known) r.away.set(places.join(), away);
+            return !known;
+          });
+        }
       }
-      // The next good push: { n, by, lanterns }, `by` in steps. On the rope the pushes that lead to
-      // a solution follow from how far off everything is, and the biggest comes first.
+      // The next good push: curtain n, `by` so many lanterns, as far as it helps. The longest one.
       const nextPush = (r) => {
-        const places = r.curtains.map((c) => c.place);
-        let best = null;
-        for (const solution of r.solutions) {
-          const off = solution.map((p, n) => p - places[n]);
-          const [a, b, c] = off;
-          const pushes = r.rope ? [(3 * a + 2 * b + c) / 4, (a + 2 * b + c) / 2, (a + 2 * b + 3 * c) / 4] : off;
-          if (pushes.some((p) => p % 1)) continue;
-          const sum = pushes.reduce((s, p) => s + Math.abs(p), 0);
-          if (!best || sum < best.sum) best = { sum, pushes };
+        const start = r.curtains.map((c) => c.place);
+        let best = { by: 0 };
+        for (const n of start.keys()) {
+          for (const way of [-1, 1]) {
+            let [places, next] = [start, start];
+            do [places, next] = [next, push(r, next, n, way)];
+            while (r.away.get(next.join()) < r.away.get(places.join()));
+            const by = places[n] - start[n];
+            if (Math.abs(by) > Math.abs(best.by)) best = { n, by };
+          }
         }
-        if (!best) return null;
-        const order = best.pushes.map((by, n) => ({ n, by })).sort((p, q) => Math.abs(q.by) - Math.abs(p.by));
-        for (const { n, by } of order) {
-          const step = (push(r, places, n, by)[n] - places[n]) / (r.rope ? 2 : 1);
-          if (step) return { n, by: step, wide: step * (r.rope ? 2 : 1) * PLACE };
-        }
-        return null;
+        return best;
       };
 
       // Which curtain is meant at x, y: in the sky the one whose lower edge comes next below, on
@@ -1108,11 +1118,12 @@
           const [a, b] = [endOf(r, c, 0), endOf(r, c, c.cut.length)];
           if (x < a - 10 || x > b + 10) continue;
           let far;
-          if (y < low + 12) far = y < c.low + 5 ? c.low + 5 - y : (y - c.low) * 2;
+          if (y < low + 12) far = y < c.low + 3 ? c.low + 3 - y : (y - c.low) * 2;
           else {
             far = c === last ? -1 : 0;
-            if (c.cut[Math.floor((x - a) / PLACE / 2)] !== "#") far += 20;
+            if (c.cut[Math.floor((x - a) / STEP)] !== "#") far += 20;
           }
+          if (c === told) far -= 12; // the one that the hint names is easier to get
           if (far < near) [best, near] = [c, far];
         }
         return best;
@@ -1129,16 +1140,18 @@
         const over = held?.c || (pointer && whose(r, pointer.x, pointer.y));
         let lean = 0;
         if (held) {
-          const step = PLACE * (r.rope ? 2 : 1);
-          const by = Math.round((pointer.x - held.x) / step);
+          const size = r.rope ? 2 : 1;
+          const far = (pointer.x - held.x) / STEP;
           const n = r.curtains.indexOf(held.c);
-          const places = push(r, held.places, n, by);
-          const moved = places[n] - held.places[n];
-          lean = clamp((pointer.x - held.x) / PLACE - moved, -1, 1) * 0.35;
+          const places = push(r, held.places, n, Math.round(far / size));
+          lean = clamp(far - places[n] + held.places[n], -1, 1) * 0.35;
           r.curtains.forEach((c, m) => (c.place = places[m]));
+          held.way = Math.abs(far) > 0.25 ? Math.sign(far) : 0;
         }
-        for (const c of r.curtains) {
-          const to = c.place + (c === held?.c ? lean : 0);
+        const at = held && r.curtains.indexOf(held.c);
+        for (const [n, c] of r.curtains.entries()) {
+          const beside = held && r.rope && Math.abs(n - at) === 1;
+          const to = c.place + (c === held?.c ? lean : beside ? -lean / 2 : 0);
           c.shown += (to - c.shown) * Math.min(1, dt * 16);
           c.near += ((c === over ? (held ? 1 : 0.7) : 0) - c.near) * Math.min(1, dt * 8);
         }
@@ -1161,26 +1174,29 @@
         if (!quiet && came) sing(lit);
         else if (!quiet && wrong) tell("bad");
         r.lit = lit;
+        // How much is left: pushes, and a little less for every lantern, so that a right push always
+        // brings it down, whatever the lanterns do on the way.
+        r.todo = r.away.get(places.join()) + 0.5 * (1 - lit / r.posts.length);
       };
 
       // The glass of the lanterns as inks
       const glass = Object.fromEntries(Object.entries(GLASS).map(([k, v]) => [k, inks(v)]));
 
-      // A curtain: rays on every pixel of its lower edge, and the same again a little behind, so
+      // A curtain, the third one with a zigzag edge, as there are two green ones: rays on every pixel of its lower edge, and the same again a little behind, so
       // that each piece is a fold with a back.
-      const hem = (c, x, t) => c.low + wave(0, x * 0.03 + c.low) * 3 + wave(1, x * 0.05 - t * 0.12 + c.low) * 2;
+      const hem = (c, x, t) =>
+        c.low + wave(0, x * 0.03 + c.low) * 2 + wave(1, x * 0.05 - t * 0.12 + c.low) * 1.5 - (c.frilly ? Math.abs((x % 7) - 3) : 0);
       const drawCurtain = (r, c, t, bright) => {
         const from = endOf(r, c, 0);
         const violet = c.colour === "v";
         for (let k = 0; k < c.cut.length; k++) {
           if (c.cut[k] !== "#") continue;
-          const a = Math.round(k * 2 * PLACE);
+          const a = k * STEP;
           const open = c.cut[k - 1] !== "#";
           const shut = c.cut[k + 1] !== "#";
-          const wide = 2 * PLACE;
-          for (let i = 0; i < wide; i++) {
+          for (let i = 0; i < STEP; i++) {
             const x = a + i;
-            const end = Math.min(open ? i : 99, shut ? wide - 1 - i : 99);
+            const end = Math.min(open ? i : 99, shut ? STEP - 1 - i : 99);
             const ray = clamp(0.5 + 0.5 * wave(3, x * 0.21 + t * 0.35 + c.low) + 0.35 * wave(2, x * 0.47 - t * 0.28) + 0.2 * wave(1, x * 0.9));
             const shine = (0.42 + 0.95 * ray * ray + (end < 2 ? 0.7 : 0) + c.near * 0.25) * bright * (violet ? 1.2 : 1);
             const long = shore * (0.34 + 0.2 * ray + 0.12 * wave(0, x * 0.06 + t * 0.1));
@@ -1206,14 +1222,15 @@
       const drawHems = (r, t) => {
         for (const c of r.curtains) {
           const from = Math.round(endOf(r, c, 0));
-          const gold = c.near > 0.3 || Math.sin(t * 2.2) > 0 ? lamp[0] : lamp[2];
-          const light = (x) => c.cut[Math.floor(x / PLACE / 2)] === "#";
-          for (let x = 0; x < c.cut.length * 2 * PLACE; x++) {
+          // Gold marks the curtain that one would take, or the one that the hint is about.
+          const mine = told ? told === c : c.near > 0.3;
+          const gold = mine || Math.sin(t * 2.2) > 0 ? lamp[0] : lamp[2];
+          const light = (x) => c.cut[Math.floor(x / STEP)] === "#";
+          for (let x = 0; x < c.cut.length * STEP; x++) {
             const y = Math.round(hem(c, x, t)) + 1;
-            if (light(x) ? x & 1 || c.near > 0.3 : x % 4 === 1) inSky(from + x, y, gold);
+            if (light(x) ? x & 1 || mine : x % 4 === 1) inSky(from + x, y, told && !mine ? glass[c.colour][1] : gold);
             // where the light falls: a dotted line down from both ends of each piece
             if (!light(x) || (light(x - 1) && light(x + 1))) continue;
-            const mine = c.near > 0.3; // this is the one that would be taken: gold all around
             for (let k = y + 3; k < shore && inSky(from + x, k, mine ? lamp[0] : glass[c.colour][1]); k += mine ? 2 : 3);
             if (!mine) continue;
             inSky(from + x, y + 1, lamp[0]);
@@ -1229,30 +1246,46 @@
       };
 
       // The rope runs from the right end of the first curtain over a star to the second, and from
-      // the left end of that one over another star to the third.
-      const drawRope = (r, t, bright) => {
-        const [a, b, c] = r.curtains;
-        const ends = (c, k) => [endOf(r, c, k), hem(c, k * 2 * PLACE, t) + 1];
-        const star = (x, [, y0], [, y1]) => [x, Math.round(lerp(y0, y1, 0.5)) - 4];
-        const [p, q] = [ends(a, a.cut.length), ends(b, b.cut.length)];
-        const [s, u] = [ends(b, 0), ends(c, 0)];
-        const far = (r.most + 0.5) * PLACE;
-        const turn = [star(Math.min(w - 7, r.left + far), p, q), star(Math.max(6, r.left - (ROOM + 0.5) * PLACE), s, u)];
-        for (const [n, [start, end]] of [[p, q], [s, u]].entries()) {
+      // the left end of that one over another star to the third. It is tight while one is pulled,
+      // and arrows show who goes where: a long one on the curtain that is pulled, short ones beside.
+      const drawRope = (r, t) => {
+        const ends = (c, k) => [endOf(r, c, k), hem(c, k * STEP, t) + 1];
+        const tight = !!held?.way;
+        for (let n = 0; n < r.curtains.length - 1; n++) {
+          const [a, b] = [r.curtains[n], r.curtains[n + 1]];
+          const [start, end] = n ? [ends(a, 0), ends(b, 0)] : [ends(a, a.cut.length), ends(b, b.cut.length)];
+          const x = n ? Math.max(6, r.left - (ROOM + 0.4) * STEP) : Math.min(w - 7, r.left + (r.most + 0.4) * STEP);
+          const turn = [Math.round(x), Math.round(lerp(start[1], end[1], 0.5)) - 3];
           let k = 0;
-          for (const [[x0, y0], [x1, y1]] of [[start, turn[n]], [turn[n], end]]) {
+          for (const [[x0, y0], [x1, y1]] of [[start, turn], [turn, end]]) {
             const long = Math.hypot(x1 - x0, y1 - y0);
-            for (; k < long; k += 4) dot(lerp(x0, x1, k / long), lerp(y0, y1, k / long), starry[bright > 0.5 ? ((k / 4) & 1) + 2 : 1]);
+            for (; k < long; k += tight ? 2 : 4) {
+              dot(lerp(x0, x1, k / long), lerp(y0, y1, k / long), tight ? lamp[0] : starry[((k / 4) & 1) + 2]);
+            }
             k -= long;
           }
-          const [x, y] = turn[n];
-          for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) dot(x + dx, y + dy, starry[dx || dy ? 3 : 4]);
-          for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) dot(x + dx, y + dy, starry[1]);
+          for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) dot(turn[0] + dx, turn[1] + dy, starry[dx || dy ? 3 : 4]);
+          for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) dot(turn[0] + dx, turn[1] + dy, starry[1]);
         }
+        if (!tight) return;
+        const at = r.curtains.indexOf(held.c);
+        r.curtains.forEach((c, n) => {
+          const far = Math.abs(n - at);
+          if (far > 1) return;
+          const way = far ? -held.way : held.way;
+          const long = far ? 7 : 14;
+          const y = Math.round(c.low) - 7;
+          const x = Math.round(endOf(r, c, c.cut.length / 2) - (way * long) / 2);
+          for (const [colour, fat] of [[dark[0], 1], [lamp[1], 0]]) {
+            for (let k = 0; k <= long; k++) for (let d = -fat; d <= fat + 1; d++) dot(x + k * way, y + d, colour);
+            for (let k = 0; k < 5 + fat; k++) for (let d = -k - fat; d <= k + 1 + fat; d++) dot(x + (long + 4 - k) * way, y + d, colour);
+          }
+        });
       };
 
       // A lantern on its post. Two colours in the glass mean that it wants both.
-      const SIZE = PLACE > 8 ? 10 : 8; // of the glass
+      const SIZE = STEP > 16 ? 10 : 8; // of the glass
+      const alarm = inks([WRONG])[0];
       const POST = shore < 150 ? 4 : 6;
       const drawPost = (post, t, dt) => {
         const { x, need, state } = post;
@@ -1283,12 +1316,18 @@
             let colour = glass[half][rim ? 1 : 0];
             if (good) colour = Math.hypot(c + 0.5 - SIZE / 2, r + 0.5 - SIZE / 2) < SIZE * 0.3 ? lamp[1] : glass[need][2];
             else if (both && state === half) colour = glass[half][2];
-            // light that it does not want flickers in the lower half of the glass
-            else if (state && !both && r >= SIZE / 2 && Math.sin(t * 5 + x) > -0.2) colour = glass[need === "g" ? "v" : "g"][2];
             dot(from + c, top + r, side || lid ? dark[0] : colour);
           }
         }
-        for (let c = 1; c < SIZE - 1; c++) dot(from + c, top - 2, dark[0]);
+        // In light that it does not want it stays dark, with a red rim.
+        const wrong = state && !good && need !== "w";
+        for (let c = wrong ? -1 : 1; c < SIZE + (wrong ? 1 : -1); c++) {
+          dot(from + c, top - 2, wrong ? alarm : dark[0]);
+          if (!wrong) continue;
+          dot(from + c, top + SIZE + 1, alarm);
+          dot(from - 2, top + c, alarm);
+          dot(from + SIZE + 1, top + c, alarm);
+        }
       };
       // The lanterns that have been lit stay on for good, in gold.
       const drawOld = (post, t) => {
@@ -1310,7 +1349,7 @@
         held = last = null;
         for (const c of rounds[round].curtains) c.shown = c.place = c.start;
         check(rounds[round], true);
-        rounds[round].given = rounds[round].lit; // these burn from the beginning
+        rounds[round].all = rounds[round].todo;
       };
       const play = (t, dt, pointer) => {
         const r = rounds[round];
@@ -1447,9 +1486,6 @@
       };
 
       const free = () => round === ROUNDS.length; // nothing left to solve
-      const name = (r, n) =>
-        `the ${r.curtains.length < 3 ? "" : ["top ", "middle ", "lowest "][n]}${r.curtains[n].colour === "g" ? "green" : "violet"} curtain`;
-
       return {
         frame(t, dt, pointer) {
           green.fill(0);
@@ -1484,7 +1520,7 @@
           glory = back ? smooth(0, 3, skier.there) * (1 - 0.8 * smooth(24, 44, skier.there)) : 0;
           const power = open ? 0.06 : Math.max(done || skier.there > 24 ? Math.max(drama(t), 0.22) : 0.06, glory * 1.25);
           for (const r of RIBBONS) {
-            const own = r.seed === 3 ? glory * 1.1 : open ? (r.seed === 1 ? round * 0.14 : 0) : lerp(r.calm, 1, power);
+            const own = r.seed === 3 ? glory * 1.1 : open ? (r.seed === 1 ? round * 0.1 : 0) : lerp(r.calm, 1, power);
             if (own > 0.01) drawRibbon(r, t * slow + 210, dt, own, power);
           }
           const r = rounds[Math.min(round, ROUNDS.length - 1)];
@@ -1504,8 +1540,8 @@
 
           for (const old of rounds.slice(0, round)) for (const post of old.posts) drawOld(post, t);
           if (open) {
-            if (r.rope) drawRope(r, t * slow, bright);
             if (!since && fresh > 0.4) drawHems(r, t);
+            if (r.rope && bright > 0.5) drawRope(r, t * slow);
             drawWay(r);
             for (const post of r.posts) drawPost(post, t, dt);
           }
@@ -1527,28 +1563,31 @@
         goal() {
           if (free()) return { round, of: ROUNDS.length, part: 1 };
           const r = rounds[round];
-          return { round, of: ROUNDS.length, part: since ? 1 : clamp((r.lit - r.given) / (r.posts.length - r.given)) };
+          return { round, of: ROUNDS.length, part: since ? 1 : clamp(1 - r.todo / r.all) };
         },
         help(level) {
+          told = null;
           if (free() || since) return "";
+          if (level < 2) return WORDS[round][level];
           const r = rounds[round];
-          const next = level > 1 && nextPush(r);
-          if (next) {
-            const far = Math.max(1, Math.round(Math.abs(next.wide) / PLACE / 2));
-            return `drag ${name(r, next.n)} ${COUNT[far]} lantern${far > 1 ? "s" : ""} to the ${next.by < 0 ? "left" : "right"}`;
-          }
-          return WORDS[round][Math.min(level, 1)];
+          // It waits until a curtain is let go before it thinks again.
+          if (!held || !r.advice) r.advice = nextPush(r);
+          const { n, by } = r.advice;
+          told = r.curtains[n];
+          const far = Math.abs(by);
+          const which = r.curtains.length < 3 ? "" : ["top ", "middle ", "lowest "][n];
+          const colour = told.colour === "g" ? "green" : "violet";
+          return `drag the ${which}${colour} curtain ${COUNT[far]} lantern${far > 1 ? "s" : ""} to the ${by < 0 ? "left" : "right"}`;
         },
-        demo(level) {
+        demo() {
           if (free() || since) return null;
           const r = rounds[round];
-          const next = nextPush(r);
-          if (!next) return null;
-          const c = r.curtains[next.n];
-          const pieces = [...c.cut].map((mark, k) => (mark === "#" ? endOf(r, c, k) + PLACE : -1));
+          const { n, by } = nextPush(r);
+          const c = r.curtains[n];
+          const pieces = [...c.cut].flatMap((mark, k) => (mark === "#" ? [endOf(r, c, k + 0.5)] : []));
           const x = pieces.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
-          const y = Math.round(c.low - 8);
-          return [[x, y - 14, false], [x, y, false], [x, y, true], [x + next.wide, y, true], [x + next.wide, y, false]];
+          const y = Math.round(c.low - 4);
+          return [[x, y - 14, false], [x, y, false], [x, y, true], [x + by * STEP, y, true], [x + by * STEP, y, false]];
         },
         again() {
           if (!free() && !since) begin();
