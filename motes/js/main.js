@@ -483,6 +483,7 @@
       if (inside.live) {
         watch(dt);
         ctx.drawImage(inside.live.canvas, 0, 0);
+        drawBits(dt);
         drawHand(dt);
       }
     } else {
@@ -580,10 +581,14 @@
       }
       say();
     }
+    sayWarmer(part, dt);
     if (part > puzzle.best + 0.01) [puzzle.best, puzzle.stuck] = [part, 0];
     else puzzle.stuck += dt;
     if (puzzle.level < STUCK.length && puzzle.stuck > STUCK[puzzle.level]) moreHelp();
-    const text = live.help?.(puzzle.level) || "";
+    const won = part >= 1 || round >= of; // now they celebrate, and nobody needs help
+    const text = (!won && live.help?.(puzzle.level)) || "";
+    $("help").hidden = won || (puzzle.level === STUCK.length && !live.demo);
+    $("reset").hidden = won || !live.again;
     if (text !== puzzle.text) $("hint").textContent = puzzle.text = text;
     const steps = $("steps");
     while (steps.childElementCount < of) steps.append(document.createElement("i"));
@@ -591,16 +596,54 @@
       const full = i < round ? 1 : i === round ? clamp(part) : 0;
       const now = `${Math.round(full * 100)}%`;
       if (lamp.full !== now) lamp.style.setProperty("--full", (lamp.full = now));
-      lamp.className = i < round ? "lit" : i === round ? "now" : "";
+      const state = i < round ? "lit" : i === round ? "now" : "";
+      if (lamp.state !== state) lamp.className = lamp.state = state;
       lamp.hidden = i >= of;
     });
     steps.setAttribute("aria-label", `round ${Math.min(round + 1, of)} of ${of}`);
+  }
+  // Warmer or colder, right where somebody is looking: gold sparks rise from the pointer when they
+  // have got further, and grey dust falls when it was a step back.
+  const bits = []; // { x, y, vx, vy, age, good }
+  function sayWarmer(part, dt) {
+    const p = puzzle;
+    p.was ??= part;
+    p.rest = Math.max(0, (p.rest ?? 0) - dt);
+    const way = part - p.was;
+    if (Math.abs(way) < 0.06) {
+      if (!p.rest) p.was += way * Math.min(1, dt * 0.6); // what creeps is not worth a word
+      return;
+    }
+    if (p.rest) return;
+    [p.was, p.rest] = [part, 0.45];
+    const lamp = $("steps").children[p.round];
+    lamp?.classList.remove("up", "down");
+    void lamp?.offsetWidth; // so that it starts over
+    lamp?.classList.add(way > 0 ? "up" : "down");
+    const at = pointer || p.last;
+    if (!at || reduced.matches) return;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random();
+      bits.push({ x: at.x, y: at.y - 6, vx: Math.cos(a) * (way > 0 ? 26 : 12), vy: Math.sin(a) * (way > 0 ? 26 : 6) - (way > 0 ? 16 : 0), age: 0, good: way > 0 });
+    }
+  }
+  function drawBits(dt) {
+    if (puzzle && pointer) puzzle.last = { x: pointer.x, y: pointer.y };
+    for (const b of bits) {
+      b.age += dt;
+      b.vy += (b.good ? 20 : 46) * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      ctx.fillStyle = b.good ? (b.age < 0.35 ? "#fffae6" : "#f5d391") : "#8a8fa6";
+      const size = b.good && b.age < 0.3 ? 2 : 1;
+      ctx.fillRect(Math.round(b.x), Math.round(b.y), size, size);
+    }
+    for (let i = bits.length - 1; i >= 0; i--) if (bits[i].age > 0.7) bits.splice(i, 1);
   }
   function moreHelp() {
     puzzle.level = Math.min(STUCK.length, puzzle.level + 1);
     puzzle.stuck = puzzle.level < STUCK.length ? STUCK[puzzle.level - 1] : 0;
     if (puzzle.level === STUCK.length) puzzle.hand = 0;
-    $("help").hidden = puzzle.level === STUCK.length && !inside.live.demo;
   }
 
   // A hand that shows how it goes: at the very beginning until somebody touches something, and
@@ -653,7 +696,7 @@
     $("name").textContent = inside.title;
     const { live } = inside;
     const open = !!puzzle && !live?.done;
-    if (!open) $("hint").textContent = !live?.done ? "" : lights.length ? "you have its light. bring it home" : inside.replay ? "solved again" : "solved";
+    if (!open) $("hint").textContent = !live?.done ? "" : lights.length ? "you have its light. take it back to the attic" : inside.replay ? "solved again" : "solved";
     $("steps").hidden = $("help").hidden = !open;
     $("reset").hidden = !open || !live.again;
     $("replay").hidden = !live?.done || !live.goal || lights.length > 0;

@@ -21,6 +21,7 @@ html, body { height: 100%; overflow: hidden; background: var(--night); }
 body {
   color: var(--ink);
   font: 22px/26px "Pixelify Sans", monospace;
+  font-variant-ligatures: none; /* fi and fl look like an A in it */
   -webkit-user-select: none;
   user-select: none;
   /* a dark edge around the letters, so that they can be read on anything */
@@ -94,16 +95,26 @@ a { color: inherit; }
   pointer-events: none;
 }
 #steps i { /* a lamp that fills up */
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border: 2px solid #6d6479;
   border-radius: 50%;
   background: linear-gradient(to top, var(--gold) var(--full, 0%), transparent var(--full, 0%));
 }
 #steps .now { border-color: var(--ink); }
+#steps .up { animation: up 0.5s steps(6); }
+#steps .down { animation: down 0.4s steps(5); }
+@keyframes up { 30% { transform: scale(1.5); box-shadow: 0 0 0 6px rgb(245 211 145 / 0.5); } }
+@keyframes down { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 #steps .lit { border-color: var(--gold); box-shadow: 0 0 0 3px rgb(245 211 145 / 0.35); }
 #skip { color: #d9cbd3; }
-body.found #out { color: var(--gold); } /* there is something to bring home */
+body.found #out { /* there is something to bring home */
+  color: var(--night);
+  background: var(--gold);
+  animation: call 1.6s steps(8) infinite;
+}
+@keyframes call { 50% { box-shadow: 0 0 0 7px rgb(245 211 145 / 0.3); } }
+@media (prefers-reduced-motion: reduce) { #out, #steps i { animation: none !important; } }
 :is(#out, #next, #sound, #skip, #again):hover { color: var(--gold); }
 
 #title, #inside > * { transition: opacity 0.6s steps(5); }
@@ -112,7 +123,7 @@ body.in #title, body.ending :is(#title, #sound) { opacity: 0; }
 body.ending :is(#title, #sound) { pointer-events: none; }
 body.in #inside > * { opacity: 1; }
 #sound { transition: opacity 0.6s steps(5); }
-body.quiet #skip, body.in.quiet :is(#out, #next, #sound):not(:focus-visible), body.in.quiet #name { opacity: 0; }
+body.quiet #skip, body.in.quiet:not(.found) #out:not(:focus-visible), body.in.quiet :is(#next, #sound):not(:focus-visible), body.in.quiet #name { opacity: 0; }
 #skip, #name { transition: opacity 0.6s steps(5); }
 
 /* ---- the words in the ending ---- */
