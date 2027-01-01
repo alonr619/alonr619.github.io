@@ -20,27 +20,30 @@
   const QUICK = 7; // steps a second a finger can bend
   const SPACING = 5; // pixels from stone to stone
   const LEAN = 0.15, TALLER = 0.05; // what one step of the sun does to the shadow
-  const SUNSHARE = 0.2; // how much the right sun counts, where it can be moved
   const PARTY = 2.3; // seconds an animal is alive before the next one is laid out
   const ENDING = 5.4; // seconds from the last animal to the free light
 
   // A finger is stretched (0), half bent (1) or folded (2). First the thumb, the little finger last.
   // The sun has five steps, from high (0) to low (4). `marks` are stones inside or beside the
   // shape, [across, up] in the measures of the hand, that help to see what it is. The first is the eye.
+  // `goal` says what to do, with the number of wrong fingers, and `think` how to go about it.
   const ROUNDS = [
-    {
-      name: "a hare", pose: [1, 0, 0, 2, 2], start: [1, 0, 2, 2, 2], sun: 0, hour: 2,
-      goal: "tap the fingers until the shadow fills the stones",
+    { // a hare
+      pose: [1, 0, 0, 2, 2], start: [1, 0, 2, 0, 2], sun: 0, hour: 2,
+      goal: () => "tap the fingers until the shadow fills the outline",
+      think: "every finger has its own part of the outline: look where it is dark",
       marks: [[-4.5, 11.5]], alive: [0, 1, 1, 0, 0],
     },
-    {
-      name: "a camel", pose: [0, 1, 2, 1, 2], start: [1, 1, 0, 0, 2], sun: 0, hour: 44,
-      goal: "now a camel: three fingers are wrong",
+    { // a camel. The middle finger stands where the first hump should be, but that is the place of the first finger
+      pose: [0, 1, 2, 1, 2], start: [1, 2, 1, 0, 2], sun: 0, hour: 44,
+      goal: (n) => `now a camel: ${["", "one finger is", "two fingers are", "three fingers are", "four fingers are", "five fingers are"][n]} wrong`,
+      think: "one hump is made by the wrong finger: there the outline stays dark",
       marks: [[-18.4, 15.6], ...[-6.4, -4.4, 4.4, 6.4].flatMap((a) => [-3.4, -5.4, -7.4, -9.4].map((b) => [a, b]))], alive: [1, 0, 0, 0, 0],
     },
-    {
-      name: "a bird", pose: [0, 2, 0, 0, 0], start: [1, 0, 2, 1, 2], sun: 3, hour: 50,
-      goal: "a bird: bend the fingers and drag the sun",
+    { // a bird
+      pose: [0, 2, 0, 0, 0], start: [1, 0, 1, 1, 2], sun: 3, hour: 50,
+      goal: () => "a bird: bend the fingers and drag the sun",
+      think: "every finger has its own part of the outline: look where it is dark",
       marks: [[-18.2, 15.4], [-21.4, 15.6], [-23.2, 14.4], [-21.2, 13.4]], alive: [0, 0, 1, 1, 1],
     },
   ];
@@ -371,7 +374,7 @@
       const FINGERS = [ // where it starts, how long and how thick it is, and how it leans out
         { a: -6, b: 4.5, long: 20, thick: 3.1, turns: [[-1.3, -0.5, -0.3], [-1.25, -0.95, -0.9], [-0.5, 0.9, 1.5]], bends: [[0.1, 0.1, 0.1], [0.35, 1.05, 1.5], [0.7, 0.7, 0.6]] },
         { a: -6.7, b: 16, long: 19, thick: 2.6, lean: -0.16 },
-        { a: -2.2, b: 17, long: 21, thick: 2.7, lean: -0.04 },
+        { a: -2.2, b: 17, long: 21, thick: 2.7, turns: [[-0.04, -0.04, -0.04], [-0.52, -0.84, -0.84], [-0.04, -0.04, -0.04]] }, // half bent it leans over to the first
         { a: 2.3, b: 16.6, long: 19.5, thick: 2.6, lean: 0.08 },
         { a: 6.4, b: 15, long: 15.5, thick: 2.35, lean: 0.2 },
       ];
@@ -384,12 +387,13 @@
         return [handX + BIG * (a * Math.cos(TURN) + back * Math.sin(TURN)), handY + BIG * up, handZ + BIG * (back * Math.cos(TURN) - a * Math.sin(TURN))];
       };
       const toScreen = (x, y, z) => [w / 2 + ((x - eyeX) * focal) / z, horizon + ((eyeY - y) * focal) / z, z];
-      // Goes along a finger that is bent `bent` steps, and calls put(place, thickness, how far along).
-      function walkFinger(k, bent, put) {
+      // Goes along a finger of a hand that is bent like `hand`, and calls put(place, thickness, how far along).
+      function walkFinger(k, hand, put) {
+        const bent = hand[k], room = k === 2 ? smooth(0.5, 1.8, hand[1]) : 1; // the middle one can only lean over when the first is folded
         const { a, b, long, thick, lean, turns, bends = BENDS } = FINGERS[k];
         const low = Math.min(1, bent | 0), count = long * 2;
         const now = (list) => list[low].map((v, n) => lerp(v, list[low + 1][n], bent - low));
-        const ups = now(bends), sides = turns ? now(turns) : [lean, lean, lean];
+        const ups = now(bends), sides = turns ? now(turns).map((v) => v * room) : [lean, lean, lean];
         let [x, y, z] = [a, b, k ? -2.6 : -1.6];
         for (let n = 0; n < count; n++) {
           // three bones: the bend goes over from one to the next around the joints
@@ -456,9 +460,9 @@
             ball(place(a * wide, b, -3 - 1.9 * hollow), BIG * 2.7, layers(b), PALM);
           }
         }
-        pose.forEach((bent, k) => {
+        pose.forEach((_, k) => {
           const line = (middles[k].length = 0, middles[k]);
-          const end = walkFinger(k, bent, (at, thick, f) => {
+          const end = walkFinger(k, pose, (at, thick, f) => {
             const joint = Math.exp(-Math.pow((f - 0.44) * 22, 2)) + Math.exp(-Math.pow((f - 0.735) * 22, 2));
             const p = place(...at);
             ball(p, BIG * thick * (1 + 0.03 * joint), layers(k * 9 + f * 19) - 0.2 * joint, k + 1);
@@ -474,11 +478,11 @@
           }
         }
       }
-      const pose = { now: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], to: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], lean: [0, 0, 0, 0, 0] };
+      const pose = { now: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], to: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], lean: [0, 0, 0, 0, 0], way: [1, 1, 1, 1, 1] };
       drawHand(pose.now);
       const straight = FINGERS.map((_, k) => { // where a finger is when it is stretched: people look for it there too
         const line = [];
-        walkFinger(k, 0, (at) => line.push(toScreen(...place(...at))));
+        walkFinger(k, [0, 0, 0, 0, 0], (at) => line.push(toScreen(...place(...at))));
         return line;
       });
       const inPalm = () => toScreen(...place(0.4, 9, 0.5)); // where the light lies
@@ -1088,13 +1092,13 @@
             if (b < 17.5 - 2.5 * side * side - (side > 0 ? 1.2 * side : 0)) put(a * lerp(0.42, 1, smooth(-6, 4, b)), b, 2.6, PALM);
           }
         }
-        for (let k = 4; k >= 0; k--) walkFinger(k, bent[k], ([a, b], r) => put(a, b, r, k + 1));
+        for (let k = 4; k >= 0; k--) walkFinger(k, bent, ([a, b], r) => put(a, b, r, k + 1));
       }
 
       // ---- the stones ------------------------------------------------------------------
       // They lie around the shadow of the right pose. Each one looks a little to the inside and a little
-      // to the outside: it is happy when there is shadow on one side and sun on the other.
-      let stones = [], marks = [], lit = 0;
+      // to the outside: it is happy when its own finger is on one side and the sun on the other.
+      let stones = [], marks = [];
       function layStones() {
         const { pose: right, sun: sunny, marks: extra } = ROUNDS[story.shown];
         throwHand(wanted, right, sunny);
@@ -1126,13 +1130,9 @@
         marks = extra.map(([a, b]) => onDune(a, b, sunny));
       }
       const right = (k) => Math.abs(pose.now[k] - ROUNDS[story.shown].pose[k]) < 0.1;
-      // A stone counts half when its finger is right and only the sun is wrong.
+      // A stone glows half when its finger is right and only the sun is wrong.
       function measure() {
-        let sum = 0;
-        for (const s of stones) sum += s.full = shadow[s.inside] && !shadow[s.outside] ? 1 : s.who < 5 && right(s.who) ? 0.5 : 0;
-        lit = sum / stones.length;
-        // the sun has a share of its own, so that every step the right way is a gain
-        if (sunny()) lit = lerp(lit, 1 - Math.abs(sun.now - ROUNDS[story.shown].sun) / 4, SUNSHARE);
+        for (const s of stones) s.full = shadow[s.inside] === wanted[s.inside] && !shadow[s.outside] ? 1 : s.who < 5 && right(s.who) ? 0.5 : 0;
       }
 
       // ---- bending fingers and moving the sun ------------------------------------------
@@ -1154,15 +1154,23 @@
         }
         return best;
       }
-      const score = () => ROUNDS[story.shown].pose.reduce((n, v, k) => n + (pose.to[k] === v), ROUNDS[story.shown].sun === sun.to ? 1 : 0);
+      // How many steps it still is, for all fingers and the sun together, and how much of the way is done.
+      const steps = () => ROUNDS[story.shown].pose.reduce((n, v, k) => n + Math.abs(pose.to[k] - v), Math.abs(ROUNDS[story.shown].sun - sun.to));
+      const progress = () => clamp(1 - steps() / story.far);
+      // A tap is one step: towards its right place, or past it if it is there already.
+      function tapped(k) {
+        const goal = ROUNDS[story.shown].pose[k];
+        return pose.to[k] !== 1 ? 1 : goal !== 1 ? goal : pose.way[k] > 0 ? 2 : 0;
+      }
       function change(what, k, to) {
         if (what[k] === to) return;
-        const before = score();
+        const before = steps(), from = what[k];
         what[k] = to;
-        const now = score();
-        if (now > before) sing?.(now);
-        if (now !== before) tell?.(now > before ? "good" : "bad");
+        const better = steps() < before;
+        if (better) sing?.(Math.round(progress() * 6));
+        tell?.(better ? "good" : "bad");
         if (what === sun) return;
+        pose.way[k] = Math.sign(to - from);
         for (let n = 0; n < 7; n++) {
           const [x, y] = middles[k][Math.floor(Math.random() * 16)];
           grain(x + Math.random() * 6 - 3, y, Math.random() * 8 - 2, 0, 1, 6 + (n % 3), 60);
@@ -1171,7 +1179,7 @@
       function handle(p, dt) {
         near = hold ? hold.k : p ? closest(p.x, p.y) : -1;
         if (hold && !p?.down) {
-          if (hold.k < 5 && !hold.pulled) change(pose.to, hold.k, (pose.to[hold.k] + 1) % 3);
+          if (hold.k < 5 && !hold.pulled) change(pose.to, hold.k, tapped(hold.k));
           hold = null;
         } else if (hold?.k === 5) {
           const far = [0, 1, 2, 3, 4].map((step) => Math.hypot(sunAt(step)[0] - p.x, sunAt(step)[1] - p.y));
@@ -1209,6 +1217,7 @@
         Object.assign(story, { now: "play", t: 0, shown });
         pose.to = [...ROUNDS[shown].start];
         sun.to = 0;
+        story.far = steps();
         layStones();
       }
       function go(dt) {
@@ -1219,7 +1228,7 @@
           if (story.hour >= DAY) [story.hour, story.days] = [story.hour - DAY, story.days + 1];
           return;
         }
-        if (now === "play" && score() === 6 && lit > 0.99 && pose.now.every((v, k) => v === pose.to[k])) {
+        if (now === "play" && steps() === 0 && sun.now === sun.to && pose.now.every((v, k) => v === pose.to[k])) {
           Object.assign(story, { now: shown + 1 < ROUNDS.length ? "won" : "end", t: 0, round: shown + 1 });
           hold = null;
           return;
@@ -1364,19 +1373,26 @@
       const wrong = () => (ROUNDS[story.shown].sun !== sun.to ? 5 : pose.to.findIndex((v, k) => v !== ROUNDS[story.shown].pose[k]));
       function help(level) {
         const r = ROUNDS[story.shown], k = wrong();
-        if (story.now !== "play") return story.now === "free" ? "" : `${r.name}!`;
-        if (!level || k < 0) return r.goal;
-        if (level === 1) return k === 5 ? "the stones lie longer and more slanted: a low sun does that" : "every finger has its own stones: look where they are dark";
+        if (story.now !== "play" || k < 0) return "";
+        if (!level) return r.goal(pose.to.filter((v, n) => v !== r.pose[n]).length);
+        if (level === 1) return k === 5 ? "the outline is longer and more slanted: a low sun does that" : r.think;
         if (k === 5) return `drag the sun ${r.sun > sun.to ? "down" : "up"} by ${["", "one dot", "two dots", "three dots"][Math.abs(r.sun - sun.to)]}`;
-        return `tap the ${NAMES[k]} ${(r.pose[k] - pose.to[k] + 3) % 3 === 1 ? "once" : "twice"}`;
+        return `tap the ${NAMES[k]} ${Math.abs(r.pose[k] - pose.to[k]) === 1 ? "once" : "twice"}`;
+      }
+      // The pixel in the middle of what can be seen of a finger.
+      function heart(k) {
+        const seen = [];
+        for (let y = box.top; y <= box.bottom; y++) for (let x = box.left; x <= box.right; x++) if (part[y * w + x] === k + 1) seen.push([x, y]);
+        const [mx, my] = [0, 1].map((n) => seen.reduce((sum, p) => sum + p[n], 0) / seen.length);
+        const far = ([x, y]) => Math.hypot(x - mx, y - my);
+        return seen.reduce((best, p) => (far(p) < far(best) ? p : best));
       }
       function demo(level) {
         const r = ROUNDS[story.shown], k = wrong();
         if (story.now !== "play" || k < 0 || level === 1) return null;
         if (k === 5) return [[...sunAt(sun.to), true], [...sunAt(r.sun), true]];
-        const mine = middles[k].filter(([x, y]) => closest(x, y) === k), [x, y] = mine[Math.round((mine.length - 1) * 0.6)];
-        const tap = [[x, y, true], [x, y, true]];
-        return (r.pose[k] - pose.to[k] + 3) % 3 === 1 ? [[x + 12, y + 14, false], ...tap] : [[x + 12, y + 14, false], ...tap, [x + 1, y + 2, false], ...tap];
+        const [x, y] = heart(k), tap = [[x, y, true], [x, y, true]], off = [x, y + 3, false];
+        return Math.abs(r.pose[k] - pose.to[k]) === 1 ? [[x, y + 20, false], ...tap] : [[x, y + 20, false], ...tap, off, ...tap];
       }
 
       // ---- the sky -----------------------------------------------------------------
@@ -1559,7 +1575,8 @@
             }
           }
         },
-        goal: () => ({ round: story.round, of: ROUNDS.length, part: story.now === "play" ? lit : 0 }),
+        // while an animal is alive its round is still on, and full
+        goal: () => (story.now === "free" ? { round: ROUNDS.length, of: ROUNDS.length, part: 1 } : { round: story.shown, of: ROUNDS.length, part: story.now === "play" ? progress() : 1 }),
         help,
         demo,
         again() {
