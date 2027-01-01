@@ -573,13 +573,16 @@
     const { round, of = 3, part = 0 } = live.goal();
     if (!puzzle || puzzle.round !== round) {
       const first = !puzzle;
-      puzzle = { round, of, best: part, stuck: 0, level: 0, hand: first && round === 0 ? 0 : null };
-      if (!first && round > (rounds[inside.id] || 0) && round < of) {
-        rounds[inside.id] = round;
-        remember();
-        MOTES.sounds?.one("round");
-      }
+      const solved = puzzle?.solved;
+      puzzle = { solved, round, of, best: part, stuck: 0, level: 0, hand: first && round === 0 ? 0 : null };
       say();
+    }
+    const solvedNow = part >= 1 ? round + 1 : round;
+    if (solvedNow > (puzzle.solved ?? round)) MOTES.sounds?.one("round");
+    puzzle.solved = Math.max(solvedNow, puzzle.solved ?? 0);
+    if (solvedNow > (rounds[inside.id] || 0) && solvedNow < of) {
+      rounds[inside.id] = solvedNow;
+      remember();
     }
     sayWarmer(part, dt);
     if (part > puzzle.best + 0.01) [puzzle.best, puzzle.stuck] = [part, 0];
