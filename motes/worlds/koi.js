@@ -181,6 +181,10 @@
   ];
   const FROG = ["...ggllllggg.", "...gglllggg..", "....gglgggy..", "..ddgggd.g...", ".dggdgg.gg...", "..dgg........"];
   const LEAP = [".....glllllgg", ".....gllllgg.", "....ggggggy..", ".ddggg..gg...", "gg.......g...", "..........g.."];
+  // Who swims here and how long they are. Each belongs to the leaf with its number.
+  const SHOAL = [
+    ["kohaku", 96], ["showa", 90], ["tancho", 68], ["sanke", 62], ["asagi", 74], ["hariwake", 66], ["utsuri", 72], ["beni", 46],
+  ];
   const LETTERS = { ".": "white", r: "red", b: "black", g: "gold", s: "blue", l: "white" };
   const FINS = { showa: "dark", utsuri: "dark" };
   const SIDE_FIN = [0.94, 1, 0.97, 0.85, 0.66]; // how long a fin is along its edge
@@ -287,13 +291,13 @@
     {
       stems: [[0, 1], [0, 2], [1, 3], [0, 4]],
       taps: [0, 1, 3],
-      wide: [[0.5, 0.46], [0.27, 0.25], [0.35, 1], [0.06, 0], [0.75, 0.36]],
+      wide: [[0.5, 0.46], [0.27, 0.25], [0.3, 1], [0.06, 0], [0.75, 0.36]],
       tall: [[0.5, 0.5], [0.22, 0.27], [0.16, 0.74], [0.5, 0], [0.84, 0.7]],
     },
     {
       stems: [[0, 1], [0, 2], [1, 3], [0, 4], [0, 5], [5, 6], [6, 7]],
       taps: [0, 1, 3, 5, 6],
-      wide: [[0.48, 0.48], [0.25, 0.25], [0.33, 1], [0.05, 0], [0.62, 0], [0.67, 0.78], [0.84, 0.4], [0.98, 0]],
+      wide: [[0.48, 0.48], [0.25, 0.25], [0.29, 1], [0.05, 0], [0.62, 0], [0.67, 0.78], [0.84, 0.4], [0.98, 0]],
       tall: [[0.5, 0.45], [0.18, 0.24], [0.06, 0.6], [0.36, 0], [0.86, 0.2], [0.84, 0.6], [0.44, 0.78], [0.82, 0.98]],
     },
   ];
@@ -326,7 +330,6 @@
   //   rest: where the lotus leaves lie when all is done
   //   fallen: x and y of the maple leaves   frog: its two places, and where it looks
   //   limbs: of the maple in the mirror: x, y, heading, length, thickness
-  //   koi: name, x, y, heading, length. Each belongs to the flower with its number
   const PLACES = {
     wide: {
       sky: [1.03, 0.06, 0.84],
@@ -340,10 +343,6 @@
       fallen: [[0.63, 0.5], [0.9, 0.62], [0.36, 0.86]],
       frog: [[0.115, 0.725, 0.4], [0.05, 0.545, -0.3]],
       limbs: [[1.02, 0.1, 2.75, 205, 4], [1.02, 0.5, 3.3, 130, 2.6], [0.62, 1.03, -1.9, 90, 2]],
-      koi: [
-        ["kohaku", 0.47, 0.43, -2.55, 96], ["showa", 0.52, 0.68, -0.35, 90], ["tancho", 0.6, 0.2, 2.5, 68], ["sanke", 0.61, 0.9, 3.0, 62],
-        ["asagi", 0.4, 0.8, 2.7, 74], ["hariwake", 0.72, 0.7, -2.7, 66], ["utsuri", 0.66, 0.33, -2.5, 72], ["beni", 0.29, 0.52, -0.9, 46],
-      ],
     },
     tall: {
       sky: [1.0, 0.1, 0.42],
@@ -354,10 +353,6 @@
       fallen: [[0.8, 0.6], [0.3, 0.7], [0.62, 0.3]],
       frog: [[0.055, 0.805, -0.3], [0.17, 0.915, -0.5]],
       limbs: [[1.05, 0.12, 2.6, 150, 3.4], [1.05, 0.5, 3.5, 90, 2.2]],
-      koi: [
-        ["kohaku", 0.5, 0.47, -2.1, 92], ["showa", 0.55, 0.6, -0.8, 88], ["tancho", 0.6, 0.25, 2.5, 68], ["sanke", 0.72, 0.87, 3.0, 62],
-        ["asagi", 0.4, 0.75, 2.7, 74], ["hariwake", 0.3, 0.66, -2.7, 64], ["utsuri", 0.7, 0.36, -2.3, 72], ["beni", 0.24, 0.36, -0.9, 46],
-      ],
     },
   };
 
@@ -725,9 +720,7 @@
       // How near this round is to its end, from 0 to 1. The number of open flowers would mislead:
       // a right tap often closes some. What counts is how many right taps are left.
       function part() {
-        const n = bits(todo);
-        const all = bits(answer);
-        return n <= all ? 1 - (n / all) * 0.88 : 0.12 * (1 - (n - all) / (flips.length - all));
+        return clamp(1 - bits(todo) / bits(answer));
       }
       function spotOf(i) {
         const [u, v] = h > w ? ROUNDS[round].tall[i] : ROUNDS[round].wide[i];
@@ -880,7 +873,12 @@
         bones: BONES, // that can be seen
         beat: n * 1.7, power: 0.5, kick: n % 2 > 0, speed: long * 0.2, turn: 0, open: [0.6, 0.6], call: -1, haste: 1, nimble: 0, goalX: homeX, goalY: homeY, bored: n * 1.3,
       });
-      const shoal = place.koi.map(([name, x, y, heading, long], n) => newKoi(name, x * w, y * h, heading, long * S, 0.12 + n * 0.08, n));
+      const shoal = SHOAL.map(([name, long], n) => {
+        const a = n * 2.4 - 1.9; // spread around the middle of the pond
+        const r = 0.25 + (n / SHOAL.length) * 0.75;
+        const x = homeX + Math.cos(a) * r * place.home[2] * w;
+        return newKoi(name, x, homeY + Math.sin(a) * r * place.home[3] * h, a + 1.9, long * S, 0.12 + n * 0.08, n);
+      });
       const old = newKoi("lamp", w * 0.62, h * 0.36, 2.4, 124 * S, 0.14, 11); // the old golden one
       const all = [...shoal, old];
 
@@ -1030,10 +1028,8 @@
             (n < 2 ? 0.7 : 0.6) + open * 0.45, k.long * (n < 2 ? 0.21 : 0.11), SIDE_FIN, s);
         }
         const e = BONES - 1;
-        if (k.bones >= BONES) {
         const tail = Math.atan2(py[e] - py[e - 1], px[e] - px[e - 1]) + k.power * 0.5 * Math.sin(k.beat - 5.6);
-        fan(px[e - 1], py[e - 1], tail, 0.95 + 0.25 * Math.sin(k.beat - 5), k.long * 0.28, TAIL, 1);
-        }
+        if (k.bones > e) fan(px[e - 1], py[e - 1], tail, 0.95 + 0.25 * Math.sin(k.beat - 5), k.long * 0.28, TAIL, 1);
         body(k, 0, 0, paintBody);
         // The fin along the back, which leans over in a turn, and the eyes.
         const lean = clamp(k.turn * 0.16 + k.power * 0.1 * Math.sin(k.beat - 2.6), -0.22, 0.22);
@@ -1494,8 +1490,8 @@
         const age = rare.age;
         if (rare.kind === 0) {
           // It darts from place to place, stands in the air, sits on a leaf, and leaves.
-          const leaf = lotus[round < LAST ? flips.length - 1 : 2];
-          const perch = [leaf.nowX - leaf.r * 0.62, leaf.nowY - leaf.r * 0.3];
+          const leaf = lotus[won < 0 ? 0 : 2];
+          const perch = [leaf.nowX - leaf.r * 0.66, leaf.nowY - leaf.r * 0.2];
           const stops = [
             [w + 20, h * 0.3], [w * 0.8, h * 0.42], [w * 0.66, h * 0.7], perch, perch, [w * 0.72, h * 0.5], [w * 0.55, -30],
           ];
@@ -1672,8 +1668,8 @@
           if (todo & ~answer) return "one of the leaves you tapped is wrong: tap it again";
           if (todo === answer) return "begin with the leaf that has the most stems";
           return [
-            "one left: tap the leaf beside it, and push it along the stems",
-            "two left: tap the one of them that you did not tap yet",
+            "one left: tap beside it, on a side with two leaves",
+            "two left: tap the one you did not tap yet",
           ][bits(closed) - 1] || "no leaf needs two taps: which ones are left?";
         },
         // Where the little hand goes: to the next right leaf.
