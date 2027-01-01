@@ -553,7 +553,9 @@
   }
   function another(way) {
     if (inside === grand) return;
-    const good = motes.filter((m) => !m.broken);
+    const whole = motes.filter((m) => !m.broken);
+    const open = whole.filter((m) => m === inside || !solved(m)); // the ones that are still to solve
+    const good = open.length > 1 ? open : whole;
     const next = good[(good.indexOf(inside) + way + good.length) % good.length];
     history.replaceState(null, "", "#" + next.id);
     follow();
@@ -716,13 +718,18 @@
     for (const m of motes) {
       const [x, y] = m.now || m.at;
       m.button.style.transform = `translate(${(x + 0.5) * px}px, ${(y + 0.5) * px}px) translate(-50%, -50%)`;
-      if (m.wanted && !trip) shown = { x, y: y + (m.open > 0.3 ? PEEK : MARBLE) + 5, text: m.title };
+      if (m.wanted && !trip) shown = { x, y: y + (m.open > 0.3 ? PEEK : MARBLE) + 5, text: m.title, more: solved(m) ? "solved" : m.hard };
     }
     $("home").style.transform = `translate(${(dot.at[0] + 1) * px}px, ${(dot.at[1] + 1) * px}px) translate(-50%, -50%)`;
     if (dot.near && !trip && !ending) shown = { x: dot.at[0] + 1, y: dot.at[1] + 7, text: "home" };
     tag.hidden = !shown;
     if (!shown) return;
-    if (tag.textContent !== shown.text) tag.textContent = shown.text;
+    if (tag.text !== shown.text + shown.more) {
+      tag.text = shown.text + shown.more;
+      const small = document.createElement("small");
+      small.textContent = shown.more || "";
+      tag.replaceChildren(shown.text, small);
+    }
     const half = tag.offsetWidth / 2 + 10;
     const under = shown.y * px + tag.offsetHeight < innerHeight - 6;
     const y = under ? shown.y * px : (shown.y - PEEK * 2 - 10) * px - tag.offsetHeight;

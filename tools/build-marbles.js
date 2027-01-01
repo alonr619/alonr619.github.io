@@ -12,20 +12,20 @@ const { chromium } = require("playwright");
 const BALL = 11; // like MARBLE in motes/js/main.js
 
 // For each world: where the middle of the ball is and how much of the picture's height it holds
-// (0 to 1), after how many seconds, how much stronger its colours get, and how
-// much lighter it all is.
+// (0 to 1), after how many seconds, how much stronger its colours get, how much
+// lighter it all is, and whether its puzzle is solved.
 const VIEW = {
   whale: { at: [0.51, 0.55], size: 0.8, seconds: 0, stronger: 1.3 },
   tree: { at: [0.47, 0.45], size: 0.85, seconds: 4, stronger: 1.2 },
   hole: { at: [0.5, 0.5], size: 0.8, seconds: 3, stronger: 1.1 },
   koi: { at: [0.5, 0.5], size: 0.5, seconds: 3, stronger: 1.2 },
-  rain: { at: [0.3, 0.7], size: 0.6, seconds: 13, stronger: 1, lighter: 2, done: true },
-  sunsets: { at: [0.45, 0.55], size: 0.75, seconds: 34, stronger: 1.2 },
+  rain: { at: [0.3, 0.7], size: 0.6, seconds: 13, stronger: 1, lighter: 2 },
+  sunsets: { at: [0.45, 0.55], size: 0.75, seconds: 14, stronger: 1.2 },
   aurora: { at: [0.5, 0.36], size: 0.75, seconds: 12, stronger: 1, lighter: 2.2 },
   starlings: { at: [0.62, 0.42], size: 0.5, seconds: 1, stronger: 1.4 },
   planet: { at: [0.5, 0.5], size: 0.72, seconds: 3, stronger: 1.1 },
   deep: { at: [0.44, 0.34], size: 0.5, seconds: 0, stronger: 1.3 },
-  dunes: { at: [0.4, 0.45], size: 0.8, seconds: 3, stronger: 1.1 },
+  dunes: { at: [0.36, 0.45], size: 0.85, seconds: 1, stronger: 1.1, done: false },
 };
 
 const motes = path.join(__dirname, "../motes");
@@ -57,10 +57,10 @@ const read = (file) => fs.readFileSync(path.join(motes, file), "utf8");
       const [w, h] = [480, 300];
       for (const [n, { id, glow }] of MOTES.list.entries()) {
         if (only.length && !only.includes(id)) continue;
-        const { at: [cx, cy], size, seconds, stronger, lighter = 1, done = false } = view[id];
+        const { at: [cx, cy], size, seconds, stronger, lighter = 1, done = true } = view[id];
         const canvas = document.createElement("canvas");
         [canvas.width, canvas.height] = [w, h];
-        const live = MOTES.worlds[id].open(canvas, { w, h, reduced: false, done, found() {} });
+        const live = MOTES.worlds[id].open(canvas, { w, h, reduced: false, done, from: 0, safe: { top: 0, bottom: 0 }, sing() {}, tell() {}, found() {} });
         for (let t = 0; t <= seconds; t += 0.05) live.frame(t, 0.05, null);
         const flat = document.createElement("canvas");
         [flat.width, flat.height] = [w, h];

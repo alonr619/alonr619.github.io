@@ -57,7 +57,8 @@ a { color: inherit; }
 #home { width: calc(13 * var(--px)); height: calc(13 * var(--px)); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .mote:focus-visible { outline: none; } /* it opens instead */
-#tag { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
+#tag { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; text-align: center; }
+#tag small { display: block; font-size: inherit; color: var(--gold); }
 
 /* ---- in a world ---- */
 #out, #next, #sound, #skip { padding: 4px 8px; margin: -4px -8px; color: var(--ink); }
