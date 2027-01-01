@@ -1049,7 +1049,7 @@
     let level = 0; // how much help they asked for
     let [alone, seam, refused, bell, full] = [0, null, null, 0, 0];
 
-    const lay = () => rounds[round].rings.map(([x, y, r]) => ({ x, y, r, count: 0, fill: 0, hold: 0, note: 0, closed: false, over: 0 }));
+    const lay = () => rounds[round].rings.map(([x, y, r]) => ({ x, y, r, count: 0, fill: 0, hold: 0, note: 0, closed: false, over: 0, far: 1 }));
     const zone = (g) => (HERD.size * 0.84 * g.size + 5) * unit; // how near to the steeple they go
     const begin = (there) => {
       flock.start(...rounds[round].from, there);
@@ -1248,21 +1248,24 @@
       },
       goal() {
         const of = rounds.length;
-        if (over() || joy < JOY) return { round, of, part: 0 };
+        if (over()) return { round, of, part: 1 };
+        if (joy < JOY) return { round: round - 1, of, part: 1 }; // won, and the next one is not there yet
         // how full the rings are, and a little for how near the birds have come
         const start = rounds[round].from;
         let part = rings.length > 1 && groups[1].on ? 0.12 : 0;
         const rest = 1 - (rings.length > 1 ? 0.12 : 0);
         for (const [g, ring] of pairs()) {
-          const first = next({ x: start[0], y: start[1], size: g.want }, ring).way;
-          part += (rest / rings.length) * 0.45 * clamp(1 - next(g, ring).way / first);
+          const { way } = next(g, ring);
+          // from the furthest they have been, so that every bit of coming back counts
+          ring.far = Math.max(ring.far, way, next({ x: start[0], y: start[1], size: g.want }, ring).way);
+          part += (rest / rings.length) * 0.45 * clamp(1 - way / ring.far);
         }
         for (const ring of rings) part += (rest / rings.length) * 0.55 * ring.fill;
         return { round, of, part: clamp(part) };
       },
       help(now) {
         level = now;
-        if (over()) return "";
+        if (over() || joy < JOY) return "";
         if (round === 0) {
           return ["you are the falcon: chase them into the ring", "they fly away from the falcon. go behind them, so that away is towards the ring", "put the falcon where the arrow is, and follow them"][now];
         }
@@ -1274,7 +1277,7 @@
           ][now];
         }
         return [
-          "half of the birds in each ring",
+          groups[1].on ? "push half of the birds into each ring" : "dash through them: half the birds in each ring",
           groups[1].on ? "slow and from behind. a half that is in its ring stays there" : "dive through the middle of them, fast: that cuts the flock in two",
           groups[1].on ? "put the falcon at the arrow and push this half to its ring" : "one quick sweep along the arrow, right through them",
         ][now];
@@ -1541,14 +1544,14 @@
       }
 
       return {
-        goal: () => puzzle.goal(),
-        help: (level) => puzzle.help(level),
+        goal: () => puzzle?.goal() || { round: 3, of: 3, part: 1 },
+        help: (level) => puzzle?.help(level) || "",
         demo(level) {
-        const way = puzzle.demo(level);
+        const way = puzzle?.demo(level);
         show = way && { way, t: 0, level };
         return way;
       },
-        again: () => puzzle.again(),
+        again: () => puzzle?.again(),
         frame(t, dt, pointer) {
           // it gets darker with every round, and warm again at the end
           if (end?.found && !end.at) end.at = t;
