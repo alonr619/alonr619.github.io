@@ -90,7 +90,7 @@
   // and what it turns to when the light is found, from the darkest to the brightest colour
   const GILD = ["#4a2c10", "#b8691c", "#f6ad32", "#ffe07a", "#fff8d8"].map(hex);
   const ink = (c) => (0xff000000 | (hex(c)[2] << 16) | (hex(c)[1] << 8) | hex(c)[0]) >>> 0;
-  const [CORE, HALO] = [ink("#fffae6"), ink("#f5d391")];
+  const [CORE, HALO, GREY] = [ink("#fffae6"), ink("#f5d391"), ink("#6b8294")];
 
   // ---- the koi, by hand ----------------------------------------------------
   // Nose to the left, seen from above. A letter is a patch: . white, r red, b black, g gold, s blue.
@@ -691,12 +691,12 @@
         return { looks, edges: looks.map(edgeOf) };
       });
       // size: 0 when it is not there yet. wide: how far its flower is open. due: seconds until the
-      // flower answers a tap. dip, shiver: seconds left of being pressed, and of a wrong tap.
+      // flower answers a tap. dip, glow, shiver: seconds left of being pressed, and of a right or wrong tap.
       const lotus = LEAVES.map(([r, white, notch], n) => {
         const look = leafLook(r * S, notch, n);
         return {
           r: r * S, look, edge: edgeOf(look), bloom: blooms[n ? 1 + white : 0], notch, n,
-          x: 0, y: 0, toX: 0, toY: 0, nowX: 0, nowY: 0, size: 0, open: true, wide: 1, due: 0, dip: 0, shiver: 0,
+          x: 0, y: 0, toX: 0, toY: 0, nowX: 0, nowY: 0, size: 0, open: true, wide: 1, due: 0, dip: 0, glow: 0, shiver: 0,
         };
       });
 
@@ -714,7 +714,7 @@
       let held = -1; // the leaf a press began on, or has slid to
       let pressing = false;
       const runs = []; // taps on their way along a stem
-      const rings = []; // the gold ones of right taps
+      const rings = []; // on the water after a tap, gold or grey
       const shown = (i) => !((closed >> i) & 1); // whether the flower is open
       const inRound = (i) => round < LAST && i < flips.length;
       // How near this round is to its end, from 0 to 1. The number of open flowers would mislead:
@@ -766,9 +766,11 @@
         lotus.forEach((o, j) => ((flips[i] >> j) & 1) && (o.due = j === i ? 0.01 : TRAVEL));
         ROUNDS[round].stems.forEach((ends, n) => ends.includes(i) && runs.push({ n, from: i, age: 0 }));
         l.dip = 0.25;
-        drop(l.nowX, l.nowY, l.r * 0.2, 0.9);
-        if (bits(todo) < was) {
-          rings.push({ x: l.nowX, y: l.nowY, r: l.r, age: 0 });
+        const right = bits(todo) < was;
+        drop(l.nowX, l.nowY, l.r * 0.2, right ? 0.9 : 0.3);
+        rings.push({ x: l.nowX, y: l.nowY, r: l.r, age: 0, right });
+        if (right) {
+          l.glow = 0.8;
           sing(Math.round(part() * 7));
         } else {
           l.shiver = 0.45;
@@ -781,7 +783,7 @@
         if (mode === "play") {
           if (pressing && pointer && pointer.down) held = leafAt(pointer.x, pointer.y);
           else if (pressing) {
-            if (held >= 0) tap(held);
+            if (held >= 0 && closed) tap(held);
             pressing = false;
             held = -1;
           }
@@ -813,6 +815,7 @@
           if (l.due > 0 && (l.due -= dt) <= 0) l.open = shown(l.n);
           l.wide = clamp(l.wide + (l.open ? dt : -dt) * 3.2);
           l.dip -= dt;
+          l.glow -= dt;
           l.shiver -= dt;
         }
       }
@@ -1182,6 +1185,7 @@
         touchY = clamp(nowY, ringSize * 1.2, h - ringSize * 1.2);
         [old.x, old.y, old.heading, old.speed, old.turn] = [nowX, nowY, notch, 30 * S, 0];
         old.angles.fill(notch);
+        [speck.x, speck.y] = [nowX, nowY];
         const behind = (o) => (notch - Math.atan2(o.y - touchY, o.x - touchX) + TAU * 2) % TAU;
         [...shoal].sort((a, b) => behind(a) - behind(b)).forEach((o, n) => (o.slot = n));
       }
@@ -1201,14 +1205,9 @@
       const speck = { x: 0, y: 0, told: done };
       function drawSpeck(t, dt) {
         if (speck.told) return;
-        if (won < 0) {
-          speck.x = lotus[0].nowX + Math.cos(lotus[0].notch) * lotus[0].r * 0.72;
-          speck.y = lotus[0].nowY + Math.sin(lotus[0].notch) * lotus[0].r * 0.72;
-        } else {
-          speck.x += (touchX - speck.x) * dt;
-          speck.y += (touchY - speck.y) * dt;
-        }
-        const size = lerp(3 + 3 * part(), 15, clamp(won / 2)) * (1 + 0.14 * Math.sin(t * 1.7));
+        speck.x += (touchX - speck.x) * dt;
+        speck.y += (touchY - speck.y) * dt;
+        const size = lerp(3, 15, clamp(won / 2)) * (1 + 0.14 * Math.sin(t * 1.7));
         const [cx, cy] = [Math.round(speck.x), Math.round(speck.y)];
         for (let y = -17; y <= 17; y++) {
           for (let x = -17; x <= 17; x++) {
@@ -1398,22 +1397,23 @@
         if (far < ((wave.age - 7) / 4) * wave.far) return 2;
         return behind > 78 || (behind > 36 && behind < 58) || (behind > 0 && behind < 16) ? 1 : 0;
       }
-      // A thin ring of gold dots on the water, from a right tap or around the leaf of a hint.
-      function goldRing(x, y, r, much) {
+      // A ring of dots on the water, from a tap or around the leaf of a hint.
+      function dotRing(x, y, r, much, colour = HALO, half = 1.2) {
         const R = Math.ceil(r + 1);
         const [cx, cy] = [Math.round(x), Math.round(y)];
         for (let j = Math.max(-R, -cy); j <= R && cy + j < h; j++) {
           for (let i = Math.max(-R, -cx); i <= R && cx + i < w; i++) {
             const d = Math.hypot(i, j) - r;
-            if (d > -1.2 && d < 1.2 && BAYER[((cy + j) & 7) * 8 + ((cx + i) & 7)] < much) pic.data[(cy + j) * w + cx + i] = HALO;
+            if (d > -half && d < half && BAYER[((cy + j) & 7) * 8 + ((cx + i) & 7)] < much) pic.data[(cy + j) * w + cx + i] = colour;
           }
         }
       }
 
       // ---- drawing what floats --------------------------------------------------------
-      // colour: 0 for its own, WET for its shadow on the water, or one for all of it. much: how many
-      // of its pixels, for a soft edge. size: 1 when it is fully grown.
-      const WET = -1;
+      // colour: 0 for its own, WET for its shadow on the water, GILT for gold, DULL for the shade of
+      // a wrong tap, or one colour for all of it. much: how many of its pixels, for a soft edge.
+      // size: 1 when it is fully grown.
+      const [WET, GILT, DULL] = [-1, -2, -3];
       function put(look, x, y, colour = 0, much = 1, size = 1) {
         const { n, dots } = look;
         const m = Math.round(n * size);
@@ -1426,7 +1426,9 @@
             if (!c || (much < 1 && BAYER[((y0 + j) & 7) * 8 + ((x0 + i) & 7)] > much)) continue;
             const p = (y0 + j) * w + x0 + i;
             const T = wave.on ? tables[goldAt(x0 + i, y0 + j)] : table;
-            pic.data[p] = colour === WET ? T[under[p]] : T[SHELF + (colour || c)];
+            if (colour === WET) pic.data[p] = T[under[p]];
+            else if (colour === DULL) pic.data[p] = T[c]; // from the shelf of the dark side of a wave
+            else pic.data[p] = (colour === GILT ? tables[1] : T)[SHELF + (colour > 0 ? colour : c)];
           }
         }
       }
@@ -1437,9 +1439,15 @@
           const x = l.nowX + (l.shiver > 0 ? Math.round(Math.sin(l.shiver * 40) * 1.6) : 0);
           const y = l.nowY + (l.dip > 0 || (pressing && held === l.n) ? 1 : 0);
           put(l.look, x - 1.5, y + 2, WET, 1, l.size);
-          put(l.look, x, y, 0, 1, l.size);
-          if (mode === "play") put(l.edge, x, y, 0, near === l.n ? 1 : 0.36 + 0.24 * Math.sin(t * 2.4), l.size);
-          if (l.n === hinted) for (let r = 3; r < 9; r += 2) goldRing(x, y, l.r + r + 1.5 * Math.sin(t * 3), 1 - r * 0.09);
+          // Tapped and right: a gold rim that stays. Tapped and wrong: in the shade until the next tap.
+          const tapped = mode === "play" && ((answer ^ todo) >> l.n) & 1;
+          const wrong = tapped && !((answer >> l.n) & 1);
+          put(l.look, x, y, wrong ? DULL : 0, 1, l.size);
+          if (l.glow > 0) put(l.look, x, y, GILT, l.glow / 0.5, l.size);
+          if (near === l.n) put(l.edge, x, y, STEM0 + 5);
+          else if (wrong) put(l.edge, x, y, STONE0);
+          else if (mode === "play") put(l.edge, x, y, 0, tapped ? 1 : 0.3 + 0.2 * Math.sin(t * 2.4), l.size);
+          if (l.n === hinted) for (let r = 3; r < 9; r += 2) dotRing(x, y, l.r + r + 1.5 * Math.sin(t * 3), 1 - r * 0.09);
           // The flowers that a tap here would flip tremble in a gold edge.
           const touched = near >= 0 && (flips[near] >> l.n) & 1;
           const look = Math.round(l.wide * (l.bloom.looks.length - 1));
@@ -1616,14 +1624,17 @@
           for (const k of all) drawKoi(k);
           paintStems();
           paintSurface(t);
-          if (won < 0) drawSpeck(t, dt);
+
           for (const leaf of fallenOnes) {
             driftLeaf(leaf, dt);
             const look = fallen[((Math.round((leaf.turn / TAU) * 24) % 24) + 24) % 24];
             put(look, leaf.x - 1, leaf.y + 2, WET);
             put(look, leaf.x, leaf.y);
           }
-          for (const { x, y, r, age } of rings) for (const lag of [0, 9]) goldRing(x, y, r + age * 58 * S - lag, 1.1 - age);
+          for (const { x, y, r, age, right } of rings) {
+            if (!right) dotRing(x, y, r + age * 24 * S, 1.3 - age * 1.3, GREY, 1.6);
+            else for (const lag of [0, 11]) dotRing(x, y, r + 4 + age * 52 * S - lag, 1.6 - age * 1.5, HALO, 1.9);
+          }
           if (rare.kind === 0) stamp(DRAGONFLY, fly.x - 14 * S * fly.up, fly.y + 18 * S * fly.up, fly.angle, 1, pic, false);
           drawLotus(t);
           for (let n = food.length - 1; n >= 0; n--) {
@@ -1656,21 +1667,21 @@
         goal: () => ({ round, of: LAST, part: round === LAST || mode === "cheer" ? 1 : part() }),
         help(level) {
           asked = level;
-          if (round === LAST) return "";
+          if (!closed) return ""; // the round is won
           if (level > 1) {
             const more = bits(todo) - 1;
             return more > 0 ? `tap the glowing leaf, then ${more} more` : "tap the glowing leaf";
           }
           if (!level) {
-            return ["tap the leaves until all the flowers are open", "open all five: a tap flips every joined flower", "open all eight: a tap flips every joined flower"][round];
+            return round ? "a tap flips that flower and every joined one" : "tap the leaves until all the flowers are open";
           }
-          if (!round) return "a tap flips its own flower and all that are joined to it";
-          if (todo & ~answer) return "one of the leaves you tapped is wrong: tap it again";
+          if (todo & ~answer) return "the dark leaf was a wrong tap: tap it again";
+          if (!round) return "a tap flips that flower and every joined one";
           if (todo === answer) return "begin with the leaf that has the most stems";
           return [
             "one left: tap beside it, on a side with two leaves",
-            "two left: tap the one you did not tap yet",
-          ][bits(closed) - 1] || "no leaf needs two taps: which ones are left?";
+            "tap the closed flower without a gold rim",
+          ][bits(closed) - 1] || "a gold rim means done: try the other leaves";
         },
         // Where the little hand goes: to the next right leaf.
         demo(level) {
