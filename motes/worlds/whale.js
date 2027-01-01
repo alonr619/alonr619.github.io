@@ -1499,9 +1499,11 @@
       // Somebody comes to a star. `fresh` is when they put their finger down right there.
       function touch(star, fresh) {
         const here = path.at(-1);
-        if (star === here) return;
+        // The star one is stuck at can be one of those to start from.
+        const back = fresh && here && advice && calling().includes(star);
+        if (star === here && !back) return;
         const line = wayOn(star);
-        if (fresh && here && advice && calling().includes(star)) {
+        if (back) {
           goBack(advice.keep);
           if (!path.length) path.push(star);
         } else if (line) {
@@ -1706,8 +1708,8 @@
 
       const bead = { s: 0, v: 0, x: 0, y: 0, seen: false };
       // Dots along a line, `apart` pixels from each other, from k = `first` to `last`. `colour`
-      // is asked for each one.
-      function drawLine(a, b, apart, last, colour) {
+      // is asked for each one. A `strong` line is two pixels thick.
+      function drawLine(a, b, apart, last, colour, strong) {
         const many = Math.max(2, Math.round(Math.hypot(a.x - b.x, a.y - b.y) / apart));
         for (let i = 1; i < many; i++) {
           const k = i / many;
@@ -1715,7 +1717,9 @@
           bead.s = lerp(a.s, b.s, k);
           bead.v = lerp(a.v, b.v, k);
           onSkin(bead);
-          if (bead.seen) dot(bead.x, bead.y, colour(k, i));
+          if (!bead.seen) continue;
+          if (strong) dot(bead.x, bead.y + 1, STAR);
+          dot(bead.x, bead.y, colour(k, i));
         }
       }
 
@@ -1741,7 +1745,7 @@
           if (step > 0) {
             // It grows from where one came from.
             const [p, q] = path[step - 1] === a ? [a, b] : [b, a];
-            drawLine(p, q, 0.9, line.grown, (k) => (shiny || line.grown < 1 || Math.abs(k - pulse) < 0.12 ? WHITE : STAR));
+            drawLine(p, q, 0.9, line.grown, (k) => (Math.abs(k - pulse) < 0.12 && !shiny ? GOLD : WHITE), true);
           } else if (step < 0) drawLine(a, b, story === "over" ? 2 : 0.9, 1, (k) => (shiny || Math.abs(k - pulse) < 0.1 ? STAR : DIM));
           else if (age > 0.3 + n * 0.06) {
             const open = here && story === "drawing" && (here === a || here === b);
@@ -1764,19 +1768,19 @@
             cross(x, y, Math.max(1, arm - 2), STAR);
             for (const [i, j] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) dot(x + i, y + j, DIM);
             dot(x, y, WHITE);
-            if (star === here && story === "drawing") hoop(x, y, 5, no ? RED : GOLD);
+            if (star === here && story === "drawing") hoop(x, y, 6, no ? RED : GOLD);
           } else if (age > 0.06 * many.length) {
             // An empty socket. Where one can go from here it has a golden edge that breathes.
             const gold = story === "drawing" && (!here ? !pulsing.length : wayOn(star));
-            for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j < 7) dot(x + i, y + j, skin);
+            for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j < 14) dot(x + i, y + j, skin);
             const breath = 0.5 + 0.5 * Math.sin(clock * 3);
-            hoop(x, y, 3 + 1.4 * star.near, gold ? (breath > 0.35 || star.near > 0.3 ? GOLD : FLAME) : DIM);
+            hoop(x, y, 4 + 1.4 * star.near, gold ? (breath > 0.35 || star.near > 0.3 ? GOLD : FLAME) : DIM);
             if (gold && star.near > 0.3) dot(x, y, WHITE);
           }
           if (pulsing.includes(star)) {
             const k = (clock * 0.9) % 1;
-            hoop(x, y, 4, GOLD);
-            hoop(x, y, 5 + 7 * k, k < 0.6 ? GOLD : FLAME, k < 0.6 ? 1 : 2);
+            hoop(x, y, 5, GOLD);
+            hoop(x, y, 6 + 7 * k, k < 0.6 ? GOLD : FLAME, k < 0.6 ? 1 : 2);
           }
         }
       }
