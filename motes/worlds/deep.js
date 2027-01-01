@@ -51,8 +51,8 @@
       hero: [13.5, 5.8], eye: [30, 7], pal: [4, 3], bone: [[24.2, 17], [23.6, 12], [24.2, 8], [25.8, 4.6]],
       rounds: [
         [[20, 8, 0, "angel"], [26, 2, 2, "comb"]],
-        [[19, 8, 0, "angel"], [19, 3, 3, "comb"], [35, 3, 4, "salp"], [9, 13, 5, "fish"]],
-        [[23, 4, 1, "angel"], [26, 1, 1, "string"], [35, 1, 5, "salp"], [20, 1, 3, "comb"], [20, 7, 5, "fish"], [4, 7, 0, "squid"]],
+        [[19, 8, 0, "angel"], [19, 3, 3, "comb"], [34, 3, 4, "salp"], [9, 13, 5, "fish"]],
+        [[23, 4, 1, "angel"], [26, 1, 1, "string"], [34, 1, 5, "salp"], [20, 1, 3, "comb"], [20, 7, 5, "fish"], [4, 7, 0, "squid"]],
       ],
     },
     tall: {
@@ -598,7 +598,7 @@
     const cell = tall ? Math.min(w / 17.6, room / 26) : Math.min(w / 36.6, room / 13.6, 13.4 * U);
     const B = cell / 13.3; // how big things on the board are
     const left = w / 2 - (tall ? 8.5 : 18) * cell;
-    const top = safe.top + (tall ? (room - 25 * cell) * 0.3 : 4 * U);
+    const top = safe.top + (tall ? (room - 25 * cell) * 0.3 : 9 * U);
     const spot = ([i, j]) => [left + i * cell, top + j * cell];
 
     const floor = paintFloor(w, h, U, tall, board.bone.map(([i, j], k) => [...spot([i, j]), (k - 6) * 6 * U]));
@@ -876,12 +876,12 @@
     }
     const touched = (x, y) => {
       const near = crew.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a));
-      return playing() && Math.hypot(near.x - x, near.y - y) < Math.max(11, cell * 1.35) ? near : null;
+      return playing() && Math.hypot(near.x - x, near.y - y) < Math.max(14, cell * 1.35) ? near : null;
     };
     let held = null; // { c, x, y, dragged } while somebody presses on one
     function handle(pointer, dt) {
       if (held && !pointer?.down) held = null;
-      if (held && Math.hypot(pointer.x - held.x, pointer.y - held.y) > cell * 0.7) held.dragged = true;
+      if (held && Math.hypot(pointer.x - held.x, pointer.y - held.y) > Math.max(7, cell * 0.7)) held.dragged = true;
       const { c } = held || {};
       if (held?.dragged && playing() && Math.hypot(pointer.x - c.x, pointer.y - c.y) > cell * 0.6) {
         const want = Math.round((Math.atan2(pointer.y - c.y, pointer.x - c.x) / TAU) * 8);
@@ -952,7 +952,7 @@
       squid(u, v, t) { // its skin never stays the same
         const a = Math.abs(v);
         const bag = u < 0.3 ? 0.33 * Math.sin(Math.min(1, (u + 1.02) / 1.1) * 1.75) : u < 0.62 ? 0.24 : 0;
-        const fin = u < -0.3 ? 0.6 * Math.sin(((u + 1) / 0.7) * Math.PI) ** 0.8 : 0;
+        const fin = u > -1 && u < -0.3 ? 0.6 * Math.sin(((u + 1) / 0.7) * Math.PI) ** 0.8 : 0;
         const arms = u > 0.6 && u < 1.05 && a < 0.27 && Math.sin(v * 32 + Math.sin(u * 6 - t * 2)) > -0.2 ? 0.08 : -1;
         tone = 0.5 + 0.4 * Math.sin(u * 7 - t * 1.7);
         return Math.max(bag - a, fin - a, arms);
@@ -964,7 +964,7 @@
       },
     };
     const COLOURS = { angel: jelly, comb: green, salp: lampish, fish: frill, squid: jelly, string: jelly };
-    const SIZE = Math.max(9.5, cell * 1.22); // from the middle of one to its front, in art pixels
+    const SIZE = Math.max(10, cell * (tall ? 1.24 : 1.38)); // from the middle of one to its front, in art pixels
     function paintCrew(dt) {
       const gold = [ember[5], ember[6], ember[7], speck[0], speck[1]]; // the edge of whatever can be turned
       const told = playing() && helped > 1 ? nextStep()?.c : null;
@@ -975,7 +975,7 @@
         c.flash *= Math.exp(-dt / 0.6);
         c.seen = clamp(c.seen + dt * 1.2);
         const x = lerp(c.away[0], c.x, moving), y = lerp(c.away[1], c.y, moving);
-        const long = SIZE * (c.what === "string" ? 1.25 : 1) * (1 + 0.1 * c.near);
+        const long = SIZE * (c.what === "string" ? 1.2 : 1) * (1 + 0.1 * c.near);
         const cs = Math.cos(c.angle), sn = Math.sin(c.angle);
         const colours = COLOURS[c.what];
         const mine = beamAt(x, y) * (1 - c.v);
@@ -991,27 +991,36 @@
             const rim = deep < 1;
             if (rim && edge) dot(X, Y, edge);
             else if (c.v > 0.12) dot(X, Y, pick(colours, colours.length * (0.12 + c.v * (0.62 * tone + 0.14 + 0.22 * c.flash)) + (rim ? 1 : 0) + dither - 0.5));
-            else dot(X, Y, pick(water, (rim ? 7 : 3.4 + tone * 3.2 + dither * 0.6) + mine * 2));
+            else if (!rim && tone > 0.5) dot(X, Y, pick(colours, 1 + mine + dither * 0.9)); // asleep, a little of its colour shows
+            else dot(X, Y, pick(water, (rim ? 8 : 5.4 + tone + dither * 0.6) + mine * 2));
           }
         }
-        // Two eyes at the front, and two dots that say where it looks. They are there in the dark too.
+        // Two eyes at the front, and the head of an arrow where its light will go. In the dark too.
         for (const way of c.what === "string" ? [1, -1] : [1]) {
-          const at = (u, v) => [x + (u * cs * way - v * sn) * long, y + (u * sn * way + v * cs) * long];
           if (c.seen < 1) continue;
+          const at = (u, v) => [x + (u * cs * way - v * sn) * long, y + (u * sn * way + v * cs) * long];
           for (const v of [-0.2, 0.2]) {
             const [ex, ey] = at(c.what === "string" ? 0.96 : 0.6, v);
             for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) dot(ex + a - 0.5, ey + b - 0.5, c.v > 0.5 ? water[0] : green[4]);
           }
-          if (c.v < 0.5) for (const u of [1.3, 1.6, 1.9]) dot(...at(u, 0), green[u < 1.5 ? 4 : u < 1.8 ? 3 : 2]);
+          if (round === 3) continue;
+          const ahead = c.what === "string" ? 1.48 : 1.55;
+          for (let k = 0; k <= 12; k++) {
+            for (const side of [-1, 1]) {
+              const [X, Y] = at(ahead - (k / 12) * 0.34, (side * k * 0.36) / 12);
+              dot(X, Y, c.v > 0.5 ? speck[0] : green[4]);
+              dot(X + 1, Y, c.v > 0.5 ? speck[0] : green[3]);
+            }
+          }
         }
-        if (c === told) ringAround(x, y, long * 1.75);
+        if (c === told) ringAround(x, y, long * 1.95);
       }
     }
     // A ring of gold around the one to turn next.
     function ringAround(x, y, size) {
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * TAU + now * 0.5;
-        if (Math.sin(now * 3 - k * 0.8) > -0.5) dot(x + Math.cos(a) * size, y + Math.sin(a) * size, speck[k & 1]);
+      for (let k = 0; k < 72; k++) {
+        const a = (k / 72) * TAU;
+        if (Math.sin(now * 3 - (k / 12) * TAU) > -0.6) dot(x + Math.cos(a) * size, y + Math.sin(a) * size, speck[0]);
       }
     }
 
@@ -1026,8 +1035,8 @@
       };
       for (const ray of rays) {
         for (let s = 0; s < ray.run; s++) {
-          const v = strength(ray, s) * 0.6;
-          for (let side = -5; side <= 5; side++) lay(ray.x + ray.dx * s - ray.dy * side, ray.y + ray.dy * s + ray.dx * side, v * (1 - Math.abs(side) / 6));
+          const v = strength(ray, s) * 0.8;
+          for (let side = -7; side <= 7; side++) lay(ray.x + ray.dx * s - ray.dy * side, ray.y + ray.dy * s + ray.dx * side, v * (1 - Math.abs(side) / 8));
         }
         if (!ray.lost || !ray.ended) continue;
         const [x, y] = [ray.x + ray.dx * ray.run, ray.y + ray.dy * ray.run];
@@ -1037,16 +1046,16 @@
     function paintRays() {
       for (const ray of rays) {
         const step = 1 / Math.max(Math.abs(ray.dx), Math.abs(ray.dy)); // one pixel further each time
+        const [a, b] = Math.abs(ray.dx) > Math.abs(ray.dy) ? [0, 1] : [1, 0]; // to its side
         for (let s = 0; s < ray.run; s += step) {
           const X = Math.round(ray.x + ray.dx * s), Y = Math.round(ray.y + ray.dy * s);
           const v = strength(ray, s);
           if (v < BAYER[((Y & 7) << 3) | (X & 7)]) continue;
-          const pulse = (((s - now * 80) % 22) + 22) % 22 < 6; // it can be seen which way it goes
-          dot(X, Y, pulse ? speck[1] : v > 0.6 ? speck[0] : jelly[6]);
-          if (pulse && v > 0.5) {
-            const [a, b] = Math.abs(ray.dx) > Math.abs(ray.dy) ? [0, 1] : [1, 0];
-            dot(X + a, Y + b, jelly[6]);
-            dot(X - a, Y - b, jelly[5]);
+          const pulse = (((s - now * 80) % 24) + 24) % 24 < 7; // it can be seen which way it goes
+          dot(X, Y, speck[1]);
+          for (const side of [-1, 1]) {
+            dot(X + a * side, Y + b * side, pulse ? speck[1] : v > 0.6 ? speck[0] : jelly[6]);
+            if (pulse && v > 0.4) dot(X + 2 * a * side, Y + 2 * b * side, jelly[6]);
           }
         }
       }
@@ -1183,9 +1192,9 @@
 
       const { open, a, b } = g;
       const ex = Math.round(g.x), ey = Math.round(g.y);
-      const asleep = light && end === null;
-      const leak = asleep ? 0.75 + 0.25 * Math.sin(now * 1.6) + open * 3 : 0;
-      const around = Math.max(open, asleep ? 0.3 + 0.04 * Math.sin(now * 1.6) : 0); // light on the skin
+      const asleep = end === null;
+      const leak = asleep ? (light ? 0.95 + 0.2 * Math.sin(now * 1.6) : 0.6) + open * 3 : 0; // without the lost light it only shines back
+      const around = Math.max(open, 0.4 + 0.05 * Math.sin(now * 1.6)); // light on the skin
       for (let x = -SKIN; x < SKIN; x++) {
         const bow = Math.max(0, 1 - (x / a) ** 2);
         lids[0][x + SKIN] = b * 0.42 * bow - open * b * 1.12 * bow ** 0.75;
@@ -1201,11 +1210,13 @@
             const top = lids[0][x + SKIN], low = lids[1][x + SKIN];
             const bow = 1 - (x / a) ** 2;
             if (y > top && y < low) {
-              data[i] = eyeball(x - g.lookX, y - g.lookY - b * 0.08, y - top, low - y, dither);
+              // A narrow slit shows only the light behind it.
+              if (light && 1 - smooth(0.2, 0.5, open) > dither) data[i] = pick(jelly, 6.2 + 3 * bow);
+              else data[i] = eyeball(x - g.lookX, y - g.lookY - b * 0.08, y - top, low - y, dither);
               continue;
             }
             if (open > 0.02 && y > top - 1.6 && y < low + 1.2) {
-              data[i] = pick(jelly, 3 + Math.min(1, open * 2) * 4.6 * bow);
+              data[i] = pick(jelly, (got.eye ? 5 : 3) + Math.min(1, open * 2) * 4.6 * bow);
               continue;
             }
             if (leak && Math.abs(y - top) < 0.7) {
@@ -1462,9 +1473,10 @@
     let helped = 0;
     const HELP = [
       ["tap creatures to lead the light to the eye", "follow the ray to where it gets lost, and turn that one"],
-      ["lead the light around the bone to the eye", "follow the ray to where it gets lost. not everyone is needed"],
+      ["lead the light around the bone to the eye", "follow the ray to where it gets lost. you can drag them round too"],
       ["light up the eye and the small jellyfish together", "the long one shines from both ends, one end for each of them"],
     ];
+    const NAMES = { angel: "one with wings", comb: "green one", salp: "striped one", fish: "little fish", squid: "squid", string: "long one" };
     const TIMES = ["", "once", "twice", "three times", "four times", "five times", "six times", "seven times"];
     return {
       frame(t, dt, pointer) {
@@ -1540,13 +1552,13 @@
         held = { c, x, y, dragged: false };
         turn(c, -1);
       },
-      goal: () => ({ round, of: 3, part }),
+      goal: () => ({ round, of: 3, part: round === 3 ? 1 : part }),
       help(level) {
         helped = level;
         if (round > 2) return "";
         if (level < 2) return HELP[round][level];
         const next = playing() && nextStep();
-        return next ? `tap the one with the gold ring ${TIMES[next.taps]}` : HELP[round][0];
+        return next ? `tap the ${NAMES[next.c.what]} ${TIMES[next.taps]}` : HELP[round][0];
       },
       demo() {
         const next = playing() && nextStep();
