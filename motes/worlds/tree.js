@@ -1,14 +1,19 @@
-// One big old tree on a hill, living through a year in about a minute and a half, over and
-// over. Everything is painted in roles ("the third green", "the lit side of the second hill"),
-// and the season decides which colour each role has right now.
+// One big old tree on a hill, and the year around it. The puzzle: turn the year back and forth to
+// climb. A blossom, a leaf, an apple and a cushion of snow only carry the light in their season.
+//
+// Everything is painted in roles ("the third green", "the lit side of the second hill"), and the
+// season decides which colour each role has right now.
 (function () {
   const { TAU, clamp, lerp, smooth, random, noise, fbm, hex, pack, BAYER, screen } = MOTES.tools;
 
   // ---- things worth tuning -----------------------------------------------
-  const YEAR = 96; // seconds
-  const START = 16.5; // the first moment you see, in hundredths of a year, like every date here
+  const YEAR = 96; // seconds, once the puzzle is solved and the year runs by itself
+  const SEASONS = [15.5, 45, 70, 90.5]; // where it stops while somebody turns it. In hundredths of a year, like every date here
+  const EVENINGS = [28.2, 55.8, 79.3, 95.5]; // and the light it has then in the last round
   const LEAVES = 0.27; // for each art pixel a tuft covers
-  const WIND = { calm: 0.15, pointer: 0.04, travels: 135, reach: 36 };
+  const REACH = 14; // how far from the middle of a perch a tap still counts, in art pixels
+  const TURN = 2.2; // seasons a second, at most
+  const WIND = { calm: 0.15, pointer: 0.02, travels: 135, reach: 36 };
   const CELL = 12; // the wind is worked out on squares this big
 
   // What happens when, in hundredths of a year from the end of winter.
@@ -120,16 +125,20 @@
     other: "#d8433c #3f6fae #f3c9a0 #3a2632 #e8772e #fff4e2 #2b2637 #cfa25e",
   };
   // These shine by themselves, so nothing tints them: sun, moon and its seas, stars, fireflies,
-  // a window, the lost light and its halo; then wood and blossom lit from inside, and grass by them
+  // a window, the lost light and its halo; wood and blossom lit from inside, and grass by them; then
+  // the perches, four colours each: blossom, leaf, apple, snow, bare wood, golden leaf; and their edge
   const LAMPS = `#fff6c8 #fdf3d6 #d9cdbd #fdfbe8 #9fb4dc #f6ff9a #a8c85a #ffd27a #fffae6 #f5d391
-    #7c3a34 #c8703a #f3ad54 #ffdd8e #fffae6  #a8557e #ea8f9c #ffbfae #ffe4c6 #fffdf0  #2f5a50 #6d8f55 #c9b866`;
+    #7c3a34 #c8703a #f3ad54 #ffdd8e #fffae6  #a8557e #ea8f9c #ffbfae #ffe4c6 #fffdf0  #2f5a50 #6d8f55 #c9b866
+    #6a3a60 #e87fae #ffc4da #fff6fa  #1e5038 #4fae3f #a4e04e #f2ffa0  #6a2026 #d8362f #ff7a4a #ffe0a8
+    #3f5f96 #8fb8ee #dcecff #ffffff  #3a2030 #80523a #c08a56 #f0c890  #7c4a1a #dc9a20 #ffd84a #fff4a8  #140d1e`;
 
   // The roles, each group starting where the one before ends. 0 is nothing.
   const [SKY, CLOUD, FAR, GROUND, FRONT, SNOW, GREEN, GOLD, RUST, BLOOM, BARK, HAZE] =
     [1, 8, 12, 19, 24, 28, 33, 38, 43, 48, 53, 58];
   const [RED, BLUE, SKIN, HAIR, FOX, WHITE, BIRD, STRAW] = [60, 61, 62, 63, 64, 65, 66, 67];
   const [SUN, MOON, MOONSEA, STAR, DIMSTAR, FLY, DIMFLY, WINDOW] = [68, 69, 70, 71, 72, 73, 74, 75];
-  const [LIGHT, HALO, LITWOOD, LITBLOOM, LITGRASS, ROLES] = [76, 77, 78, 83, 88, 91];
+  const [LIGHT, HALO, LITWOOD, LITBLOOM, LITGRASS, PERCH, EDGE, ROLES] = [76, 77, 78, 83, 88, 91, 115, 116];
+  const [WOOD, GOLDEN] = [4, 5]; // after the four seasons
   const SHADED = Uint8Array.from({ length: ROLES }, (_, i) => i); // what a cloud's shadow makes of them
   for (const lit of [FAR, FAR + 2, FAR + 4, FAR + 5]) SHADED[lit] = lit + 1;
 
@@ -178,7 +187,29 @@
   ];
   const HOLE = [-2, -32]; // in the trunk. Someone lives there
   const ROPES = [58, 70]; // where the swing hangs from the long limb
-  const NEST = [9, -139]; // in a high fork, where no leaf hides it
+
+  // ---- the three ways up -------------------------------------------------
+  // Perches [x, y, the seasons it is there in], 0 to 3 from spring to winter. "" is bare wood, which
+  // is always there and safe. The way up is the first `way` of them in this order, from the root to
+  // the nest; the others lead nowhere. links: between which ones one can hop.
+  const ROUTES = [
+    {
+      way: 5, links: "0-1 1-2 2-3 3-4",
+      perches: [[2, -14, ""], [-22, -54, "0"], [-42, -85, ""], [-70, -107, "1"], [-99, -124, ""]],
+    },
+    { // back in time once
+      way: 7, links: "0-1 1-2 2-3 3-4 4-5 5-6",
+      perches: [[2, -14, ""], [26, -46, "1"], [44, -72, ""], [72, -91, "2"], [99, -106, ""], [106, -136, "0"], [78, -154, ""]],
+    },
+    { // back and forth. The leaf that turns gold lasts through two seasons. The right side is a dead end
+      way: 9, links: "0-1 1-2 2-3 3-4 4-5 5-6 6-7 7-8 0-9 9-10 10-11 11-12 12-13",
+      perches: [
+        [2, -14, ""], [-22, -54, "3"], [-44, -85, ""], [-78, -109, "1"], [-82, -140, "12"], [-52, -158, "2"], [-27, -131, ""],
+        [-24, -173, "0"], [9, -141, ""], [26, -50, "0"], [46, -71, ""], [82, -95, "2"], [62, -132, ""], [43, -166, "3"],
+      ],
+    },
+  ];
+  const NESTS = ROUTES.map(({ perches, way }) => perches[way - 1]); // no leaf hides them
 
   // A smooth line through points: calls back with x, y and how far along it is, from 0 to 1.
   function along(points, step, each) {
@@ -305,7 +336,7 @@
           const d = Math.sqrt(rnd()) * (1 + 0.22 * Math.sin(a * 5 + t.luck * 40)) * (rnd() < 0.06 ? 1.25 : 1);
           const [ox, oy] = [Math.cos(a) * d, Math.sin(a) * d];
           const [x, y] = [t.px + ox * wide, t.py + oy * high];
-          if (Math.hypot((x / kx - NEST[0]) / 15, (y / ky - NEST[1] + 3) / 9) < 1) continue;
+          if (NESTS.some((n) => Math.hypot((x / kx - n[0]) / 15, (y / ky - n[1] + 3) / 10) < 1)) continue;
           let [best, node] = [1e9, 0];
           for (let j = 0; j < near.length; j++) {
             const dx = tree.x[near[j]] - x;
@@ -464,6 +495,35 @@
     robin: [["..hhh...", ".hkhhh..", "yrrrhhh.", ".rrrrhhh", ".rrrrhhh", "..wwrhh."]],
     foxlooking: [["....f.f.", "....fff.", "...fhfhf", "...ffwff", "..ffww..", ".fffww..", "wffffw..", "wwffhh.."]],
   };
+  // The perches, which also stand for the seasons on the dial. 0 to 3 are their own colours, y is gold, b wood, g green.
+  const picture = (rows) => {
+    const [wide, tall] = [Math.max(...rows.map((r) => r.length)), rows.length];
+    const has = (x, y) => (rows[y]?.[x] || ".") !== ".";
+    const cells = [];
+    const layer = [new Map(), new Map()]; // a dark edge around it, and a ring around that
+    const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    rows.forEach((row, y) => [...row].forEach((tone, x) => {
+      if (tone !== ".") cells.push([x - (wide >> 1), y - (tall >> 1), tone, sides.some(([a, b]) => !has(x + a, y + b))]);
+    }));
+    const taken = new Set(cells.map(([x, y]) => x + " " + y));
+    let last = cells;
+    for (const around of layer) {
+      for (const [x, y] of last) {
+        for (const [a, b] of sides) if (!taken.has(x + a + " " + (y + b))) around.set(x + a + " " + (y + b), [x + a, y + b]);
+      }
+      for (const key of around.keys()) taken.add(key);
+      last = [...around.values()];
+    }
+    return { cells, edge: [...layer[0].values()], ring: last };
+  };
+  const PICTURES = [
+    ["...111.....", "..12221.11.", ".112222122.", "12221212221", "122213y2221", ".1122yyy221", "..12213y21.", ".122212221.", ".12221.221.", "..111...1.."],
+    ["........11.", "....111221.", "...1222231.", "..12223221.", ".122232221.", ".12232221..", "122322211..", "1232221....", "132111.....", "b11........", "b.........."],
+    [".....b.gg..", ".....bgg...", "..111b111..", ".122212221.", "12332222211", "12322222211", "12222222211", "12222222111", ".122222111.", "..1221111..", "...11.11..."],
+    ["....333......", "..33333233...", ".3333333333..", "3333323333332", "2333333333322", "1223332233221", ".11222112211.", "..bbbbbbbb..."],
+    ["...1111....", "..122221...", ".12211221..", "1221001221.", "1210330121.", "1210310121.", "1221001221.", ".12211221..", "..122221...", "...1111...."],
+  ].map(picture);
+  const EMPTY = picture(FIGURES.nest[0]);
 
   // ---- helpers for things that change over the year ------------------------
   // A value that goes smoothly through [date, value] pairs.
@@ -480,7 +540,7 @@
   const leafy = curve([0, 0], [10, 0.05], [15, 0.6], [20, 0.6], [28, 0.7], [34, 1], [71, 1], [83, 0.1], [87, 0], [100, 0]);
   const during = ([a, b], u) => clamp((u - a) / (b - a));
 
-  function open(canvas, { w, h, reduced, done, found }) {
+  function open(canvas, { w, h, reduced, done, from = 0, safe = { top: 17, bottom: 38 }, sing, tell, found }) {
     const pic = screen(canvas);
     const { data } = pic;
     const paint = new Uint8Array(w * h); // the picture, in roles
@@ -491,12 +551,12 @@
 
     // ---- where things are: an upright window gets a slimmer, taller tree -----
     const upright = h > w;
-    const k0 = Math.min(h / 300, w / 420);
+    const footY = Math.round(Math.min(h * (upright ? 0.735 : 0.815), h - safe.bottom + 6));
+    const k0 = Math.min(footY / 244, w / 420);
     const kx = upright ? w / 262 : k0;
     const ky = upright ? Math.min(kx * 1.36, h / 400) : k0;
     const k = Math.sqrt(kx * ky);
     const footX = Math.round(w * (upright ? 0.46 : 0.475));
-    const footY = Math.round(h * (upright ? 0.735 : 0.815));
     const horizon = footY - (upright ? 26 : 30) * k;
     const crest = new Int16Array(w); // where the near hill begins
     for (let x = 0; x < w; x++) {
@@ -516,61 +576,37 @@
     }
 
     // ---- the wind -------------------------------------------------------------
-    // blowX, blowY is what the pointer stirred up. It travels on by itself and fades. bendX, bendY
-    // is how far things lean: they swing after the wind like a spring, so they have weight.
+    // It only blows sideways. `stirred` is what the pointer adds. It travels on by itself and fades.
+    // `bend` is how far things lean: they swing after the wind like a spring, so they have weight.
     const cols = Math.ceil(w / CELL) + 2;
     const rows = Math.ceil(h / CELL) + 2;
-    const field = () => new Float32Array(cols * rows);
-    const [blowX, blowY, wasX, wasY, bendX, bendY, speedX, speedY] = Array.from({ length: 8 }, field);
+    const [stirred, before, bend, speed] = Array.from({ length: 4 }, () => new Float32Array(cols * rows));
     const gusts = []; // big ones that cross the picture by themselves: { x, much }
     const cellOf = (x, y) => clamp(Math.floor(y / CELL), 0, rows - 2) * cols + clamp(Math.floor(x / CELL), 0, cols - 2);
     function blow(clock, u, dt, pointer) {
-      if (pointer && (pointer.dx || pointer.dy)) {
-        const reach = WIND.reach * Math.max(0.8, k);
-        for (let j = 0; j < rows; j++) {
-          for (let i = 0; i < cols; i++) {
-            const d = Math.hypot(i * CELL - pointer.x + pointer.dx / 2, j * CELL - pointer.y + pointer.dy / 2) / reach;
-            if (d > 1.6) continue;
-            const much = WIND.pointer * Math.exp(-d * d * 1.6);
-            blowX[j * cols + i] = clamp(blowX[j * cols + i] + pointer.dx * much, -1.8, 1.8);
-            blowY[j * cols + i] = clamp(blowY[j * cols + i] + pointer.dy * much * (pointer.dy > 0 ? 0.3 : 1), -1.8, 1.8); // the hand has to come down again
-          }
+      if (pointer?.dx) {
+        for (let c = 0; c < cols * rows; c++) {
+          const d = Math.hypot((c % cols) * CELL - pointer.x + pointer.dx / 2, Math.floor(c / cols) * CELL - pointer.y) / (WIND.reach * Math.max(0.8, k));
+          if (d < 1.6) stirred[c] = clamp(stirred[c] + pointer.dx * WIND.pointer * Math.exp(-d * d * 1.6), -1.8, 1.8);
         }
       }
-      wasX.set(blowX);
-      wasY.set(blowY);
+      before.set(stirred);
       const fade = Math.exp(-dt * 0.75);
       const calm = WIND.calm * windy(u) * (reduced ? 0.4 : 1);
       const drift = clock * 23; // it comes over the hills from the left
-      for (let g = gusts.length - 1; g >= 0; g--) {
-        gusts[g].x += dt * 150;
-        if (gusts[g].x > w + 200) gusts.splice(g, 1);
-      }
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const c = j * cols + i;
-          const x = clamp(i - (wasX[c] * WIND.travels * dt) / CELL, 0, cols - 1.001);
-          const y = clamp(j - (wasY[c] * WIND.travels * dt) / CELL, 0, rows - 1.001);
-          const [xi, yi] = [x | 0, y | 0];
-          const [fx, fy, from] = [x - xi, y - yi, yi * cols + xi];
-          const [p, q, r, s] = [(1 - fx) * (1 - fy) * fade, fx * (1 - fy) * fade, (1 - fx) * fy * fade, fx * fy * fade];
-          blowX[c] = wasX[from] * p + wasX[from + 1] * q + wasX[from + cols] * r + wasX[from + cols + 1] * s;
-          blowY[c] = wasY[from] * p + wasY[from + 1] * q + wasY[from + cols] * r + wasY[from + cols + 1] * s;
-          let wind = calm * (1.1 + soft(i * 4 - drift, j));
-          for (const g of gusts) wind += g.much * Math.exp(-(((i * CELL + j * 5 - g.x) / 60) ** 2));
-          const [wantX, wantY] = [clamp(wind + blowX[c], -1.5, 1.5), clamp(blowY[c], -1.5, 1.5)];
-          speedX[c] += (75 * (wantX - bendX[c]) - 7.5 * speedX[c]) * dt;
-          speedY[c] += (75 * (wantY - bendY[c]) - 7.5 * speedY[c]) * dt;
-          bendX[c] += speedX[c] * dt;
-          bendY[c] += speedY[c] * dt;
-        }
+      for (const g of gusts) g.x += dt * 150;
+      if (gusts[0]?.x > w + 200) gusts.shift();
+      for (let c = 0; c < cols * rows; c++) {
+        const [i, j] = [c % cols, Math.floor(c / cols)];
+        const x = clamp(i - (before[c] * WIND.travels * dt) / CELL, 0, cols - 1.001);
+        const from = c - i + (x | 0);
+        stirred[c] = lerp(before[from], before[from + 1], x % 1) * fade;
+        let wind = calm * (1.1 + soft(i * 4 - drift, j)) + stirred[c];
+        for (const g of gusts) wind += g.much * Math.exp(-(((i * CELL + j * 5 - g.x) / 60) ** 2));
+        speed[c] += (75 * (clamp(wind, -1.5, 1.5) - bend[c]) - 7.5 * speed[c]) * dt;
+        bend[c] += speed[c] * dt;
       }
     }
-
-    const windAt = (f, x, y) => {
-      const [c, fx, fy] = [cellOf(x, y), clamp((x / CELL) % 1), clamp((y / CELL) % 1)];
-      return lerp(lerp(f[c], f[c + 1], fx), lerp(f[c + cols], f[c + cols + 1], fx), fy);
-    };
 
     // Every node leans a little more than the one it grew from: thick wood hardly, twigs a lot.
     const [leanX, leanY, flex, side] = Array.from({ length: 4 }, () => new Float32Array(N));
@@ -586,13 +622,16 @@
       for (let i = 1; i < N; i++) {
         if (!flex[i]) continue;
         const [f, c] = [tree.from[i], nodeCell[i]];
-        const [bx, by] = [bendX[c], bendY[c]];
-        leanX[i] = leanX[f] + flex[i] * bx * (1.1 - 0.5 * side[i]);
-        leanY[i] = leanY[f] + flex[i] * (by * 0.8 + bx * side[i] * 0.35 + Math.abs(bx) * 0.2);
+        leanX[i] = leanX[f] + flex[i] * bend[c] * (1.1 - 0.5 * side[i]);
+        leanY[i] = leanY[f] + flex[i] * (bend[c] * side[i] * 0.35 + Math.abs(bend[c]) * 0.2);
       }
     }
 
     const lit = new Uint8Array(N); // 1 while there is light in a branch. It flowers then, in any season
+    const ways = new Uint8Array(N); // 1, 2 or 3: the way up that comes past this branch
+    let solved = done ? 3 : clamp(from, 0, 2); // how many of them are climbed. They stay in blossom
+    let free = !!done; // the year runs by itself
+    let moved = 0; // how far the date has moved since the last picture, back or forth
 
     // ---- the thick wood, worked out once ----------------------------------------
     // For every pixel of it which way the bark faces and how rough it is there.
@@ -682,47 +721,50 @@
     const sprouts = spread(DATES.sprout, late);
     const turns = spread(DATES.turn, (l, own) => 0.62 * (1 - l.height) + 0.28 * l.tuft + 0.1 * own); // the top first
     const falls = spread(DATES.fall, (l, own) => 0.15 * (1 - l.height) + 0.3 * l.tuft + 0.55 * own + (own > 0.985 ? 0.4 : 0));
-    function season(u, [lx, ly], part, parts) {
+    const behind = new Uint8Array(L); // 1: behind a perch. It stays dark, so that one can see the perch
+    function dress(u, [lx, ly], part, parts) {
       for (let i = part; i < L; i += parts) {
+        const n = leafNode[i];
+        const c = nodeCell[n];
         const shine = 0.5 + 0.6 * (faceX[i] * lx + faceY[i] * ly) + extra[i];
-        const c = nodeCell[leafNode[i]];
-        const gust = Math.abs(bendX[c]) + Math.abs(bendY[c]);
+        const gust = Math.abs(bend[c]);
         let tone = shine < 0.2 ? 0 : shine < 0.42 ? 1 : shine < 0.66 ? 2 : shine < 0.88 ? 3 : 4;
         if (gust > 0.4 + luck[i] && tone < 4) tone++; // wind turns the light side of the leaves up
+        if (behind[i]) tone = 0;
+        // While the year runs by itself, gusts take some of them early
+        const turn = turns[i] + now.late;
+        if (free && gust > 0.6 && u >= opens[i] && rnd() < 0.05) lost[i] |= 1;
+        if (free && gust > 0.75 && u > turn + 3 && rnd() < 0.035) lost[i] |= 2;
+        const was = leafSize[i] > 1 ? leafRole[i] : 0;
         let [role, size] = [0, 0];
-        if (u >= sprouts[i] && !(lost[i] & 2)) {
-          const turn = turns[i] + now.late;
+        if (u >= sprouts[i] && u < falls[i] + now.late * 0.5 && !(lost[i] & 2)) {
           size = Math.min(5, 1 + (u - sprouts[i]) * 0.55) | 0;
           role = (u < turn ? GREEN : u > turn + 4 + 7 * luck[i] && luck[i ^ 1] < now.red ? RUST : GOLD) + tone;
-          if (u > falls[i] + now.late * 0.5 || (u > turn + 3 && gust > 0.75 && rnd() < 0.035)) {
-            lost[i] |= 2;
-            if (rnd() < 0.16) shed(1, i, role);
-          } else if (gust > 0.95 && rnd() < 0.005) shed(1, i, role);
         }
-        if (u >= opens[i] && !(lost[i] & 1)) {
+        if (ways[n] && ways[n] <= solved && luck[i] < 0.7) [role, size] = [BLOOM + tone, 3];
+        else if (u >= opens[i] && u < sheds[i] && !(lost[i] & 1)) {
           size = Math.min(3, 1 + (u - opens[i]) * 1.4) | 0;
           role = BLOOM + tone;
-          if (u > sheds[i] || (gust > 0.6 && rnd() < 0.05)) {
-            lost[i] |= 1;
-            if (rnd() < 0.5) shed(0, i, BLOOM + Math.max(2, tone));
-          }
         } else if (!role && u >= buds[i] && u < DATES.sprout[1]) {
           [role, size] = [opens[i] < 90 ? BLOOM + 1 + (tone > 2) : GREEN + 2 + (tone > 1), 1];
         }
+        // What is gone now flies away
+        const petal = was >= BLOOM;
+        if (was && moved >= 0 && (petal ? role < BLOOM : !role) && rnd() < (petal ? 0.4 : 0.2)) shed(petal ? 0 : 1, i, was);
         leafRole[i] = role;
         leafSize[i] = size;
       }
     }
 
     // ---- everything that flies and falls ----------------------------------------------
-    // kinds: 0 petal, 1 leaf, 2 snow shaken off, 3 snow from the sky, 4 rain
+    // kinds: 0 petal, 1 leaf, 2 snow shaken off, 3 snow from the sky
     const MANY = 1500;
-    const [bitX, bitY, bitVX, bitVY, bitLand, bitPhase, bitNear] = Array.from({ length: 7 }, () => new Float32Array(MANY));
+    const [bitX, bitY, bitVX, bitVY, bitLand, bitPhase] = Array.from({ length: 6 }, () => new Float32Array(MANY));
     const bitKind = new Int8Array(MANY).fill(-1);
     const bitRole = new Uint8Array(MANY);
     const litter = new Uint8Array(w * h); // what lies on the ground, in roles
     let nextBit = 0;
-    function drop(kind, role, x, y, near = 0) {
+    function drop(kind, role, x, y) {
       for (let tries = 0; tries < 8; tries++) {
         nextBit = (nextBit + 1) % MANY;
         if (bitKind[nextBit] < 0) break;
@@ -730,9 +772,9 @@
       const i = nextBit;
       if (bitKind[i] >= 0) return;
       const ground = crest[clamp(x | 0, 0, w - 1)];
-      [bitKind[i], bitRole[i], bitX[i], bitY[i], bitNear[i]] = [kind, role, x, y, near];
+      [bitKind[i], bitRole[i], bitX[i], bitY[i]] = [kind, role, x, y];
       [bitVX[i], bitVY[i], bitPhase[i]] = [0, 0, rnd() * TAU];
-      bitLand[i] = near ? h + 6 : ground + 1 + rnd() ** 1.4 * Math.min(h - ground, 60 * k);
+      bitLand[i] = ground + 1 + rnd() ** 1.4 * Math.min(h - ground, 60 * k);
     }
     function shed(kind, leaf, role) {
       const n = leafNode[leaf];
@@ -740,28 +782,24 @@
     }
     function weather(clock, dt, u) {
       const snowing = Math.min(during([DATES.snowfall[0], DATES.snowfall[0] + 2], u), 1 - during([DATES.snowfall[1] - 2, DATES.snowfall[1]], u));
-      const raining = u < 2.5 || u > 98.5 ? 0.5 : 0;
       const area = (w * (h + 60)) / 144000;
-      for (let n = snowing * 62 * area * dt + rnd(); n >= 1; n--) drop(3, SNOW + 4, rnd() * (w + 80) - 60, -4, 0);
-      for (let n = raining * 90 * area * dt + rnd(); n >= 1; n--) drop(4, CLOUD + 2, rnd() * (w + 60), -4, 0);
-      // Now and then a petal or a leaf passes close by
-      if (((u > 17 && u < 27) || (u > 71 && u < 82)) && rnd() < dt * 0.5) {
-        drop(u < 40 ? 0 : 1, u < 40 ? BLOOM + 3 : rnd() < 0.5 ? GOLD + 2 : RUST + 2, -4, rnd() * h * 0.7, 1);
+      for (let n = snowing * 62 * area * dt + rnd(); n >= 1; n--) drop(3, SNOW + 4, rnd() * (w + 80) - 60, -4);
+      if (rnd() < dt * 5) { // there is always one that lets go
+        const i = (rnd() * L) | 0;
+        if (leafSize[i] > 2 && leafRole[i] >= GOLD) shed(leafRole[i] < BLOOM ? 1 : 0, i, leafRole[i]);
       }
       for (let i = 0; i < MANY; i++) {
         const kind = bitKind[i];
         if (kind < 0) continue;
         const c = cellOf(bitX[i], bitY[i]);
-        const [bx, by] = [bendX[c], bendY[c]];
+        const wind = bend[c];
         const swing = Math.sin(clock * (kind === 1 ? 3.1 : 2.3) + bitPhase[i]);
-        let [vx, vy] = [bx * 115 + swing * 9, 15 + by * 80 - 20 * Math.abs(bx) + 5 * Math.cos(clock * 4.4 + 2 * bitPhase[i])];
-        if (kind === 1) [vx, vy] = [bx * 115 + swing * 14, 21 + by * 80 - 14 * Math.abs(bx) - 9 * Math.abs(swing)];
-        if (kind === 2) [vx, vy] = [bx * 60, 30 + by * 60];
-        if (kind === 3) [vx, vy] = [6 + bx * 60 + swing * 4, 17 + 3.2 * (bitPhase[i] + 1) + by * 40];
-        if (kind === 4) [vx, vy] = [-26, 230];
-        const follow = kind === 4 ? 1 : Math.min(1, dt * 5);
-        bitVX[i] += (vx * (1 + bitNear[i]) - bitVX[i]) * follow;
-        bitVY[i] += (vy * (1 + bitNear[i]) - bitVY[i]) * follow;
+        let [vx, vy] = [wind * 115 + swing * 9, 15 - 20 * Math.abs(wind) + 5 * Math.cos(clock * 4.4 + 2 * bitPhase[i])];
+        if (kind === 1) [vx, vy] = [wind * 115 + swing * 14, 21 - 14 * Math.abs(wind) - 9 * Math.abs(swing)];
+        if (kind === 2) [vx, vy] = [wind * 60, 30];
+        if (kind === 3) [vx, vy] = [6 + wind * 60 + swing * 4, 17 + 3.2 * (bitPhase[i] + 1)];
+        bitVX[i] += (vx - bitVX[i]) * Math.min(1, dt * 5);
+        bitVY[i] += (vy - bitVY[i]) * Math.min(1, dt * 5);
         bitX[i] += bitVX[i] * dt;
         bitY[i] += bitVY[i] * dt;
         const [x, y] = [bitX[i] | 0, bitY[i] | 0];
@@ -776,34 +814,33 @@
       }
       // More lies below the tree than you ever saw falling, and in time it is gone again
       const falling = (u > DATES.shed[0] - 2 && u < DATES.shed[1] ? 60 : 0) + (u > DATES.fall[0] && u < DATES.fall[1] ? 130 : 0);
-      for (let n = falling * k * dt + rnd(); n >= 1; n--) {
+      for (let n = falling * k * Math.max(0, moved) + rnd(); n >= 1; n--) {
         const x = Math.round(footX + (rnd() + rnd() + rnd() - 1.4) * 105 * kx);
         const y = crest[clamp(x, 0, w - 1)] + ((rnd() ** 1.3 * 40 * k) | 0);
         if (x < 1 || x > w - 2 || y >= h) continue;
         const role = u < 40 ? BLOOM + 2 + rnd() * 2.5 : (rnd() < now.red ? RUST + 1 : GOLD + 1) + rnd() * 2.6;
         litter[y * w + x] = litter[y * w + x + 1] = role;
       }
-      const rot = u > 26 && u < 60 ? 0.35 : u > 84 || u < 8 ? 0.5 : 0.02;
-      for (let n = rot * w * (h - groundTop) * dt * 0.8; n > 0; n--) litter[((groundTop + rnd() * (h - groundTop)) | 0) * w + ((rnd() * w) | 0)] = 0;
+      const rot = moved < 0 ? 0.6 : u > 26 && u < 60 ? 0.35 : u > 84 || u < 8 ? 0.5 : 0.02;
+      for (let n = rot * w * (h - groundTop) * Math.abs(moved) * 0.8; n > 0; n--) litter[((groundTop + rnd() * (h - groundTop)) | 0) * w + ((rnd() * w) | 0)] = 0;
     }
     // Snow on the branches, for each node from 0 to 1. Gusts shake it off.
     const load = new Float32Array(N);
     function snowOnBranches(u, dt) {
-      const snowing = u > DATES.snowfall[0] + 1 && u < DATES.snowfall[1];
-      const thaw = u > DATES.thaw[0] && u < 50;
-      if (!snowing && !thaw && u < 80) return;
+      const much = u > 50 ? during([85, 91], u) * 1.4 : 1 - during(DATES.thaw, u) * 1.4;
       for (let i = 0; i < N; i++) {
-        if (snowing) load[i] = Math.min(1, load[i] + dt * (0.12 + 0.1 * ((i * 0.618) % 1)));
-        else if (thaw) load[i] = Math.max(0, load[i] - dt * (0.1 + 0.3 * ((i * 0.618) % 1)));
+        const want = clamp(much - 0.4 * ((i * 0.618) % 1));
+        const most = dt * 0.2 + Math.abs(moved) * 0.15;
+        load[i] += clamp(want - load[i], -most, most);
         if (load[i] < 0.3 || i < tree.hand) continue;
         const c = nodeCell[i];
-        if (Math.abs(bendX[c]) + Math.abs(bendY[c]) < 0.6 || rnd() > dt * 5) continue;
+        if (Math.abs(bend[c]) < 0.6 || rnd() > dt * 5) continue;
         load[i] = -0.4;
         if (rnd() < 0.5) drop(2, SNOW + 4, nodeX[i] + leanX[i], nodeY[i] + leanY[i]);
       }
     }
 
-    let home = done ? 1e3 : -1; // seconds since the lost light came home to the nest
+    let home = done ? 1e3 : -1; // seconds since the light came to the nest at the very top
     const dream = () => (home < 0 ? 0 : 0.92 * smooth(0.2, 2.4, home) * (1 - smooth(9.5, 14, home))); // the night around it
 
     // ---- painting: sky, clouds, hills --------------------------------------------------
@@ -828,7 +865,7 @@
     const [sunX, moonX] = [footX - 0.31 * w, footX + (upright ? 0.33 : 0.27) * w];
     function sunHeight(u) {
       const dusk = [[25.5, 30], [53.5, 58], [77, 81]].find((d) => u > d[0] && u < d[1]);
-      return dusk ? lerp(74, -22, during(dusk, u)) * k : null;
+      return dusk ? (lerp(74, -22, during(dusk, u)) - 90 * dream()) * k : null;
     }
     const moonHeight = (u) => (u > 90.5 ? lerp(-14, 62, during([90.5, 100], u)) * k : null);
     function mixSky(u, from, to) { // the rows from `from` to `to` of it
@@ -888,7 +925,7 @@
         for (let x = Math.floor(-r); x <= r; x++) if (x * x + y * y < r * r) dot(cx + x, cy + y, role(x / r, y / r));
       }
     };
-    function paintSky(clock, u, starlight) {
+    function paintSky(clock, u, v, starlight) {
       paint.set(skyRoles);
       if (starlight > 0.02) {
         for (const { at, faint, phase } of stars) {
@@ -896,7 +933,7 @@
           if (bright > 0) paint[at] = bright > 0.72 ? STAR : DIMSTAR;
         }
       }
-      const [sun, moon] = [sunHeight(u), moonHeight(u)];
+      const [sun, moon] = [sunHeight(v), moonHeight(v)];
       if (sun !== null) disc(sunX, horizon - sun, 9 * big, () => SUN);
       if (moon !== null) disc(moonX, horizon - moon, 11 * big, (x, y) => (noise(x * 1.7 + 4, y * 1.7 + 1.5) > 0.12 ? MOONSEA : MOON));
       paintClouds(clock, u);
@@ -973,7 +1010,7 @@
             paint[p] = LITGRASS + step(relief[g] * 0.8 - 0.7, mixed[mixes + x], 2);
             continue;
           }
-          const wave = bendX[groundCell[g]] - calm;
+          const wave = bend[groundCell[g]] - calm;
           let v = relief[g] - shadow[g] * cast[2] - (soft(x * 0.8 - drift, y * 2) > 0.26 ? 0.55 : 0);
           if (snowLater[g] < cover) {
             v = v * 0.75 + 1.3 + wave * 0.5;
@@ -1026,7 +1063,7 @@
       for (let j = from; j < to; j++) {
         const b = blades[j];
         if (b.above < cover) continue;
-        const wind = lerp(bendX[b.cell], bendX[b.cell + 1], b.on);
+        const wind = lerp(bend[b.cell], bend[b.cell + 1], b.on);
         const tall = b.tall * much;
         const reach = b.lean * much + wind * tall * 0.55;
         const n = Math.max(1, Math.round(tall * (1 - 0.18 * Math.min(1, wind * wind))));
@@ -1129,7 +1166,7 @@
       // The swing goes with the wind, and with whoever sits on it
       const rider = u > 40.5 && u < 50.5;
       const length = seatY - nodeY[ropes[0]];
-      const push = bendX[cellOf(swingX, seatY)] * 5;
+      const push = bend[cellOf(swingX, seatY)] * 5;
       swingSpeed += (-(300 / length) * 2.2 * Math.sin(swing) + (push - 0.6) * (rider ? 0.2 : 0.45) + (rider ? Math.sign(swingSpeed || 1) * 0.75 * (Math.abs(swing) < 0.5) : 0) - swingSpeed * 0.5) * dt;
       swing += swingSpeed * dt;
       const [sx, sy] = [Math.sin(swing) * length, Math.cos(swing) * length];
@@ -1143,7 +1180,8 @@
 
       // Someone comes from x0 at a date, stays at x1 for a while and goes on to x2
       const walk = (name, from, x0, x1, x2, faster = 1, still = name, deeper = 0) => {
-        const [t, fast] = [((u - from) / 100) * year, speed * faster];
+        const t = free ? ((u - from) / 100) * year : u > from && u < from + 10 ? rest : -1;
+        const fast = speed * faster;
         const there = Math.abs(x1 - x0) / fast;
         const left = t - there - (there < 1 ? 0 : 9);
         const [x, flip] = left > 0 ? [x1 + Math.sign(x2 - x1) * fast * left, x2 < x1] : [x0 + Math.sign(x1 - x0) * fast * Math.min(t, there), x1 < x0];
@@ -1158,8 +1196,9 @@
       walk("walker", 64, -10, footX - 34 * k, w + 30);
       walk("fox", 87, w + 12, footX + 42 * k, -30, 1.5, "foxlooking", 3);
       if (u > 67 && u < 80) { // geese on their way south
+        const gone = free ? u - 67 : rest * 0.7;
         for (let i = -5; i < 6; i++) {
-          const [x, y] = [w * 1.1 - (u - 67) * w * 0.11 + Math.abs(i) * 7 * k, horizon * 0.26 + i * 4 * k - (u - 67) * 2 * k];
+          const [x, y] = [w * 1.1 - gone * w * 0.11 + Math.abs(i) * 7 * k, horizon * 0.26 + i * 4 * k - gone * 2 * k];
           dots(x, y, [[0, 0], [1, 0], [-1, 0], [2, Math.sin(clock * 7 + i * 1.7) > 0 ? -1 : 1]], BIRD);
         }
       }
@@ -1238,124 +1277,355 @@
         const [x, y, role] = [bitX[i] | 0, bitY[i] | 0, bitRole[i]];
         const turned = Math.sin(bitPhase[i] * 3 + bitY[i] * 0.21) > 0;
         dot(x, y, role);
-        if (kind === 4) dots(x, y, [[0, -1], [0, -2]], role);
-        else if (bitNear[i]) dots(x, y, turned ? [[1, 0], [2, 0], [0, 1], [1, 1]] : [[0, 1], [1, 1], [1, 2]], role);
-        else if (kind === 1) dot(x + turned, y + !turned, role);
+        if (kind === 1) dot(x + turned, y + !turned, role);
         else if (kind === 0 && turned && i & 1) dot(x + 1, y, role);
         else if (kind === 3 && bitPhase[i] > 4.6) dots(x, y, [[1, 0], [0, 1], [1, 1]], role);
       }
     }
 
-    // ---- the lost light: a seed that wants to go up ------------------------------------------------
-    // It lies in the meadow. The wind of the pointer lifts it, it sinks slowly, and it can rest on
-    // every branch (and in summer on the leaves) on the way to the empty nest.
-    const nest = { x: Math.round(footX + NEST[0] * kx), y: Math.round(footY + NEST[1] * ky) };
-    const seed = { x: footX - 66 * k, y: path(footX - 66 * k) + 6 * k, vx: 0, vy: 0, rests: true, node: 0, gone: !!done };
-    const warm = new Float32Array(N); // from 1 to 0: how long ago it came past each branch
-    let told = false;
-    const holds = new Int32Array(w * h); // the node that would catch it at each pixel
-    for (let i = L - 1; i >= 0; i--) if (faceY[i] < -0.35) holds[(leafY[i] | 0) * w + clamp(leafX[i] | 0, 0, w - 1)] = -leafNode[i];
-    for (let i = 1; i < N; i++) {
-      if (i >= tree.hand && tree.tips[i] < 5) continue;
-      for (let x = -1; x < 3; x++) holds[((nodeY[i] - tree.r[i]) | 0) * w + clamp((nodeX[i] + x) | 0, 0, w - 1)] = i;
+    // ---- the puzzle: turn the year to climb ------------------------------------------------------
+    const there = (spot, s) => !spot.seasons || spot.seasons.includes(s);
+    const routes = ROUTES.map(({ way, links, perches }) => {
+      const spots = perches.map(([x, y, s]) => ({
+        x: Math.round(footX + x * kx), y: Math.round(footY + y * ky), seasons: s ? [...s].map(Number) : null, links: [], shake: 0,
+      }));
+      for (const [a, b] of links.split(" ").map((l) => l.split("-").map(Number))) {
+        spots[a].links.push(b);
+        spots[b].links.push(a);
+      }
+      perches.forEach(([x, y], n) => { // where the light falls to from here: the next bare wood below
+        let least = 1e9;
+        perches.forEach(([a, b, s], i) => {
+          const far = 4 * Math.abs(a - x) + b - y;
+          if (!s && i !== way - 1 && b > y + 14 && far < least) [least, spots[n].falls] = [far, i];
+        });
+      });
+      const route = { spots, goal: way - 1, left: [] };
+      // How many moves it is to the nest from every perch in every season, worked out backwards
+      for (let n = 0; n < spots.length * 4; n++) route.left[n] = n >> 2 === route.goal ? 0 : 99;
+      for (let again = true; again; ) {
+        again = false;
+        for (let n = 0; n < route.left.length; n++) {
+          const now = 1 + Math.min(...moves(route, n >> 2, n & 3).map((m) => route.left[m.p * 4 + m.s]));
+          if (now < route.left[n]) [route.left[n], again] = [now, true];
+        }
+      }
+      return route;
+    });
+    function moves({ spots }, p, s) { // { p, s }: where one is then. turn: -1 or 1 if it is not a hop
+      const all = spots[p].links.filter((q) => there(spots[q], s)).map((q) => ({ p: q, s }));
+      for (const turn of [-1, 1]) {
+        if (s + turn >= 0 && s + turn < 4) all.push({ p: there(spots[p], s + turn) ? p : spots[p].falls, s: s + turn, turn });
+      }
+      return all;
     }
-    // How far it is from the nest to each node, along the branches
-    const away = new Float32Array(N).fill(-1);
+    // The branches along each way up. They blossom for good when it is climbed
+    routes.forEach(({ spots, goal }, r) => {
+      for (let i = tree.hand; i < N; i++) {
+        for (let j = 0; j < goal && !ways[i]; j++) {
+          const [a, b] = [spots[j], spots[j + 1]];
+          const [dx, dy] = [b.x - a.x, b.y - a.y];
+          const t = clamp(((nodeX[i] - a.x) * dx + (nodeY[i] - a.y) * dy) / (dx * dx + dy * dy));
+          if (Math.hypot(nodeX[i] - a.x - dx * t, nodeY[i] - a.y - dy * t) < 17 * k) ways[i] = r + 1;
+        }
+      }
+    });
+
+    let route = routes[Math.min(solved, 2)];
+    let here = 0; // the perch of the light
+    let [turned, want, season] = [0, 0, 0]; // the year: where it is, from 0 in spring to 3 in winter, where to, and what it is now
+    let rest = 9; // seconds since it stopped there
+    let best = 0;
+    let grab = null; // where a finger came down, and what the year was then
+    let flight = null; // { from: [x, y], long, high, t } while the light is in the air
+    let party = -1; // seconds since a round was solved, or -1
+    let evening = solved === 2 ? 1 : 0; // the last round is in the evening light
+    let date = SEASONS[0]; // while the year runs by itself
+    const seat = (i) => [route.spots[i].x, route.spots[i].y - (i === route.goal ? 6 : 9)];
+    const light = { x: seat(0)[0], y: seat(0)[1] };
+    const plays = () => !free && party < 0 && home < 0;
+    const left = () => route.left[here * 4 + season];
+    const part = () => 1 - left() / route.left[0];
+    function hideLeaves() { // behind the perches it is dark
+      for (let i = 0; i < L; i++) behind[i] = plays() && route.spots.some((p) => Math.hypot(leafX[i] - p.x, leafY[i] - p.y) < 11) ? 1 : 0;
+    }
+    hideLeaves();
+
+    function send(to, long, high, falls) {
+      flight = { from: [light.x, light.y], long, high, falls, t: 0 };
+      here = to;
+    }
+    function settle() { // after every move
+      if (!there(route.spots[here], season)) {
+        const p = route.spots[here];
+        for (let i = 0; i < 12; i++) drop(0, PERCH + p.seasons[0] * 4 + 1 + (i % 3), p.x + (i % 5) * 2 - 4, p.y + (i % 4) - 2);
+        send(p.falls, 0.55, 5, true);
+        return tell?.("bad");
+      }
+      best = Math.max(best, part());
+      if (here !== route.goal) return sing?.(Math.round(Math.max(0, part()) * 7)); // higher the closer it gets
+      solved++;
+      best = 0;
+      tell?.("good");
+      startle(light.x, light.y);
+      if (solved === 3) home = 0;
+      else party = 0;
+      hideLeaves();
+    }
+    function tap(x, y) {
+      const station = stations.findIndex((p) => Math.hypot(p.x - x, p.y - y) < 11);
+      if (station >= 0) return (want = station);
+      const i = nearest(x, y);
+      if (i < 0 || i === here || flight) return;
+      const p = route.spots[i];
+      if (there(p, season) && route.spots[here].links.includes(i)) {
+        send(i, 0.34, 9);
+      } else { // not now, or not from here
+        p.shake = 1;
+        tell?.("bad");
+      }
+    }
+    function nearest(x, y) {
+      let [least, at] = [REACH, -1];
+      route.spots.forEach((p, i) => {
+        const far = Math.hypot(p.x - x, p.y - y) - (route.spots[here].links.includes(i) ? 3 : 0);
+        if (far < least) [least, at] = [far, i];
+      });
+      return at;
+    }
+    function play(dt, pointer) { // moves the year and the light, and gives back the date
+      const span = clamp(w * 0.21, 44, 96); // how far a drag is for one season
+      if (pointer?.down && plays()) {
+        grab ??= { x: pointer.x, y: pointer.y, was: want, drags: false };
+        const by = pointer.x - grab.x;
+        if (Math.abs(by) > 6) grab.drags = true;
+        if (grab.drags) want = clamp(grab.was + by / span, -0.15, 3.15);
+      } else if (grab) {
+        if (grab.drags) want = clamp(Math.round(want + Math.sign(want - grab.was) * 0.32), 0, 3);
+        else if (plays()) tap(grab.x, grab.y);
+        grab = null;
+      }
+      const was = turned;
+      turned += clamp((want - turned) * Math.min(1, dt * 11), -TURN * dt, TURN * dt);
+      if (Math.abs(want - turned) < 0.004) turned = want;
+      rest = turned === was ? rest + dt : 0;
+      const now = clamp(Math.round(turned), 0, 3);
+      if (now !== season) {
+        season = now;
+        if (plays() && !flight) settle();
+      }
+      for (const p of route.spots) p.shake = Math.max(0, p.shake - dt * 1.1);
+
+      const [x, y] = seat(here);
+      if (flight) {
+        flight.t += dt / flight.long;
+        const t = Math.min(1, flight.t);
+        const go = flight.falls ? t * t : smooth(0, 1, t);
+        light.x = lerp(flight.from[0], x, go);
+        light.y = lerp(flight.from[1], y, go) - Math.sin(t * Math.PI) * flight.high;
+        if (t === 1) {
+          flight = null;
+          if (party >= 0) party = -1, hideLeaves();
+          else settle();
+        }
+      } else if (home < 0) [light.x, light.y] = [x, y];
+      if (party >= 0) {
+        party += dt;
+        want = 0;
+        if (party > 1.1 && !flight) { // and down again on its parachute, to the next way up
+          route = routes[solved];
+          send(0, 1.25, 14);
+        }
+      }
+      const dark = solved === 2 || (home >= 0 && home < 4) ? 1 : 0;
+      evening += clamp(dark - evening, -dt * 0.6, dt * 0.6);
+
+      if (free) {
+        date += (dt / year) * 100;
+        if (date < 100) return [date, date];
+        newYear(now.number + 1);
+        return [(date -= 100), date];
+      }
+      const i = clamp(Math.floor(turned), 0, 2);
+      const t = clamp(turned - i);
+      date = lerp(SEASONS[i], SEASONS[i + 1], t);
+      return [date, lerp(date, lerp(EVENINGS[i], EVENINGS[i + 1], t), evening)];
+    }
+
+    // Light in the branches: along the way that was just climbed, or, when it is the last, from the
+    // nest through the whole tree and back, while the day turns to night around it.
+    const away = new Float32Array(N).fill(-1); // how far it is from the top nest, along the branches
     {
-      const off = (i) => Math.hypot(nodeX[i] - nest.x, nodeY[i] - nest.y);
+      const top = routes[2].spots[routes[2].goal];
+      const off = (i) => Math.hypot(nodeX[i] - top.x, nodeY[i] - top.y);
       let start = 1;
       for (let i = 1; i < tree.hand; i++) if (off(i) < off(start)) start = i;
-      const step = (i) => Math.hypot(nodeX[i] - nodeX[tree.from[i]], nodeY[i] - nodeY[tree.from[i]]);
+      const long = (i) => Math.hypot(nodeX[i] - nodeX[tree.from[i]], nodeY[i] - nodeY[tree.from[i]]);
       away[start] = 0;
-      for (let i = start; i > 0; i = tree.from[i]) away[tree.from[i]] = away[i] + step(i);
-      for (let i = 1; i < N; i++) if (away[i] < 0) away[i] = away[tree.from[i]] + step(i);
+      for (let i = start; i > 0; i = tree.from[i]) away[tree.from[i]] = away[i] + long(i);
+      for (let i = 1; i < N; i++) if (away[i] < 0) away[i] = away[tree.from[i]] + long(i);
     }
-    function moveSeed(clock, u, dt) {
-      if (seed.gone || home >= 0) return;
-      const [gx, gy] = [blowX, blowY].map((f) => windAt(f, seed.x, seed.y) * 0.4);
-      const lift = Math.max(0, -gy) + 0.45 * Math.abs(gx);
-      if (seed.rests) {
-        if (seed.node) [seed.x, seed.y] = [nodeX[seed.node] + leanX[seed.node], nodeY[seed.node] + leanY[seed.node] - tree.r[seed.node] - 1];
-        if (lift < 0.22) return;
-        Object.assign(seed, { rests: false, node: 0, vy: -20 });
-      }
-      const near = Math.hypot(nest.x - seed.x, nest.y - 3 - seed.y);
-      const thick = leafy(u) * (holds[(seed.y | 0) * w + (seed.x | 0)] < 0 ? 0.45 : 0); // leaves slow it down
-      const wantX = (gx * 80 + windAt(bendX, seed.x, seed.y) * 9 + Math.sin(clock * 1.7) * 5) * (1 - thick);
-      const wantY = (12 - lift * 96 + Math.max(0, gy) * 40) * (1 - thick);
-      seed.vx += (wantX - seed.vx) * Math.min(1, dt * 4);
-      seed.vy += (wantY - seed.vy) * Math.min(1, dt * 4);
-      if (near < 24 * k) { // the nest draws it in
-        seed.vx += (((nest.x - seed.x) / near) * 34 - seed.vx) * Math.min(1, dt * 5);
-        seed.vy += (((nest.y - 3 - seed.y) / near) * 34 - seed.vy) * Math.min(1, dt * 5);
-        if (near < 2.5) [home, seed.rests] = [0, true];
-      }
-      seed.x = clamp(seed.x + seed.vx * dt, 5, w - 6);
-      seed.y = clamp(seed.y + seed.vy * dt, 8, h - 20 * k);
-      if (rnd() < dt * 7) drop(0, HALO, seed.x, seed.y); // sparks
-      if (seed.vy < 0 || lift > 0.2 || near < 24 * k) return;
-      const under = holds[Math.min(h - 1, (seed.y + 1) | 0) * w + (seed.x | 0)];
-      if (under > 0 || (under < 0 && leafy(u) > 0.55 && rnd() < dt * 9)) {
-        Object.assign(seed, { rests: true, node: Math.abs(under) });
-      } else if (seed.y > path(seed.x) + 6 * k) seed.rests = true;
-    }
-    // Where it comes past, the tree wakes up for a while. And when it is home, the light runs from the
-    // nest through every branch and back, while the day turns to night around it and a robin moves in.
+    let told = !!done;
     function glow(dt) {
-      if (home > 20 || (done && !told)) return;
-      if (home >= 0) home += dt;
+      if (home >= 0 && home < 20) home += dt;
       const [out, back] = [(home - 0.5) * 78 * k, (13.5 - home) * 78 * k];
       for (let i = 1; i < N; i++) {
-        if (home < 0 && !seed.rests && Math.hypot(nodeX[i] - seed.x, (nodeY[i] - seed.y) * 1.2) < 13 * k) warm[i] = 0.8 + 0.2 * ((i * 0.618) % 1);
-        warm[i] -= dt / 45;
-        const on = home < 9 ? warm[i] > 0 || (home > 0 && away[i] < out) : away[i] < back;
+        let on = home >= 0 && (home < 9 ? away[i] < out : away[i] < back);
+        if (party >= 0 && party < 1.5) on = ways[i] === solved && Math.hypot(nodeX[i] - light.x, nodeY[i] - light.y) < party * 210 * k;
         if (lit[i] && !on && i > tree.hand && rnd() < 0.4) drop(0, LITBLOOM + 2 + rnd() * 3, nodeX[i], nodeY[i]);
         lit[i] = on;
       }
       if (home > 5.4 && !told) {
-        told = seed.gone = true;
-        found?.(seed.x, seed.y);
-      } else if (!told) seed.y -= dt * 10 * smooth(4, 5, home);
+        told = true;
+        found?.(light.x, light.y);
+      } else if (home >= 0 && !told) light.y -= dt * 10 * smooth(4, 5, home);
+      if (home > 14 && !free) free = true;
     }
-    function paintNest(clock, starlight) {
-      const [flight, glows] = [clamp((home - 2.4) / 2.3), home > 0.5 && home < 13];
-      if (flight === 1) figure("robin", 0, nest.x, nest.y - 3 + (Math.sin(clock * 0.7) > 0.9), Math.sin(clock * 0.23) > 0.2, glows);
-      figure("nest", 0, nest.x, nest.y + 2, false, glows);
-      if (flight > 0 && flight < 1) {
-        const [x, y] = [lerp(w * 0.98, nest.x, 1 - (1 - flight) ** 1.6), lerp(horizon * 0.2, nest.y - 4, flight ** 2)];
-        wings(x, y, Math.sin(clock * 20), LITWOOD + 1);
+
+    // ---- painting: the puzzle -----------------------------------------------------------------------
+    function icon({ cells, edge, ring }, x, y, colours, ghost, around) {
+      if (around) dots(x, y, ring, around);
+      dots(x, y, edge, EDGE);
+      for (const [dx, dy, tone, rim] of cells) {
+        const at = PERCH + 4 * colours[dx > 0 ? colours.length - 1 : 0];
+        if (ghost) dot(x + dx, y + dy, at + (rim ? 1 : 0));
+        else dot(x + dx, y + dy, tone === "y" ? HALO : tone === "b" ? PERCH + WOOD * 4 + 1 : tone === "g" ? PERCH + 5 : at + +tone);
       }
-      if (home < 12) return;
-      for (const [x, y] of [[-9, 1], [7, -5]]) { // for ever after
-        dots(nest.x + x * k, nest.y + y, [[1, 0], [-1, 1], [0, 2], [3, 0]], BLOOM + 2);
-        dots(nest.x + x * k, nest.y + y, [[0, 0], [2, 1], [-2, 0], [1, -1]], BLOOM + 4);
-      }
-      if (starlight > 0.2) for (let i = tree.hand; i < N; i += 97) if (Math.sin(clock * 0.6 + i) > -0.6) {
+    }
+    const DOT = [[-1, 0], [-1, 1], [2, 0], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2], [0, 1], [1, 1]];
+    function paintPerches(clock, pointer) {
+      const { spots, goal } = route;
+      const close = pointer && !grab?.drags ? nearest(pointer.x, pointer.y) : -1;
+      const gold = Math.sin(clock * 3.2) > -0.2 ? HALO : LITWOOD + 2;
+      spots.forEach((p, i) => p.links.forEach((j) => { // dotted lines between those one can hop between
+        if (j < i) return;
+        const q = spots[j];
+        const n = Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 5.5);
+        const other = i === here ? q : j === here ? p : null;
+        const role = !other ? PERCH + WOOD * 4 + 3 : there(other, season) ? gold : PERCH + other.seasons[0] * 4 + 1;
+        for (let m = 1; m < n; m++) {
+          const t = m / n;
+          const [x, y] = [lerp(p.x, q.x, t), lerp(p.y, q.y, t) - Math.sin(t * Math.PI) * 5 * k];
+          dots(x, y, DOT, EDGE);
+          dots(x, y, other ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0], [1, 0]], role);
+        }
+      }));
+      spots.forEach((p, i) => {
+        if (i === goal) return;
+        const now = there(p, season);
+        const kind = p.seasons ? p.seasons[0] : WOOD;
+        const going = p.seasons && now && i === here ? Math.min(...p.seasons.map((s) => Math.abs(turned - s))) : 0;
+        const shakes = p.shake > 0.3 ? Math.round(Math.sin(p.shake * 34) * 2) : going > 0.15 ? Math.round(Math.sin(clock * 34)) : 0;
+        const hop = plays() && !flight && now && route.spots[here].links.includes(i);
+        const two = p.seasons?.length > 1;
+        const shows = now || p.shake > 0.3; // a tap shows for a moment what it will be
+        icon(PICTURES[kind], p.x + shakes, p.y - (i === close), two ? (shows ? [season === 2 ? GOLDEN : 1] : [1, GOLDEN]) : [kind], !shows, i === here && !flight ? LIGHT : hop ? gold : i === close ? PERCH + kind * 4 + 2 : 0);
+      });
+      // The empty nest waits for the light
+      const top = spots[goal];
+      if (here === goal && !flight) return;
+      dots(top.x, top.y - 1, EMPTY.edge, EDGE);
+      dots(top.x, top.y - 1, EMPTY.ring, gold);
+      disc(top.x, top.y - 8, 6.2, (x, y) => (x * x + y * y > 0.7 || x * x + y * y < 0.36 ? EDGE : gold));
+      figure("nest", 0, top.x, top.y + 2);
+    }
+    // The dial: four seasons in a row, and the sun (in winter the moon) on its arc over them
+    const GAP = 21;
+    const stations = [0, 1, 2, 3].map((i) => ({ x: Math.round((upright ? w / 2 : Math.max(57, w * 0.14)) + (i - 1.5) * GAP), y: h - safe.bottom - (upright ? 21 : 11) }));
+    function paintDial(clock) {
+      const [{ x: x0, y: y0 }, x1] = [stations[0], stations[3].x];
+      const bar = (x0, x1, high, role) => { // with round corners
+        for (let y = -high; y <= high; y++) {
+          const inset = Math.max(0, Math.abs(y) - high + 2);
+          for (let x = x0 + inset; x <= x1 - inset; x++) dot(x, y0 + y, role);
+        }
+      };
+      bar(x0 - 22, x1 + 22, 9, EDGE);
+      bar(stations[season].x - 9, stations[season].x + 9, 9, HALO);
+      bar(stations[season].x - 8, stations[season].x + 8, 8, PERCH + WOOD * 4);
+      const asks = route.spots.find((p) => p.shake > 0);
+      stations.forEach((p, i) => {
+        const hint = asks?.seasons?.includes(i);
+        icon(PICTURES[i], p.x, p.y - (hint ? Math.round(Math.abs(Math.sin(asks.shake * 12)) * 4) : 0), [i], i !== season && !hint, 0);
+      });
+      const arc = (v) => [x0 + v * GAP, y0 - 15 - Math.sin(((v + 0.5) / 4) * Math.PI) * 8];
+      for (let v = -0.4; v < 3.5; v += 0.2) dots(...arc(v), [[0, 0], [1, 0]], PERCH + WOOD * 4 + 3);
+      const [x, y] = arc(turned).map(Math.round);
+      disc(x, y, 5.6, () => EDGE);
+      disc(x, y, 4.6, (dx) => (turned > 2.5 ? (dx > 0.2 ? MOONSEA : MOON) : SUN));
+      const far = 16 + (Math.sin(clock * 3.2) > 0); // it can be dragged
+      if (season > 0) dots(x0 - far, y0, [[-1, 0], [0, -1], [0, 1], [1, -2], [1, 2], [0, 0], [1, -1], [1, 1]], HALO);
+      if (season < 3) dots(x1 + far, y0, [[1, 0], [0, -1], [0, 1], [-1, -2], [-1, 2], [0, 0], [-1, -1], [-1, 1]], HALO);
+    }
+    function paintNests(clock, starlight) {
+      routes.forEach(({ spots, goal }, r) => {
+        const { x, y } = spots[goal];
+        const since = r === 2 ? (home - 2.4) / 2.3 : r === solved - 1 && party >= 0 ? (party - 0.2) / 0.9 : r < solved ? 1 : -1;
+        const flies = clamp(since);
+        const glows = (r === 2 && home > 0.5 && home < 13) || (r === solved - 1 && party >= 0 && party < 1.5);
+        if (flies === 1) figure("robin", 0, x, y - 3 + (Math.sin(clock * 0.7 + r * 2) > 0.9), Math.sin(clock * 0.23 + r) > 0.2, glows);
+        figure("nest", 0, x, y + 2, false, glows);
+        if (flies > 0 && flies < 1) wings(lerp(w * 0.98, x, 1 - (1 - flies) ** 1.6), lerp(horizon * 0.2, y - 4, flies ** 2), Math.sin(clock * 20), LITWOOD + 1);
+      });
+      if (solved < 3 || home < 12 || starlight < 0.2) return;
+      for (let i = tree.hand; i < N; i += 97) { // lanterns
+        if (Math.sin(clock * 0.6 + i) < -0.6) continue;
         dots(nodeX[i] + leanX[i], nodeY[i] + leanY[i], CROSS, LITWOOD + 1);
         dot(nodeX[i] + leanX[i], nodeY[i] + leanY[i], LITWOOD + 4);
       }
     }
-    function paintSeed(clock) {
-      if (seed.gone) return;
-      const [x, y] = [Math.round(seed.x), Math.round(seed.y)];
+    function paintLight(clock) {
+      if (told) return;
+      const [x, y] = [Math.round(light.x), Math.round(light.y + (flight ? 0 : Math.sin(clock * 2.1) * 1.2))];
       const breath = 4.6 + Math.sin(clock * 1.6) * 0.9 + (home >= 0 ? Math.min(3, home * 3) : 0);
       for (let dy = -9; dy < 10; dy++) {
         for (let dx = -9; dx < 10; dx++) {
-          const d = Math.hypot(dx, dy);
-          if (1.25 - d / breath > mixed[((y + dy) & 7) * w + clamp(x + dx, 0, w - 1)]) dot(x + dx, y + dy, HALO);
+          if (1.25 - Math.hypot(dx, dy) / breath > mixed[((y + dy) & 7) * w + clamp(x + dx, 0, w - 1)]) dot(x + dx, y + dy, HALO);
         }
       }
-      const tilt = seed.rests ? 1 : clamp(Math.round(seed.vx / 22), -2, 2);
-      if (home < 0) { // its parachute
-        dots(x + tilt / 2, y, [[0, -3], [0, -4], [-1, -5], [1, -5]], LIGHT);
-        dots(x + tilt, y, [[-2, -6], [0, -6], [2, -6], [-3, -7], [3, -7], [-1, -7], [1, -7]], STAR);
+      if (party >= 0 && flight) {
+        dots(x, y, [[0, -3], [0, -4], [-1, -5], [1, -5]], LIGHT);
+        dots(x, y, [[-2, -6], [0, -6], [2, -6], [-3, -7], [3, -7], [-1, -7], [1, -7]], STAR);
       }
-      dots(x, y, [[0, 0], [1, 0], [0, 1], [1, 1], [0, -1], [1, -1]], LIGHT);
+      const ray = 5 + Math.round(Math.sin(clock * 2.6));
+      dots(x, y, [[0, 0], [1, 0], [0, 1], [1, 1], [0, -1], [1, -1], [-1, 0], [2, 0], [0, 2], [0, -2], [-ray, 0], [ray + 1, 0], [0, -ray], [0, ray + 1]], LIGHT);
+    }
+
+    // ---- what the page says --------------------------------------------------------------------------
+    const LINES = [
+      ["hop up to the nest, drag to change season", "stop on bare wood, then drag to the next season"],
+      ["reach the right nest, drag back in time too", "the outlines show their season: you can go back to spring"],
+      ["reach the top nest, some ways lead nowhere", "follow the dots down from the nest to find the way"],
+    ];
+    const nextMove = () => moves(route, here, season).find((m) => route.left[m.p * 4 + m.s] < left());
+    function help(level) {
+      const next = plays() && level > 1 && nextMove();
+      if (!next) return LINES[Math.min(solved, 2)][Math.min(level, 1)];
+      if (next.turn) return `drag ${next.turn < 0 ? "left, back" : "right, on"} to ${["spring", "summer", "autumn", "winter"][next.s]}`;
+      const [p, q] = [route.spots[here], route.spots[next.p]];
+      const thing = next.p === route.goal ? "nest" : q.seasons ? ["blossom", "leaf", "apple", "snow"][q.seasons[0]] : "bare wood";
+      const side = q.x - p.x > 14 * k ? " on the right" : q.x - p.x < -14 * k ? " on the left" : q.y < p.y ? " above" : " below";
+      return `tap the ${thing}${side}`;
+    }
+    function demo(level) {
+      if (!plays() || (level < 2 && solved)) return null;
+      const press = ({ x, y }) => [[x, y + 12], [x, y, true], [x, y]];
+      const y = stations[0].y - 2;
+      const drag = (way) => [[w / 2 - way * 24, y], [w / 2 - way * 24, y, true], [w / 2 + way * 30, y, true], [w / 2 + way * 30, y]];
+      if (level < 2) return [...press(route.spots[1]), ...press(route.spots[2]), ...drag(1)];
+      const next = nextMove();
+      return next && (next.turn ? drag(next.turn) : press(route.spots[next.p]));
+    }
+    function again() {
+      if (!plays()) return;
+      best = 0;
+      want = 0;
+      send(0, 0.6, 8);
     }
 
     // ---- one frame --------------------------------------------------------------------------------
-    const mood3 = { light: [0, 0], cast: [0, 0, 0], stars: 0 };
-    function light(u) { // sets the colours for this moment
+    const air = { light: [0, 0], cast: [0, 0, 0], stars: 0 };
+    function colourise(u) { // sets the colours for this moment
       let s = 0;
       while (STOPS[s + 1].at < u) s++;
       const [a, b] = [STOPS[s], STOPS[s + 1]];
@@ -1366,64 +1636,72 @@
         colours[i] = pack([0, 1, 2].map((c) => lerp(lerp(from[i][c], to[i][c], t), PALETTES[NIGHT][i][c], night)));
       }
       const [ma, mb] = [MOMENTS[a.i], MOMENTS[b.i]];
-      for (const name of ["light", "cast"]) for (let i = 0; i < ma[name].length; i++) mood3[name][i] = lerp(ma[name][i], mb[name][i], t);
-      mood3.stars = Math.max(night, lerp(ma.stars || 0, mb.stars || 0, t));
-      return mood3;
+      for (const name of ["light", "cast"]) for (let i = 0; i < ma[name].length; i++) air[name][i] = lerp(ma[name][i], mb[name][i], t);
+      air.stars = Math.max(night, lerp(ma.stars || 0, mb.stars || 0, t));
+      return air;
     }
     let frames = 0;
-    let before = 0;
+    let yesterday = 0;
     function live(clock, dt, pointer) {
-      const number = Math.floor(clock / year);
-      const u = (clock / year - number) * 100;
-      if (now.number !== number) newYear(number);
-      for (const g of now.gusts) if (before < g && u >= g) gusts.push({ x: -120, much: 0.75 + 0.4 * rnd() });
-      before = u;
+      const [u, v] = play(dt, pointer); // the date, and the one that the light is taken from
+      moved = u - yesterday < -50 ? 0 : u - yesterday;
+      for (const g of free ? now.gusts : []) if (yesterday < g && u >= g) gusts.push({ x: -120, much: 0.75 + 0.4 * rnd() });
+      yesterday = u;
       blow(clock, u, dt, pointer);
       lean();
       snowOnBranches(u, dt);
       weather(clock, dt, u);
-      moveSeed(clock, u, dt);
       glow(dt);
-      return u;
+      return [u, v];
     }
-    // Live through the last weeks quickly, so that the first picture is in the middle of things
-    const begin = (START / 100) * year;
-    for (let clock = begin - 4.5; clock < begin; clock += 0.125) live(clock, 0.125, null);
-    for (let i = 0; i < 4; i++) season(START, light(START).light, i, 4);
-    shadeWood(START, light(START).light, 0, 1);
-    mixSky(START, 0, skyEnd);
+    newYear(0);
+    // A few seconds ahead, so that the first picture is in the middle of things
+    for (let clock = -4; clock < 0; clock += 0.125) live(clock, 0.125, null);
+    const [first, shown] = live(0, 0, null);
+    for (let i = 0; i < 4; i++) dress(first, colourise(shown).light, i, 4);
+    shadeWood(first, air.light, 0, 1);
+    mixSky(shown, 0, skyEnd);
 
     return {
-      frame(t, dt, pointer) {
-        const clock = begin + t;
-        const u = live(clock, dt, pointer);
-        const { light: from, cast, stars: starlight } = light(u);
+      frame(clock, dt, pointer) {
+        const [u, v] = live(clock, dt, pointer);
+        const { light: from, cast, stars: starlight } = colourise(v);
         frames++;
-        season(u, from, frames % 6, 6);
+        dress(u, from, frames % 6, 6);
         shadeWood(u, from, frames % 8, 8);
         const strip = Math.ceil(skyEnd / 10);
-        mixSky(u, (frames % 10) * strip, Math.min(skyEnd, (frames % 10 + 1) * strip));
+        mixSky(v, (frames % 10) * strip, Math.min(skyEnd, (frames % 10 + 1) * strip));
         if (frames % 3 === 1) castShadow(cast);
 
-        paintSky(clock, u, starlight);
+        paintSky(clock, u, v, starlight);
         paintLand(clock, u, starlight);
         paintGround(clock, u, cast);
         paintGrass(blades, 0, behindTrunk, u);
         paintTree();
-        paintNest(clock, starlight);
+        paintNests(clock, starlight);
         paintGrass(blades, behindTrunk, blades.length, u);
         company(clock, u, dt, starlight);
         fly(clock, u, dt);
         paintBits();
         paintGrass(front, 0, front.length, u);
-        fireflies(clock, u);
-        paintSeed(clock);
+        fireflies(clock, v);
+        if (!free && home < 0) {
+          if (party < 0 || flight) paintPerches(clock, pointer);
+          paintDial(clock);
+        }
+        paintLight(clock);
         for (let i = 0; i < data.length; i++) data[i] = colours[paint[i]];
         pic.show();
       },
-      press: startle,
+      press(x, y) {
+        if (free) startle(x, y);
+      },
+      goal: () => ({ round: solved, of: 3, part: best }),
+      help,
+      demo,
+      again,
     };
   }
 
-  MOTES.add({ id: "tree", title: "one tree, one year", hint: "it only wants to go up", glow: "#ffb7c5", open });
+  MOTES.add({ id: "tree", title: "one tree, one year", glow: "#ffb7c5", open });
 })();

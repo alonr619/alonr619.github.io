@@ -1,7 +1,7 @@
 // A whale as big as weather swims through a sea of clouds at blue hour. The clouds are a map
 // of heights, walked through column by column from near to far. The whale is a model of a
 // humpback whose body follows the path of its head. The stars of Cetus, the whale, sit in its
-// skin, but they have gone out: they wake up where somebody strokes it.
+// skin, but the lines between them are gone: each shape has to be drawn in a single stroke.
 (function () {
   const { TAU, clamp, lerp, smooth, random, noise, fbm, hex, mix, pack, BAYER } = MOTES.tools;
 
@@ -13,8 +13,8 @@
   const TURN = 0.17; // how fast it can turn, in radians a second
   const SUN = [0.76, 0.27, 0.59]; // the way to the last light: right, up, away from us
   const EVENING = 280; // from the last light to the deepest blue and back
-  const REACH = 21; // how near the pointer wakes a star, in art pixels
-  const WAKING = 0.16; // how long it takes to wake one
+  const REACH = 13; // how near to a star one has to come, in art pixels
+  const CHEER = 2.2; // how long it is glad about a shape
 
   // Clouds and sky share one row of colours, from the blue shadows to the last light. Behind
   // each is what it turns into when the evening is at its bluest, and in the golden moment.
@@ -26,23 +26,30 @@
   ];
   const SKIN = ["#070a20", "#0c1130", "#141b45", "#1f2b5b", "#30406f", "#4d5f8c", "#7a88ab", "#aeb4cb"];
   const SHINE = ["#54466f", "#96657f", "#d08d8b", "#f4c09c"]; // the last light on its skin
-  const LIGHTS = ["#fffae6", "#f5d391", "#ffab5c", "#c9d6ff", "#7f92cf", "#3d4d8c"];
+  const LIGHTS = ["#fffae6", "#f5d391", "#ffab5c", "#c9d6ff", "#7f92cf", "#3d4d8c", "#e8607a"];
 
   const PALETTE = [...AIR, ...[...SKIN, ...SHINE, ...LIGHTS].map((c) => [c, c, c])].map((moods) => moods.map(hex));
   const skin = AIR.length; // where each row starts in the palette
   const shine = skin + SKIN.length;
   const lights = shine + SHINE.length;
-  const [WHITE, GOLD, FLAME, STAR, DIM, FAINT] = [0, 1, 2, 3, 4, 5].map((i) => lights + i);
+  const [WHITE, GOLD, FLAME, STAR, DIM, FAINT, RED] = [0, 1, 2, 3, 4, 5, 6].map((i) => lights + i);
   const NOTHING = 255;
+  const SPARK = -1; // instead of how light a puff is: it is a star
 
-  // The stars of Cetus on the whale: how far along the body, and how far around it (0 is
-  // the ridge of the back, 0.25 its right side, below 0 is the left).
+  // The stars of Cetus on the whale: how far along the body, and how far around it (0 is the
+  // ridge of its back, 0.25 the middle of its side).
   const CETUS = [
-    [0.1, 0.13], [0.2, 0.1], [0.22, -0.17], [0.11, -0.15], // Menkar, Kaffaljidhma, Xi 2, Mu
-    [0.33, 0.17], [0.46, 0.09], [0.55, -0.17], // Mira, Baten Kaitos, Theta
-    [0.64, -0.2], [0.74, 0.16], [0.5, 0.235], // Eta, Diphda, Tau
+    [0.065, 0.13], [0.2, 0.03], [0.3, 0.16], [0.165, 0.2], // Menkar, Kaffaljidhma, Xi 2, Mu
+    [0.37, 0.02], [0.45, 0.16], [0.55, 0.26], // Mira, Baten Kaitos, Tau
+    [0.66, 0.26], [0.76, 0.07], [0.57, 0.02], // Diphda, Eta, Theta
   ];
-  const LINES = [[0, 1], [1, 2], [2, 3], [3, 0], [1, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 5]];
+  // The shapes to draw, as pairs of stars. In the first it does not matter where one starts.
+  // The others have two stars with an odd number of lines: it has to be one of those.
+  const ROUNDS = [
+    [[0, 1], [1, 2], [2, 3], [3, 0]],
+    [[4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 5], [9, 4]],
+    [[0, 1], [1, 2], [2, 3], [3, 0], [1, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 5]],
+  ];
 
   // A smooth curve through points [x, y].
   function curve(points) {
@@ -1035,9 +1042,8 @@
   MOTES.add({
     id: "whale",
     title: "a whale as big as weather",
-    hint: "it has forgotten where its stars are",
     glow: "#8fb4ff",
-    open(canvas, { w, h, reduced, done, found }) {
+    open(canvas, { w, h, reduced, done, from, safe, sing, tell, found }) {
       const screen = MOTES.tools.screen(canvas);
       const pic = makePicture(w, h);
       const upright = w < h * 0.9;
@@ -1046,6 +1052,13 @@
         : { x: 0, y: 16, z: 0, f: Math.min(w * 0.98, h * 1.57), cx: w / 2, horizon: Math.round(h * 0.28), sun: 0.46 };
       const tilt = upright ? 0.8 : 0.3; // how far it swims towards us instead of across
       const away = 50; // how far from us it is
+      // While somebody draws on it, it comes as near as fits between the words and the buttons,
+      // and swims across.
+      const room = h - safe.top - safe.bottom;
+      const size = upright ? w * 1.3 : Math.min(w * 0.74, room * 1.9); // how long it is then, in the picture
+      const close = (eye.f * LENGTH) / size;
+      const across = upright ? 0.5 : 0.2;
+      const height = eye.y - ((Math.min(h * 0.6, h - safe.bottom - size * 0.13) - eye.horizon) * close) / eye.f;
       const r = random(4);
       const between = (a, b) => a + (b - a) * r();
 
@@ -1107,7 +1120,8 @@
         swim: { y: 5.4, steep: 0.24, speed: 1, turn: 1, last: 16 },
         skim: { y: 0.4, steep: 0.22, speed: 1, turn: 1, last: 10 },
         rise: { y: 9, steep: 0.5, speed: 1.15, turn: 1.2, last: 60 },
-        sing: { y: 6.5, steep: 0.24, speed: 0.8, turn: 1, last: 5.5 },
+        hold: { y: height, steep: 0.24, speed: 0.9, turn: 1, last: 60 },
+        sing: { y: 6.5, steep: 0.24, speed: 0.9, turn: 1, last: 0.3 },
         arch: { y: 11, steep: 0.36, speed: 1.2, turn: 1.5, last: 2.6 },
         dive: { y: -30, steep: 1.05, speed: 1.9, turn: 2.4, last: 60 },
         under: { y: -14, steep: 0.4, speed: 2, turn: 2, last: 1.2 },
@@ -1120,13 +1134,13 @@
       const spot = new Float32Array(4);
 
       // ---- the stars ---------------------------------------------------------------
-      const stars = CETUS.map(([s, v]) => ({ s, v, awake: done ? 1 : 0, age: 99, x: 0, y: 0, seen: false }));
-      const lines = LINES.map(([a, b]) => ({ a, b, grown: done ? 1 : 0, dots: Math.round(Math.hypot(CETUS[a][0] - CETUS[b][0], (CETUS[a][1] - CETUS[b][1]) * 0.55) * 62) }));
-      const dust = Array.from({ length: 150 }, () => {
+      const stars = CETUS.map(([s, v]) => ({ s, v, x: 0, y: 0, seen: false, near: 0, flare: 0, shake: 0 }));
+      const dust = Array.from({ length: 150 }, (_, i) => {
         const s = 0.03 + 0.85 * r();
-        return { s, v: (r() - 0.5) * (s < 0.25 ? 0.36 : 0.5), size: r() ** 3, phase: r() * TAU, awake: 0, x: 0, y: 0, seen: false };
+        return { s, v: (r() - 0.5) * (s < 0.25 ? 0.36 : 0.5), rank: i / 150, size: r() ** 3, phase: r() * TAU, awake: 0, x: 0, y: 0, seen: false };
       });
-      let story = done ? "over" : "asleep"; // then "singing", "falling", "over"
+      let story = done ? "over" : "drawing"; // "glad" after each shape, in the end "singing", "falling", "over"
+      const drawing = () => story === "drawing" || story === "glad";
 
       let act = "swim";
       let since = 0; // seconds since that began
@@ -1138,41 +1152,39 @@
         act = name;
         since = 0;
       }
-      // Whether there are clouds to dive into, and not one of the holes with the land below.
+      // Looks for clouds to dive into, and not one of the holes with the land below: ahead, or a
+      // little to one side.
+      let veer = 0;
       const covered = () => {
-        const [fx, fz] = [Math.cos(head.yaw), Math.sin(head.yaw)];
-        for (let d = 8; d < 44; d += 3) if (sea.height(head.x + fx * d, head.z + fz * d) < BASE) return false;
-        return true;
+        for (veer of [0, 0.3, -0.3, 0.6, -0.6]) {
+          const [fx, fz] = [Math.cos(home()), Math.sin(home())];
+          let d = 8;
+          while (d < 44 && sea.height(head.x + fx * d, head.z + fz * d) > BASE) d += 3;
+          if (d >= 44) return true;
+        }
+        veer = 0;
+        return false;
       };
       let showing = 1; // how much of the whale can be seen, in pixels
       const under = () => head.y < -4 && showing === 0;
-      const waiting = (which) => stars.some((s) => !s.awake && s.v > 0 === which > 0);
 
       function next(hand) {
         // It stays longer when there is somebody.
-        const late = since > ACTS[act].last * (act === "swim" && hand.there > 0.5 ? 1.8 : 1);
-        if (act === "swim") {
-          // It stays while it is being stroked. When all stars on this side are awake it goes
-          // down to come back with the other side.
-          const turned = !waiting(side) && waiting(-side);
-          if (blow > 24) blow = 0;
-          if (turned && since > 3 && stars.every((s) => s.age > 2.5)) {
-            if (covered()) begin("arch");
-          } else if (late && hand.near < 0.3) {
-            if (r() < 0.45) begin("skim");
-            else if (covered()) begin("arch");
-          }
+        const late = since > (ACTS[act].last / (story === "singing" ? 2 : 1)) * (act === "swim" && hand.there > 0.5 ? 1.8 : 1);
+        if ((act === "swim" || act === "hold") && blow > 24) blow = 0;
+        if (act === "swim" && late && hand.near < 0.3) {
+          if (r() < 0.45) begin("skim");
+          else if (covered()) begin("arch");
         } else if (act === "skim" && (late || hand.near > 0.5)) begin("rise");
-        else if (act === "rise" && head.y > 7) {
-          begin("swim");
+        else if (act === "rise" && head.y > (drawing() ? height - 1.5 : 7)) {
+          begin(drawing() ? "hold" : "swim");
           blow = -1.2;
         } else if (act === "sing" && late && covered()) begin("dive");
         else if (act === "arch" && late) begin("dive");
         else if (act === "dive" && under()) {
           begin("under");
           dives++;
-          if (story === "singing") side = 1;
-          else if (waiting(-side) || r() < 0.5) side = -side;
+          if (story === "over" && r() < 0.5) side = -side;
         } else if (act === "under" && late) {
           // Up again. Now and then, and once for good reason, right out of the clouds.
           if (story === "singing" || (!reduced && dives % 3 === 0)) surface("charge", 20, -9, 0.95);
@@ -1185,9 +1197,10 @@
       // `back` from the middle of the picture. Its path leads there from below.
       function surface(name, back, y, pitch) {
         begin(name);
+        veer = 0;
         const yaw = home();
         const [fx, fz] = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch)];
-        Object.assign(head, { x: eye.x - Math.cos(yaw) * back, y, z: eye.z + away - Math.sin(yaw) * back, yaw, pitch, turn: 0, nod: 0 });
+        Object.assign(head, { x: eye.x - Math.cos(yaw) * back, y, z: eye.z + distance() - Math.sin(yaw) * back, yaw, pitch, turn: 0, nod: 0 });
         for (let d = 60; d >= 0; d -= APART) {
           been.set([head.x - fx * d, head.y - Math.sin(pitch) * d, head.z - fz * d, 0], (count & (POINTS - 1)) * 4);
           count++;
@@ -1201,12 +1214,17 @@
       }
 
       // The way it wants to swim while nobody is there. 0 is to the right, -PI / 2 towards us.
-      const home = (more = 0) => (side > 0 ? -tilt - more : -Math.PI + tilt + more);
+      const home = (more = 0) => {
+        const turned = (drawing() ? across : tilt) + veer + more;
+        return side > 0 ? -turned : -Math.PI + turned;
+      };
+      const distance = () => (drawing() ? close : away);
 
       // ---- the hand ------------------------------------------------------------
       // `near` is 1 while it is on the whale, `there` while there is one at all.
-      const hand = { there: 0, near: 0, behind: 0 };
-      let delight = 0; // jumps up when a star wakes
+      const hand = { there: 0, near: 0 };
+      let delight = 0; // jumps up when a line is right
+      let anger = 0; // and when there is no way on
       function feel(pointer, dt) {
         hand.there += ((pointer ? 1 : 0) - hand.there) * Math.min(1, dt * 1.5);
         let on = 0;
@@ -1233,9 +1251,11 @@
         since += dt;
         blow += dt;
         delight *= Math.exp(-dt / 2);
+        anger = Math.max(0, anger - dt / 1.1);
         feel(pointer, dt);
         next(hand);
         const now = ACTS[act];
+        const rush = story === "singing" ? 1.6 : 1; // nobody wants to wait for the end
         const calm = act === "swim" || act === "skim";
 
         // Which way: ahead, or if there is a hand, more towards it and towards us.
@@ -1245,35 +1265,31 @@
         if (pointer && calm && hand.near < 0.4) {
           yaw = home(clamp((1.25 - ahead) * 0.36, 0, upright ? 0.45 : 0.85) * hand.there);
           if (act === "swim") high = clamp(5.4 + (middle.py - pointer.y) * 0.05, 3, 9);
-          // Somebody behind it gets a visit: it turns round, past us.
-          hand.behind = ahead < -1.05 && act === "swim" ? hand.behind + dt : 0;
-          if (hand.behind > 1.6 && !(waiting(side) && !waiting(-side))) {
-            side = -side;
-            hand.behind = 0;
-          }
         }
-        const quick = TURN * now.turn;
+        const quick = TURN * now.turn * rush;
         const turn = clamp((yaw - head.yaw) * 0.55, -quick, quick);
-        head.turn += (turn - head.turn) * Math.min(1, dt * 0.9 * now.turn);
+        head.turn += (turn - head.turn) * Math.min(1, dt * 0.9 * now.turn * rush);
         head.yaw += head.turn * dt;
         const nod = clamp(clamp((high - head.y) / 9, -now.steep, now.steep) - head.pitch, -1, 1) * (act === "swim" ? 0.4 : 0.8);
-        const most = 0.115 * now.turn;
+        const most = 0.115 * now.turn * rush;
         head.nod += (clamp(nod, -most, most) - head.nod) * Math.min(1, dt * 2);
         head.pitch += head.nod * dt;
-        head.speed += (SPEED * now.speed * (reduced ? 0.6 : 1) - head.speed) * Math.min(1, dt * 0.7);
+        head.speed += (SPEED * now.speed * (reduced ? 0.6 : 1) * rush - head.speed) * Math.min(1, dt * 0.7 * rush);
         // It leans into its turns, shows us its back, and its belly when it flies.
-        const lean = Math.cos(head.yaw) * (act === "fly" ? (head.pitch > 0.45 ? -0.9 : 0.6) : act === "charge" ? -0.3 : 0.2 + 0.2 * hand.near) - head.turn * 1.4;
+        const lean = Math.cos(head.yaw) * (act === "fly" ? (head.pitch > 0.45 ? -0.9 : 0.6) : act === "charge" ? -0.3 : act === "hold" ? 0.35 : 0.2 + 0.2 * hand.near) - head.turn * 1.4;
         head.roll += (lean - head.roll) * Math.min(1, dt * (act === "fly" ? 1.1 : 0.5));
 
         advance(head.speed * dt);
 
-        const hard = act === "charge" ? 1.7 : act === "dive" || act === "rise" ? 1.25 : act === "fly" ? 0.7 : 1;
-        effort += (hard - effort) * Math.min(1, dt * 0.6);
-        beat += (dt * TAU * (0.6 + 0.4 * effort)) / STROKE / (reduced ? 1.6 : 1);
+        const hard = act === "charge" ? 1.7 : act === "dive" || act === "rise" ? 1.25 : act === "fly" ? 0.7 : story === "glad" ? 1.5 : act === "hold" ? 0.45 - 0.3 * hand.near : 1;
+        const glad = story === "glad" && !reduced; // one quick beat of the tail
+        effort += (hard - effort) * Math.min(1, dt * (glad ? 2 : 0.6));
+        beat += (dt * TAU * (0.6 + 0.4 * effort) * (glad ? 3 : 1)) / STROKE / (reduced ? 1.6 : 1);
         const look = pointer && calm ? clamp(((pointer.y - middle.py) / 40) * side * 0.8, -1, 1) * hand.there : 0;
         gaze += (look - gaze) * Math.min(1, dt * 0.7);
         const spread = act === "fly" ? 0.7 : 0;
-        whale.pose(trail, { beat, gaze, effort, spread });
+        // It shakes its head when it is cross.
+        whale.pose(trail, { beat, gaze: gaze + 0.5 * anger * Math.sin(anger * 17), effort, spread });
         if (family) {
           // On our side of its mother, a little deeper.
           const aside = 7.4 * Math.cos(head.yaw) + 0.8 * Math.sin(clock * 0.23);
@@ -1289,10 +1305,10 @@
         [lastX, lastZ] = [spot[0], spot[2]];
         const slow = Math.min(1, dt * (still < 1 ? 0.06 : 0.45));
         eye.x += (spot[0] - eye.x) * slow;
-        eye.z += (spot[2] - away + 2 * hand.there + 2 * Math.sin(clock / 19) - eye.z) * slow;
+        eye.z += (spot[2] - distance() + (drawing() ? 0 : 2 * hand.there + 2 * Math.sin(clock / 19)) - eye.z) * slow;
         [middle.x, middle.z] = [spot[0], spot[2]];
         [middle.px, middle.py] = inPicture(...spot);
-        middle.half = Math.max(30, ((LENGTH * 0.5 * eye.f) / away) * Math.abs(Math.cos(head.yaw)));
+        middle.half = Math.max(30, ((LENGTH * 0.5 * eye.f) / distance()) * Math.abs(Math.cos(head.yaw)));
       }
 
       // ---- the clouds around it ---------------------------------------------------------
@@ -1371,6 +1387,7 @@
             const [a, b, go] = [between(-0.24, 0.24) * up, between(-0.24, 0.24) * up, head.speed * 0.9];
             const [x, y, z] = [0, 1, 2].map((q) => bones[q] + bones[9 + q] * 1.6);
             puff(x, y, z, Math.cos(head.yaw) * go + a, up, Math.sin(head.yaw) * go + b, between(0.12, 0.34), between(3, 6), between(7.5, 9.5), -0.05);
+            if (story === "glad" && breath < 40 && r() < 0.5) puff(x, y, z, Math.cos(head.yaw) * go + a * 2, up * 1.5, Math.sin(head.yaw) * go + b, 0, between(1.5, 3.5), SPARK, 2);
           }
         }
         for (const p of puffs) {
@@ -1408,73 +1425,183 @@
         wasOut = out;
       }
 
-      // ---- the stars and the story ----------------------------------------------------
-      // Finds where a place on the skin is in the picture, and whether it can be seen.
+      // ---- the puzzle -----------------------------------------------------------------
+      // Finds where a place on the skin is in the picture, and whether it can be seen. The
+      // stars are on the side that it shows us.
       function onSkin(o) {
         const g = whale.body;
         const i = clamp(1 + o.s ** (1 / 1.08) * (g.rows - 2), 1, g.rows - 1.001);
-        const j = (o.v < 0 ? o.v + 1 : o.v) * (g.cols - 1);
+        const v = o.v * side;
+        const j = (v < 0 ? v + 1 : v) * (g.cols - 1);
         const k = (i | 0) * g.cols + (j | 0);
         const [fi, fj] = [i - (i | 0), j - (j | 0)];
         const between4 = (list) => lerp(lerp(list[k], list[k + 1], fj), lerp(list[k + g.cols], list[k + g.cols + 1], fj), fi);
         o.x = Math.floor(between4(g.sx));
         o.y = Math.floor(between4(g.sy));
         const z = between4(g.z) - eye.z;
-        o.seen = o.x >= 0 && o.y >= 0 && o.x < w && o.y < h && Math.abs(pic.far[o.y * w + o.x] - z) < 1.1 && between4(g.wet) < 0.5;
+        o.seen = o.x >= 0 && o.y >= 0 && o.x < w && o.y < h && Math.abs(pic.far[o.y * w + o.x] - z) < 1.1 && (drawing() || between4(g.wet) < 0.5);
       }
 
-      const FALL = 6; // seconds
-      let left = 0; // stars that still sleep
+      let round = done ? ROUNDS.length : from; // how many shapes are finished
+      let lines = []; // { a, b, step, grown }: step says when it was drawn in this round, 0 is not yet
+      let path = []; // the stars one has been to, in this order
+      let age = 9; // seconds since this shape appeared
+      let held = false; // whether the hand that finished the last shape is still down
+      let advice = null; // null: this can still be finished. Or where to go on instead, see repair()
+      let told = false; // whether it has shown where to start
+      let asked = 0; // how much help the page wants
+      const joins = (line, a, b) => (line.a === a && line.b === b) || (line.a === b && line.b === a);
+      const missing = (after = 0) => lines.filter((l) => !l.step || (after && l.step >= after));
+
+      function setUp() {
+        const shape = ROUNDS[Math.min(round, ROUNDS.length - 1)];
+        const older = ROUNDS.slice(0, round).flat().filter((pair) => !shape.flat().some((n) => pair.includes(n)));
+        const line = (step) => ([a, b]) => ({ a: stars[a], b: stars[b], step, grown: 1 });
+        lines = [...older.map(line(-1)), ...shape.map(line(round < ROUNDS.length ? 0 : -1))];
+        [path, told] = [[], false];
+        advice = repair();
+      }
+
+      // Whether `left` can be drawn in one stroke from `start`: it has to hang together, and only
+      // where one starts and where one ends there can be an odd number of lines.
+      function possible(start, left) {
+        const odd = stars.filter((s) => left.filter((l) => l.a === s || l.b === s).length % 2);
+        if (odd.length && !(odd.length === 2 && odd.includes(start))) return false;
+        const reached = new Set([start]);
+        for (let n = 0; n < left.length; n++) {
+          for (const l of left) if (reached.has(l.a) || reached.has(l.b)) reached.add(l.a).add(l.b);
+        }
+        return left.every((l) => reached.has(l.a));
+      }
+      // Where to go on if it cannot be finished from here: where one took the wrong turn, or if
+      // the start was wrong, at a star where one can start. `keep` is how much of the path stays.
+      function repair() {
+        if (path.length && possible(path.at(-1), missing())) return null;
+        for (let keep = path.length - 1; keep > 0; keep--) {
+          if (possible(path[keep - 1], missing(keep))) return { keep, stars: [path[keep - 1]] };
+        }
+        return { keep: 0, stars: stars.filter((s) => possible(s, missing(1))) };
+      }
+      const wayOn = (star) => path.length > 0 && lines.find((l) => !l.step && joins(l, path.at(-1), star));
+      const stuck = () => advice !== null && path.length > 1 && !stars.some(wayOn);
+      const nextStar = () => (advice ? advice.stars[0] : stars.find((s) => wayOn(s) && possible(s, missing().filter((l) => l !== wayOn(s)))));
+      // The stars that call: where to go on when one is stuck, or when somebody asks for help.
+      function calling() {
+        if (story !== "drawing") return [];
+        if (stuck() || (told && !path.length)) return advice.stars;
+        return asked > 1 ? [nextStar()] : [];
+      }
+
+      function goBack(keep) {
+        for (const l of lines) if (l.step >= Math.max(1, keep)) l.step = 0;
+        path.length = keep;
+      }
+      // Somebody comes to a star. `fresh` is when they put their finger down right there.
+      function touch(star, fresh) {
+        const here = path.at(-1);
+        if (star === here) return;
+        const line = wayOn(star);
+        if (fresh && here && advice && calling().includes(star)) {
+          goBack(advice.keep);
+          if (!path.length) path.push(star);
+        } else if (line) {
+          line.step = path.length;
+          line.grown = 0;
+          path.push(star);
+          delight = 1;
+          ring(0.1, 7, 0.9, 3);
+        } else if (star === path.at(-2)) goBack(path.length - 1);
+        else if (!here || (fresh && path.length === 1)) path = [star];
+        else {
+          if (fresh) {
+            star.shake = 1;
+            tell("bad");
+          }
+          return;
+        }
+        star.flare = 1;
+        advice = missing().length ? repair() : null;
+        sing(path.length - 1);
+        if (!missing().length) {
+          round++;
+          story = "glad";
+          held = true;
+          age = 0;
+          blow = -0.3;
+          for (let i = 0; i < 3; i++) ring(i * 0.5, 11, 2, 5);
+        } else if (stuck()) {
+          // Nothing goes from here, and it is not finished.
+          anger = 1;
+          blow = 1;
+          if (!advice.keep) told = true;
+          tell("bad");
+        }
+      }
+      const nearest = (x, y, reach) => {
+        let best = null;
+        for (const star of stars) {
+          if (!lines.some((l) => l.step >= 0 && (l.a === star || l.b === star))) continue;
+          const far = Math.hypot(star.x - x, star.y - y);
+          if (far < reach) [best, reach] = [star, far];
+        }
+        return best;
+      };
+
+      const FALL = 4; // seconds
       const light = { fromX: 0, fromY: 0, age: -1 }; // the lost one, once it falls
-      const falling = (age) => {
-        const k = clamp(age / FALL);
+      const falling = (time) => {
+        const k = clamp(time / FALL);
         return [
-          Math.round(lerp(light.fromX, w * 0.5, smooth(0, 1, k)) + w * 0.06 * Math.sin(age * 1.7) * 4 * k * (1 - k)),
+          Math.round(lerp(light.fromX, w * 0.5, smooth(0, 1, k)) + w * 0.06 * Math.sin(time * 1.7) * 4 * k * (1 - k)),
           Math.round(lerp(light.fromY, h * 0.44, k * k) - Math.sin(Math.PI * Math.min(1, k * 1.15)) * h * 0.13),
         ];
       };
-      function wake(dt, pointer) {
-        let all = true;
-        const reach = REACH + (pointer?.down ? 5 : 0); // a finger hides what is under it
-        left = stars.filter((s) => s.awake < 1).length;
+      function play(dt, pointer) {
+        age += dt;
+        const over = pointer && story === "drawing" && nearest(pointer.x, pointer.y, REACH);
         for (const star of stars) {
-          star.age += dt;
-          if (star.awake >= 1) continue;
-          all = false;
-          const near = pointer && star.seen && story === "asleep" && Math.hypot(star.x - pointer.x, star.y - pointer.y) < reach;
-          star.awake = clamp(star.awake + (near ? dt / WAKING : -dt / 25));
-          if (star.awake >= 1) {
-            star.age = 0;
-            delight = 1;
-            ring(0.1, 7, 0.9, 3);
+          star.near += ((star === over ? 1 : 0) - star.near) * Math.min(1, dt * 12);
+          star.flare = Math.max(0, star.flare - dt / 1.2);
+          star.shake = Math.max(0, star.shake - dt / 0.4);
+        }
+        for (const line of lines) line.grown = Math.min(1, line.grown + dt / 0.25);
+        held = held && !!pointer?.down;
+        if (pointer?.down && !held && story === "drawing") {
+          // All along the way since the last picture, because a hand can be quick. To get from
+          // one star to the next takes more than half of the way, or it would flicker.
+          const parts = Math.ceil(Math.hypot(pointer.dx, pointer.dy) / 4) || 1;
+          for (let i = parts - 1; i >= 0 && story === "drawing"; i--) {
+            const [x, y] = [pointer.x - (pointer.dx * i) / parts, pointer.y - (pointer.dy * i) / parts];
+            const [star, here] = [nearest(x, y, REACH), path.at(-1)];
+            if (star && (!here || Math.hypot(star.x - x, star.y - y) < 0.4 * Math.hypot(star.x - here.x, star.y - here.y))) touch(star, false);
           }
         }
-        for (const line of lines) {
-          if (stars[line.a].awake >= 1 && stars[line.b].awake >= 1) line.grown = Math.min(1, line.grown + dt / 1.6);
-        }
-        for (const speck of dust) {
-          const near = pointer && speck.seen && Math.hypot(speck.x - pointer.x, speck.y - pointer.y) < reach + 4;
-          speck.awake = clamp(speck.awake + (near ? dt * 3 : -dt / 7));
-        }
-        if (all && story === "asleep" && stars.every((s) => s.age > 1.6)) {
-          story = "singing";
-          begin("sing");
-          for (let i = 0; i < 4; i++) ring(i * 1.5, 11, 2.2, 7);
-        }
-        if (story === "singing" && act === "fly" && head.pitch < 0.1) {
+        if (story === "over") {
+          for (const speck of dust) {
+            const close = pointer && speck.seen && Math.hypot(speck.x - pointer.x, speck.y - pointer.y) < REACH * 1.6;
+            speck.awake = clamp(speck.awake + (close ? dt * 3 : -dt / 7));
+          }
+        } else if (story === "glad" && age > CHEER) {
+          story = round < ROUNDS.length ? "drawing" : "singing";
+          age = 0;
+          if (story === "drawing") setUp();
+          else {
+            begin("sing");
+            for (let i = 0; i < 4; i++) ring(i * 1.2, 11, 2.2, 7);
+          }
+        } else if (story === "singing" && act === "fly" && head.pitch < 0.5) {
           story = "falling";
           whale.at(0.02, bones);
           light.age = 0;
           [light.fromX, light.fromY] = inPicture(...bones);
-        }
-        if (light.age >= 0) {
+        } else if (story === "falling") {
           // Thrown up from its nose, and then down through the air like a feather.
           light.age += dt;
           if (light.age >= FALL) {
-            const [x, y] = falling(FALL);
             light.age = -1;
             story = "over";
-            found(x, y);
+            setUp();
+            found(...falling(FALL));
           }
         }
       }
@@ -1487,7 +1614,7 @@
       };
 
       let gold = 0;
-      function draw(dt) {
+      function draw(dt, pointer) {
         walk.floor.fill(h);
         walk.last.fill(0.3);
         pic.ink.fill(NOTHING);
@@ -1500,13 +1627,16 @@
           showing += drawSheet(pic, g, clock);
         }
         for (const p of puffs) {
-          if (p.age < p.life) drawPuff(pic, eye, p.x, p.y, p.z, p.size, p.tone, Math.sqrt(1 - p.age / p.life), p.kind);
+          if (p.age >= p.life) continue;
+          if (p.tone === SPARK) drawSpark(p);
+          else drawPuff(pic, eye, p.x, p.y, p.z, p.size, p.tone, Math.sqrt(1 - p.age / p.life), p.kind);
         }
         drawBalloon();
         drawBirds();
         drawBeyond(pic, eye, beyond, land);
-        drawStars();
         drawEyes();
+        drawStars();
+        drawString(pointer);
         drawLight();
         const blue = 0.5 - 0.5 * Math.cos((clock / EVENING) * TAU);
         // While the light falls, everything turns to gold.
@@ -1525,16 +1655,16 @@
       let [distant, coming] = [makePicture(w, h), makePicture(w, h)];
       const top = Math.max(0, eye.horizon - 30);
       const bottom = Math.min(h, Math.ceil(eye.horizon + ((eye.y + 5) * eye.f) / walk.z[walk.far]));
-      const from = { ...eye }; // where the eye was when the first half was painted
+      const was = { ...eye }; // where the eye was when the first half was painted
       let half = 0;
       function drawFar() {
         do {
           if (half === 0) {
-            Object.assign(from, eye);
+            Object.assign(was, eye);
             coming.ink.fill(NOTHING);
           }
           for (let x = 0; x < w; x++) walk.floor[x] = Math.min(bottom, walk.floor[x] + 6);
-          drawClouds(coming, from, walk, sea.far, walk.far, walk.z.length, half, 2);
+          drawClouds(coming, was, walk, sea.far, walk.far, walk.z.length, half, 2);
           half = 1 - half;
           if (half === 0) [distant, coming] = [coming, distant];
         } while (first && half);
@@ -1548,7 +1678,7 @@
       let first = true;
 
       const dot = (x, y, colour) => {
-        if (x >= 0 && y >= 0 && x < w && y < h) pic.ink[(y | 0) * w + (x | 0)] = colour;
+        if (colour !== NOTHING && x >= 0 && y >= 0 && x < w && y < h) pic.ink[(y | 0) * w + (x | 0)] = colour;
       };
       const cross = (x, y, arm, colour) => {
         for (let i = 1; i <= arm; i++) {
@@ -1559,49 +1689,104 @@
         }
       };
 
+      const hoop = (x, y, radius, colour, every = 1) => {
+        const reach = Math.ceil(radius);
+        for (let j = -reach; j <= reach; j++) {
+          for (let i = -reach; i <= reach; i++) {
+            if (Math.abs(Math.hypot(i, j) - radius) < 0.5 && (i + j + 64) % every === 0) dot(x + i, y + j, colour);
+          }
+        }
+      };
+      function drawSpark(p) {
+        const [x, y] = inPicture(p.x, p.y, p.z);
+        const k = p.age / p.life;
+        if (k < 0.6) cross(x, y, 1, p.kind % 3 ? DIM : FLAME);
+        dot(x, y, k < 0.8 ? (p.kind % 3 ? STAR : GOLD) : DIM);
+      }
+
       const bead = { s: 0, v: 0, x: 0, y: 0, seen: false };
+      // Dots along a line, `apart` pixels from each other, from k = `first` to `last`. `colour`
+      // is asked for each one.
+      function drawLine(a, b, apart, last, colour) {
+        const many = Math.max(2, Math.round(Math.hypot(a.x - b.x, a.y - b.y) / apart));
+        for (let i = 1; i < many; i++) {
+          const k = i / many;
+          if (k > last) return;
+          bead.s = lerp(a.s, b.s, k);
+          bead.v = lerp(a.v, b.v, k);
+          onSkin(bead);
+          if (bead.seen) dot(bead.x, bead.y, colour(k, i));
+        }
+      }
+
       function drawStars() {
         for (const speck of dust) {
+          // With every shape there are more of the small ones.
+          if (speck.rank > 0.25 + 0.25 * round) continue;
           onSkin(speck);
           if (!speck.seen) continue;
           const shine = speck.size * 0.8 + 0.25 * Math.sin(clock * 0.7 + speck.phase) + speck.awake * 1.2;
           if (speck.awake > 0.75 && speck.size > 0.2) cross(speck.x, speck.y, 1, DIM);
-          dot(speck.x, speck.y, shine > 0.75 ? STAR : shine > 0.25 ? DIM : FAINT);
+          dot(speck.x, speck.y, shine > 0.75 && !drawing() ? STAR : shine > 0.25 ? DIM : FAINT);
         }
-        for (const line of lines) {
-          if (line.grown <= 0) continue;
-          const [a, b] = [stars[line.a], stars[line.b]];
-          const pulse = (clock * 0.22) % 1;
-          for (let i = 1; i < line.dots; i++) {
-            const k = i / line.dots;
-            if (k > line.grown) break;
-            bead.s = lerp(a.s, b.s, k);
-            bead.v = lerp(a.v, b.v, k);
-            onSkin(bead);
-            if (bead.seen) dot(bead.x, bead.y, Math.abs(k - pulse) < 0.09 ? STAR : DIM);
+        for (const star of stars) onSkin(star);
+
+        const here = path.at(-1);
+        const no = stuck();
+        const pulse = (clock * 0.3) % 1;
+        const blink = clock % 1 < 0.7;
+        const shiny = story !== "drawing" && story !== "over";
+        lines.forEach((line, n) => {
+          const { a, b, step } = line;
+          if (step > 0) {
+            // It grows from where one came from.
+            const [p, q] = path[step - 1] === a ? [a, b] : [b, a];
+            drawLine(p, q, 0.9, line.grown, (k) => (shiny || line.grown < 1 || Math.abs(k - pulse) < 0.12 ? WHITE : STAR));
+          } else if (step < 0) drawLine(a, b, story === "over" ? 2 : 0.9, 1, (k) => (shiny || Math.abs(k - pulse) < 0.1 ? STAR : DIM));
+          else if (age > 0.3 + n * 0.06) {
+            const open = here && story === "drawing" && (here === a || here === b);
+            const march = (clock * 1.6) % 1;
+            if (open) drawLine(here, here === a ? b : a, 1, 1, (k, i) => ((i - march * 5 + 500) % 5 < 2 ? GOLD : NOTHING));
+            else drawLine(a, b, no ? 2 : 3, 1, () => (no && blink ? RED : DIM));
           }
-        }
+        });
+
+        const pulsing = calling();
         for (const star of stars) {
-          onSkin(star);
           if (!star.seen) continue;
-          const { x, y } = star;
-          if (star.awake < 1) {
-            // Asleep: an ember that breathes, and warms up under the hand.
-            const breath = Math.sin(clock * 0.9 + star.s * 9);
-            // The last ones are easier to see.
-            const warm = star.awake > 0.2 || (left < 4 && breath > 0.2);
-            cross(x, y, 1, warm ? DIM : FAINT);
-            dot(x, y, warm ? STAR : breath > 0 ? DIM : FAINT);
-            continue;
+          const many = lines.filter((l) => l.a === star || l.b === star);
+          const x = star.x + Math.round(2 * star.shake * Math.sin(star.shake * 20));
+          const { y } = star;
+          if (!many.length) dot(x, y, DIM);
+          else if (path.includes(star) || many[0].step < 0) {
+            const arm = (many[0].step < 0 && !shiny ? 2 : 3) + Math.round(5 * star.flare);
+            cross(x, y, arm, DIM);
+            cross(x, y, Math.max(1, arm - 2), STAR);
+            for (const [i, j] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) dot(x + i, y + j, DIM);
+            dot(x, y, WHITE);
+            if (star === here && story === "drawing") hoop(x, y, 5, no ? RED : GOLD);
+          } else if (age > 0.06 * many.length) {
+            // An empty socket. Where one can go from here it has a golden edge that breathes.
+            const gold = story === "drawing" && (!here ? !pulsing.length : wayOn(star));
+            for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j < 7) dot(x + i, y + j, skin);
+            const breath = 0.5 + 0.5 * Math.sin(clock * 3);
+            hoop(x, y, 3 + 1.4 * star.near, gold ? (breath > 0.35 || star.near > 0.3 ? GOLD : FLAME) : DIM);
+            if (gold && star.near > 0.3) dot(x, y, WHITE);
           }
-          const singing = story === "singing" || story === "falling";
-          const fresh = Math.max(0, 1 - star.age / 1.8);
-          const arm = 2 + Math.round(5 * fresh) + (singing ? 1 : 0);
-          cross(x, y, arm, DIM);
-          cross(x, y, Math.max(1, arm - 2), STAR);
-          for (const [i, j] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) dot(x + i, y + j, DIM);
-          dot(x, y, WHITE);
+          if (pulsing.includes(star)) {
+            const k = (clock * 0.9) % 1;
+            hoop(x, y, 4, GOLD);
+            hoop(x, y, 5 + 7 * k, k < 0.6 ? GOLD : FLAME, k < 0.6 ? 1 : 2);
+          }
         }
+      }
+      // From the last star to the hand, so that one sees what one is doing.
+      function drawString(pointer) {
+        const here = path.at(-1);
+        if (!here || !pointer?.down || story !== "drawing") return;
+        const [dx, dy] = [pointer.x - here.x, pointer.y - here.y];
+        const far = Math.hypot(dx, dy);
+        for (let d = 7; d < far; d += 2) dot(here.x + (dx * d) / far, here.y + (dy * d) / far, WHITE);
       }
 
       function speck(x, y) {
@@ -1627,7 +1812,7 @@
             if (light.age > i * 0.05 && loose * 40 > i) dot(x + (loose - 0.5) * i * 0.7, y + i * 0.25 + (i % 3), i < 12 ? GOLD : FLAME);
           }
           speck(...falling(light.age));
-        } else if (story === "asleep" && blow > 0.8 && blow < 7.5) {
+        } else if (drawing() && !path.length && blow > 0.8 && blow < 7.5) {
           // It dances on the whale's breath, and sinks back in.
           whale.at(0.2, bones);
           const k = (blow - 0.8) / 6.7;
@@ -1700,6 +1885,7 @@
         }
       }
 
+      setUp();
       // Before anybody looks, it has already come up from the clouds.
       surface("rise", 9, -4, 0.35);
       for (let i = 0; i < 56; i++) swim(0.14, null);
@@ -1707,15 +1893,44 @@
 
       return {
         frame(t, dt, pointer) {
-          if (dt > 0) live(dt, story === "asleep" || story === "over" ? pointer : null);
-          draw(dt);
-          wake(dt, pointer);
+          if (dt > 0) live(dt, drawing() || story === "over" ? pointer : null);
+          draw(dt, pointer);
+          play(dt, pointer);
         },
-        // A knock on the clouds: it goes round, and the whale answers with a breath.
+        // On a star it belongs to the puzzle. Elsewhere it is a knock on the clouds: it goes round,
+        // and the whale answers with a breath.
         press(x, y) {
+          const star = story === "drawing" && nearest(x, y, REACH);
+          if (star) return touch(star, true);
           const at = inClouds(x, y);
           if (at) ring(0, 9, 1.3, 3, at[0], at[1]);
           if (act === "swim" && blow > 9) blow = -0.8;
+        },
+        goal: () => ({ round, of: ROUNDS.length, part: story === "drawing" ? 1 - missing().length / lines.filter((l) => l.step >= 0).length : 0 }),
+        help(level) {
+          asked = level;
+          if (round === ROUNDS.length) return story === "over" ? "" : "it remembers. now watch";
+          if (stuck()) return advice.keep ? "stuck. go another way from the pulsing star" : "stuck. start at a pulsing star: three lines meet there";
+          if (level > 1) return advice && path.length ? "this way it cannot work. tap the pulsing star" : `${path.length ? "go on to" : "start at"} the pulsing star`;
+          return [
+            ["draw all the dotted lines in one stroke", "start at any star and drag along the dots to the next"],
+            ["one stroke again, but now the start matters", "count the lines at each star. start where there are three"],
+            ["now the whole whale in one stroke", "start where three lines meet, and finish one end before you cross over"],
+          ][round][level];
+        },
+        // Where the little hand goes: all along the first shape, later just the next step.
+        demo(level) {
+          if (story !== "drawing") return null;
+          const at = (star, down) => [star.x, star.y, down];
+          const here = path.at(-1);
+          if (level) return [...(advice ? [] : [at(here, false), at(here, true)]), at(nextStar(), !advice), at(nextStar(), true)];
+          const way = here || round ? [] : [0, 1, 2, 3, 0].map((n) => stars[n]);
+          return way.length ? [at(way[0], false), ...way.map((star) => at(star, true))] : null;
+        },
+        again() {
+          if (story !== "drawing") return;
+          goBack(0);
+          advice = repair();
         },
       };
     },

@@ -2,6 +2,9 @@
 // (content/eridanus.js) to the next, in the order they were taken, and starts over. The colours
 // come from the photos, and so do the kind of cloud and what stands on the far shore.
 //
+// The puzzle: a photo hangs on a string, not developed yet. Make the evening, the sun and the
+// boat like in the photo, and it gets its colours, gets sharp, and gets its clouds. Three photos.
+//
 // Every pixel is first the number of a colour (see "colour numbers"). The clouds, the shores and
 // the hill in front are painted once like that, so all that changes from evening to evening
 // is a short list of colours.
@@ -9,24 +12,31 @@
   const { clamp, lerp, smooth, random, hex, pack, BAYER, screen } = MOTES.tools;
 
   // ---- things worth tuning -----------------------------------------------
-  const START = 5; // which sunset comes first
   const PACE = 18; // a sunset and the way to the next one take about 1.3 times these seconds
   const HORIZON = 0.615; // how far down the window
   const SUN = 0.455; // how far from the left
-  const TURN = 2.2; // sunsets that go by when the pointer crosses the window
+  const TURN = 5; // sunsets that go by when a drag crosses the window
 
-  // Letting the sun down by hand. Heights are in units: art pixels in a window of 480 by 300.
-  const SIZE = 10; // from its middle to its rim
-  const REACH = 26; // so near it can be taken
-  const WEIGHT = 0.55; // how far it goes when the pointer goes 1
-  const STEADY = 7; // units a second: any faster near the water, and the green flash is spoilt
-  const ARRIVES = 6.6; // seconds from the flash until the light has come ashore
+  // The puzzle: three photos to match. evening: its place in SUNSETS. sun: how high, in units, which
+  // are art pixels in a window of 480 by 300. boat: how far to the right of the sun. twin: an
+  // evening that has nearly the same colours, but not the same far shore.
+  const ROUNDS = [
+    { evening: 3, sun: 14 },
+    { evening: 6, sun: 36 },
+    { evening: 10, sun: 5, boat: -38, twin: 8 },
+  ];
+  const BEGIN = { evening: 0, sun: 14, boat: 100 };
+  const CLOSER = [1, 0.62, 0.42, 0.26, 0.12, 0]; // the colour in the photo when it is 0, 1, 2 … evenings away
+  const NEAR = { sun: 5, boat: 10 }; // so many units away they snap, and twice as far when they are let go
+  const SIZE = 10; // of the sun, from its middle to its rim
+  const REACH = 26; // so near to the pointer things can be taken
+  const ARRIVES = 5; // seconds from the green flash until the light has come ashore
 
   // sky: from the top down to the horizon. hot: around the sun, further in. cloud: from the
   // shadow to where the sun hits it. far: the other shore, dark, middle and lit. deep: the
   // water between the waves. road: the glitter. land: rock dark and light, then grass or snow
   // dark, middle and lit, then the edge that catches the sun, then the top of the tree.
-  // up: how high the sun is. open: there is only sea under it. glow: how far its light reaches.
+  // up: how high the sun is by itself. open: only sea under it. glow: how far its light reaches.
   const SUNSETS = [
     {
       name: "san luis reservoir", up: 25, open: true, glow: 2.6, stars: 0, snow: 0,
@@ -662,9 +672,8 @@
     ["..hhh..", ".hhhhh.", ".hhhhh.", ".hhhhh.", "..hhh..", ".hhhh..", ".hhhhh.", ".hhhhh.", ".hhhhh.", ".hhhhh.", "..hhh..", "..hhh..", "..hhh..", "..hhh..", "..hh...", ".hhh..."],
   ];
 
-  // Far out. l is the lit side of the sail
-  const SAIL = ["..d...", "..dl..", "..dl..", ".ddll.", ".ddll.", "dddlll", "..d...", "dddddd", ".dddd."];
-
+  // l is the lit side of the sail
+  const BOAT = ["......d......", "......dl.....", ".....ddl.....", ".....ddll....", "....dddll....", "....dddlll...", "...ddddlll...", "...ddddllll..", "..dddddllll..", "..dddddlllll.", "......d......", "ddddddddddddd", ".ddddddddddd.", "..ddddddddd.."];
   function foreground(w, h, unit) {
     const front = new Uint8Array(w * h);
     const set = (x, y, c) => {
@@ -825,19 +834,35 @@
     return list;
   }
 
+  // ---- photo paper ---------------------------------------------------------
+  // What is drawn over the picture has colours of its own, not those of the evening.
+  const ink = (text) => pack(hex(text));
+  const [GOLD, DARK, PAPER, FOLD, GREY, WARM] = ["#f5d391", "#241a24", "#f4ecdc", "#cfc2b0", "#c2b6a4", "#dd6f35"].map(ink);
+  // Letters for the names, five rows of three: only those that are needed
+  const LETTERS = {
+    a: "25755", b: "65656", c: "34443", d: "65556", e: "74647", g: "34553", h: "55755",
+    k: "55655", l: "44447", m: "57755", o: "25552", r: "65655", u: "55557",
+  };
+  // What has to be right: the evening, the sun, the boat
+  const SIGNS = {
+    sky: ["..##...", ".####..", "######.", "#######", "......."],
+    sun: ["..###..", ".#####.", ".#####.", ".#####.", "..###.."],
+    boat: ["...#...", "..##...", ".###...", "#######", ".#####."],
+  };
+
   // ---- the world -----------------------------------------------------------
   MOTES.add({
     id: "sunsets",
     title: "one endless sunset",
-    hint: "let it down gently, to the open sea",
     glow: "#ff8f6b",
-    open(canvas, { w, h, reduced, done, found }) {
+    open(canvas, { w, h, reduced, done, from, safe, sing, tell, found }) {
       const pic = screen(canvas);
       const unit = h > w ? w / 225 : clamp(h / 300, 0.68, 1.25); // one art pixel in a window of 480 by 300
       const horizon = Math.round(h * HORIZON);
       const sunX = Math.round(w * SUN);
       const N = SUNSETS.length;
       const calm = reduced ? 0.35 : 1;
+      const lab = new Float32Array(COUNT * 3); // the colours of what was painted last, for mixing
 
       const colours = SUNSETS.map(palette);
       const now = new Uint32Array(COUNT); // the colours of this moment
@@ -847,11 +872,7 @@
       const grass = Float32Array.from(meadow(h > w, unit, bank).flatMap(([x, y, move, c]) => [x, Math.round(y), move, c]));
       const gusts = new Float32Array(w / 8 + 40);
       const up = Math.round(62 * unit);
-      const shores = SUNSETS.map((s) => {
-        const shore = shoreline(w, up, unit, sunX);
-        SHORES[s.name](shore);
-        return shore.strip;
-      });
+      const shores = [];
 
       // Which step of the sky's colours a row has, and how near the sun a place is (0 to 1). The
       // sun is in row `horizon` of that list, so that it can go up and down.
@@ -880,8 +901,6 @@
       const need = (i) => {
         while (!skies[i]) paintSome(i);
       };
-      need(START);
-
       // The waves: a square of 256 by 256 heights that meets itself at every side
       const waves = new Int8Array(65536);
       {
@@ -907,167 +926,343 @@
       const flakes = Array.from({ length: Math.round((w * h) / 1100) }, () => [r() * w, r() * h, r()]);
       const ground = (x) => Math.round(top(x)) + 1;
 
-      let at = START; // which sunset, and how far on to the next
-      let owed = 0; // sunsets the pointer has asked for and that are still to come
-      const turning = () => Math.abs(owed) > 0.03; // somebody is pulling at the sky
+      // ---- the photos on the string
+      const COMES = 2.1; // seconds until a finished photo hangs in its place
+      const IMAGE = h < 230 || w < 250 ? { w: 72, h: 56 } : { w: 88, h: 66 };
+      const CARD = { w: IMAGE.w + 8, h: IMAGE.h + 18 };
+      const SLOT = { x: h > w ? 5 : 9, y: safe.top + 13 }; // for the one that is not done yet
+      // the string hangs through a little
+      const sag = (x) => safe.top + 5 + 12 * 4 * (x / w) * (1 - x / w);
+      const place = (n) => w - (n + 1) * (CARD.w / 2 + 5) - 3; // and the small ones, from the right
+      const album = []; // the finished ones: { card, came }
+      let film = null; // the one to match: { full, bare, lab, card, came, look }
+      let leaving = null; // the one that was just done
+      const spread = random(23);
+      const grain = Float32Array.from({ length: IMAGE.w * IMAGE.h * 2 }, () => spread() * 2 - 1);
+      const table = new Uint32Array(COUNT);
 
-      // The sun. Heights are in units above the horizon, and it is SIZE of them from its middle to its rim.
-      let pull = 0; // how much higher it is than it would be by itself
-      let speed = 0; // units a second, upwards
-      let grip = null; // where the pointer took it: { x, y, pull }
+      // ---- where everything is
+      let round = done ? ROUNDS.length : from || 0; // how many photos are done
+      let free = !!done; // nothing is left to solve, and the evenings go by
+      const limits = { sun: [0, 60], boat: [(14 - sunX) / unit, Math.min(BEGIN.boat, (w * 0.71 - sunX) / unit)] };
+      const begin = (n) => {
+        const last = n ? ROUNDS[n - 1] : BEGIN;
+        return { sky: last.evening, sun: last.sun, boat: limits.boat[1] };
+      };
+      // is: what one sees. want: where it goes to. Evenings are counted on and on, so that 11 is 0 again.
+      const is = begin(Math.min(round, ROUNDS.length));
+      const want = { ...is };
+      if (free) is.sun = want.sun = SUNSETS[is.sky % N].up;
+      const evening = () => ((is.sky % N) + N) % N;
+      need(evening());
+
+      let grip = null; // what the pointer holds: { what, x, y, from, like, moved }
       let wasDown = false;
-      let left = 9; // seconds since it was let go
-      let warm = 0; // it feels a pointer that comes near
+      let used = free; // somebody has turned the sky once
+      let rest = 9; // seconds since something was let go
+      const warm = { sun: 0, boat: 0 }; // they feel a pointer that comes near
+      const fits = { sky: false, sun: false, boat: false };
+      const heard = {}; // how near each was when it last sang, in six steps
+      let together = 0; // for how long all of it has been right
+      let shake = 0; // the photo swings when something got worse
+      let lastT = 0;
+      let solved = null; // when the last photo was done
       let green = 0; // how far the green rim has got, from 0 to 1
-      let stir = 0; // how much the sea and the haze are stirred up, over 1 it slips away
-      let slipped = false;
       let flash = null; // when the green flash began
-      let friend = done ? 0 : null; // when somebody came along to sit there too
-      let lost = !done; // the light is still out there
-      let shy = 0;
+      let friend = free ? 0 : null; // when somebody came along to sit there too
+
+      const sunAt = () => [sunX, horizon - is.sun * unit];
+      const boatAt = () => [sunX + is.boat * unit, horizon + 2];
+      const canTake = (what) => (what === "sun" ? round > 0 || free : what === "boat" && round === ROUNDS.length - 1);
+      const away = (n) => {
+        const d = Math.abs(evening() - n) % N;
+        return Math.min(d, N - d);
+      };
+      const arrows = () => {
+        const y = Math.round(Math.max(h * 0.42, SLOT.y + CARD.h + 18));
+        return [[9, y], [w - 10, y]];
+      };
 
       return {
         frame(t, dt, pointer) {
           t += 40; // as if it had been going for a while
-          const one = Math.floor(at);
-          const two = (one + 1) % N;
-          const m = at - one;
-          const [A, B] = [SUNSETS[one], SUNSETS[two]];
-          const go = smooth(0.1, 0.9, m);
-          const part = (name) => lerp(A[name], B[name], go);
-          const byItself = part("up");
-          const open = SUNSETS[Math.round(at) % N].open;
-          if (dt > 0) moveSun(t, dt, pointer, byItself, open);
-          turnOn(dt, pointer, byItself);
-
-          need(one);
-          if (m > 0.2) need(two);
-          else {
-            const next = SUNSETS.findIndex((_, i) => !skies[(two + i) % N]);
-            const stop = performance.now() + 1.5;
-            while (next >= 0 && !skies[(two + next) % N] && performance.now() < stop) paintSome((two + next) % N);
+          lastT = t;
+          takePhotos(t);
+          if (dt > 0) {
+            handle(t, dt, pointer);
+            if (round === ROUNDS.length) finale(t, dt);
           }
-          for (let i = 0; i < N; i++) age[i] = i === one || (i === two && m > 0.2) ? age[i] + dt * calm : 0;
-
-          // How dark it is because the sun is lower than usual, and how light if it is higher
-          const high = byItself + pull;
-          const usual = Math.min(byItself, 8);
-          const dusk = clamp((usual - high) / 17);
-          const day = clamp((high - byItself) / 45);
           const since = flash === null ? 99 : t - flash;
-          const bloom = smooth(0, 1.6, since) * (1 - smooth(3.6, 7.5, since));
-          const there = 1 - smooth(0.2, 0.47, m) + smooth(0.53, 0.8, m); // the far shore, or only haze
-          mixColours(colours[one], colours[two], go, dusk, day, bloom, there);
-
-          const sunY = horizon - high * unit;
-          drawSky(one, two, m, (part("glow") * 2 + warm * 1.4) * (1 - 0.35 * dusk), sunY, dusk * 1.4 + day * 2.2, dusk);
-          drawStars(t, part("stars") + dusk * 0.35);
-          drawSun(t, sunY, (SIZE + warm * 1.2) * unit);
-          drawShore(m < 0.5 ? one : two, there * 5);
-          drawFar(t);
-          drawSwell(t);
-          drawBloom(bloom);
+          paintSkies(dt);
+          scene(t, { ...is, sky: evening(), boat: round < ROUNDS.length - 1 ? null : is.boat }, since);
 
           const moving = pointer && Math.hypot(pointer.dx, pointer.dy) > 0.5;
-          if (moving && !grip && t - (rings.at(-1)?.born ?? 0) > 0.16) ring(pointer.x, pointer.y, t, 0.7);
+          if (moving && (!grip || grip.what === "sky") && t - (rings.at(-1)?.born ?? 0) > 0.16) ring(pointer.x, pointer.y, t, 0.7);
           if (Math.floor(t / 11) !== Math.floor((t - dt) / 11)) ring(w * (0.3 + 0.3 * r()), lerp(horizon, h, 0.25 + 0.6 * r()), t, 0.8); // a fish
-          drawWater(t * calm, t, since);
-          drawLight(t, dt, since);
-          drawFront(t, since);
-          drawSnow(t, part("snow"));
 
+          for (let i = 0, k = 0; i < COUNT; i++, k += 3) now[i] = fromLab(lab[k], lab[k + 1], lab[k + 2]);
           const { data } = pic;
           for (let i = 0; i < data.length; i++) data[i] = now[dots[i]];
+          if (!free && round < ROUNDS.length) drawHandles(t);
+          drawString(t);
+          drawPhotos(t, dt);
           pic.show();
         },
-        press(x, y) {
-          if (Math.hypot(x - sunX - 34 * unit, y - horizon) < 12) shy = 6; // it ducks when somebody reaches for it
+        goal: () => ({ round, of: ROUNDS.length, part: alike() }),
+        help,
+        demo,
+        again() {
+          if (round === ROUNDS.length) return;
+          Object.assign(want, begin(round));
+          want.sky += N * Math.round((is.sky - want.sky) / N); // the short way
+          grip = null;
         },
-        caption: () => SUNSETS[Math.round(at) % N].name,
+        caption: () => (free ? SUNSETS[Math.round(evening()) % N].name : ""),
       };
 
-      // From one evening to the next: by itself, or because somebody asks. While the sun is not where
-      // it belongs, the evening waits.
-      function turnOn(dt, pointer, byItself) {
-        const waits = grip || flash !== null || (Math.abs(pull) > 1.5 && !turning());
-        if (waits) at += (Math.round(at) - at) * Math.min(1, dt * 0.9);
-        else at += (dt * calm * (0.35 + 1.3 * Math.sin(Math.PI * (at % 1)) ** 2)) / PACE;
-        if (pointer && !flash) {
-          const sideways = grip ? smooth(14, 26, Math.abs(pointer.x - grip.x) / unit) : pointer.down ? 1 : pointer.y < horizon && !nearSun(pointer, byItself) ? 0.35 : 0;
-          owed += (pointer.dx / w) * TURN * sideways;
+      // ---- the picture, from: which evening, how high the sun, where the boat (null: none), and for a
+      // photo, still: nothing has drifted yet, and bare: without clouds
+      function scene(t, view, since = 99) {
+        const one = Math.floor(view.sky);
+        const two = (one + 1) % N;
+        const m = view.sky - one;
+        need(one);
+        if (m > 0.2) need(two);
+        const [A, B] = [SUNSETS[one], SUNSETS[two]];
+        const go = smooth(0.1, 0.9, m);
+        const part = (name) => lerp(A[name], B[name], go);
+        // How dark it is because the sun is lower than usual, and how light if it is higher
+        const dusk = clamp((Math.min(part("up"), 8) - view.sun) / 17);
+        const day = clamp((view.sun - part("up")) / 45);
+        const bloom = smooth(0, 1.6, since) * (1 - smooth(3.6, 7.5, since));
+        const there = 1 - smooth(0.2, 0.47, m) + smooth(0.53, 0.8, m); // the far shore, or only haze
+        mixColours(colours[one], colours[two], go, dusk, day, bloom, there);
+        const sunY = horizon - view.sun * unit;
+        drawSky(one, two, m, (part("glow") * 2 + warm.sun * 1.4) * (1 - 0.35 * dusk), sunY, dusk * 1.4 + day * 2.2, dusk, view.still, view.bare);
+        drawStars(t, part("stars") + dusk * 0.35);
+        drawSun(sunY, (SIZE + (view.still ? 0 : warm.sun * 1.2)) * unit);
+        drawShore(m < 0.5 ? one : two, there * 5);
+        if (!view.still) drawFar(t);
+        drawBloom(bloom);
+        drawWater(t * calm, t, since, view.sun);
+        if (view.boat !== null) drawBoat(t, view.boat);
+        if (since < 99) drawLight(t, since);
+        drawFront(t, since);
+        if (!view.still) drawSnow(t, part("snow"));
+      }
+
+      // Skies are painted ahead of time: the ones that are needed next first
+      function paintSkies(dt) {
+        const here = Math.round(evening());
+        const order = [ROUNDS[round]?.evening ?? here, (here + 1) % N, ...ROUNDS.map((q) => q.evening)];
+        const next = [...order, ...SUNSETS.map((_, i) => (here + i) % N)].find((i) => !skies[i]);
+        const waiting = (round < ROUNDS.length && !film) || Object.keys(album).length < round;
+        const stop = performance.now() + (waiting ? 4 : 1.5);
+        while (next !== undefined && !skies[next] && performance.now() < stop) paintSome(next);
+        const one = Math.floor(evening());
+        for (let i = 0; i < N; i++) age[i] = i === one || (i === (one + 1) % N && evening() - one > 0.2) ? age[i] + dt * calm : 0;
+      }
+
+      // ---- what one can do
+      function playing() {
+        return film && lastT - film.came > 0.5;
+      }
+      function thingNear(p) {
+        let [best, what] = [Math.max(15, REACH * unit), "sky"];
+        for (const [name, [x, y]] of [["sun", sunAt()], ["boat", boatAt()]]) {
+          const d = Math.hypot(p.x - x, p.y - y);
+          if (canTake(name) && d < best) [best, what] = [d, name];
         }
-        const step = owed * Math.min(1, dt * 4);
-        at = (at + step + N) % N;
-        owed -= step;
+        return what;
       }
 
-      function nearSun(p, byItself) {
-        const y = Math.min(horizon, horizon - (byItself + pull) * unit);
-        return Math.hypot(p.x - sunX, p.y - y) < Math.max(15, REACH * unit);
-      }
-
-      // The sun is heavy. It follows the pointer slowly, and stays for a moment where it is let go.
-      function moveSun(t, dt, pointer, byItself, open) {
-        const close = pointer && nearSun(pointer, byItself);
-        warm += ((grip || close ? 1 : 0) - warm) * Math.min(1, dt * 4);
+      function handle(t, dt, pointer) {
         const down = !!pointer?.down;
-        if (down && !wasDown && close && flash === null) {
-          grip = { x: pointer.x, y: pointer.y, pull };
-          slipped = false;
-        }
-        if (!down) grip = null;
+        const close = grip?.what || (pointer && thingNear(pointer));
+        for (const what of ["sun", "boat"]) warm[what] += ((close === what ? 1 : 0) - warm[what]) * Math.min(1, dt * 6);
+        const allowed = free ? flash === null : round < ROUNDS.length && (solved === null || t - solved > 0.6);
+        if (down && !wasDown && allowed) grip = { what: close, x: pointer.x, y: pointer.y, from: want[close], like: alike(), moved: 0 };
+        if (grip && !down) letGo();
         wasDown = down;
-
-        let want = 0;
+        rest += dt;
         if (grip) {
-          left = 0;
-          const to = grip.pull - ((pointer.y - grip.y) / unit) * WEIGHT;
-          want = (clamp(to, -SIZE - 2.5 - byItself, 60 - byItself) - pull) * 3;
-        } else {
-          left = turning() ? 9 : left + dt; // then the sun hurries back to where it belongs
-          const home = slipped ? Math.max(0, SIZE + 1 - byItself) : 0;
-          if (slipped && pull >= home - 0.5 && left > 4) slipped = false;
-          if (flash === null && (slipped || left > 3.5)) want = clamp((home - pull) * (turning() ? 3 : 0.8), -5, turning() ? 30 : slipped ? 9 : 5);
+          rest = 0;
+          const [dx, dy] = [pointer.x - grip.x, pointer.y - grip.y];
+          grip.moved = Math.max(grip.moved, Math.hypot(dx, dy));
+          if (grip.what === "sky") want.sky = grip.from + (dx / w) * TURN;
+          if (grip.what === "sun") want.sun = clamp(grip.from - dy / unit, free ? -SIZE - 2 : limits.sun[0], limits.sun[1]);
+          if (grip.what === "boat") want.boat = clamp(grip.from + dx / unit, ...limits.boat);
+          if (grip.what === "sky" && grip.moved > 12) used = true;
+        } else if (free) byItself(dt);
+        if (free || flash !== null) {
+          // the boat sails home, and comes by again
+          want.boat = want.boat < limits.boat[0] - 130 ? limits.boat[1] + 200 : want.boat - dt * 2.5;
         }
-        speed += (clamp(want, -45, 45) - speed) * Math.min(1, dt * 6);
-        pull += speed * dt;
 
-        // The last bit, from the lower rim in the water to the upper one
-        const high = byItself + pull;
-        const last = high < SIZE + 3 && high > -SIZE;
-        const most = open ? 1 : 0.4; // behind land it never gets further than this
-        if (grip && last && speed < -0.3) {
-          const over = -speed - STEADY;
-          if (over < 0) green = Math.max(green, Math.min(most, green - (speed * dt) / 15));
-          else {
-            green = Math.max(0, green - over * dt * 0.12);
-            stir += over * dt * 0.25;
-          }
-        } else if (speed > 0.3) green = Math.max(0, green - speed * dt * 0.07);
-        else if (!grip) green = Math.max(0, green - dt * 0.05);
-        stir = Math.max(0, stir - dt * (grip ? 0.12 : 0.3));
-        if (stir > 1 && grip) {
-          grip = null;
-          slipped = true;
-          left = 0;
+        // Everything snaps: the sky to an evening, the sun and the boat to where they are in the photo
+        const goal = ROUNDS[round];
+        const whole = Math.floor(want.sky);
+        const sky = whole + smooth(0.25, 0.75, want.sky - whole);
+        is.sky += (sky - is.sky) * Math.min(1, dt * 12);
+        for (const what of ["sun", "boat"]) {
+          const to = goal && canTake(what) && Math.abs(want[what] - goal[what]) < NEAR[what] ? goal[what] : want[what];
+          is[what] += (to - is[what]) * Math.min(1, dt * (what === "boat" && !grip ? 3 : 14));
         }
-        if (grip && open && green > 0.8 && high < 0.8 - SIZE) {
+        shake = Math.max(0, shake - dt * 1.4);
+        if (!goal || !playing()) return;
+
+        // Say at once if it got warmer, and if something is right
+        let all = true;
+        for (const what of parts()) {
+          const like = likeness(what);
+          const step = Math.floor(like * 6);
+          if (step > (heard[what] ?? 9)) sing(step + (what === "sky" ? 0 : 1));
+          heard[what] = step;
+          const right = like === 1;
+          if (right && !fits[what]) tell("good");
+          fits[what] = right;
+          all = all && right;
+        }
+        together = all ? together + dt : 0;
+        if (together > 0.35) solve(t);
+      }
+      function letGo() {
+        if (grip.what === "sky") {
+          // a press on one of the two arrows is a turn too
+          const arrow = arrows().findIndex(([x, y]) => Math.hypot(grip.x - x, grip.y - y) < 16);
+          if (grip.moved < 5 && arrow >= 0) want.sky += arrow ? 1 : -1;
+          want.sky = Math.round(want.sky);
+          if (arrow >= 0) used = true;
+        } else {
+          // let go not quite there: it goes the last bit by itself
+          const goal = ROUNDS[round]?.[grip.what];
+          if (goal !== undefined && Math.abs(want[grip.what] - goal) < NEAR[grip.what] * 1.8) want[grip.what] = goal;
+        }
+        if (playing() && alike() < grip.like - 0.02) {
+          tell("bad");
+          shake = 1;
+        }
+        grip = null;
+      }
+      // Afterwards the evenings go by, and a sun that was moved goes back
+      function byItself(dt) {
+        if (flash !== null || rest < 4) return;
+        const natural = SUNSETS[Math.round(evening()) % N].up;
+        want.sun += clamp((natural - want.sun) * 0.8, -6, 6) * dt;
+        if (Math.abs(want.sun - natural) < 6) want.sky += (dt * calm * (0.35 + 1.3 * Math.sin(Math.PI * (want.sky % 1)) ** 2)) / PACE;
+      }
+
+      // ---- how alike the sky and the photo are, each from 0 to 1
+      function parts() {
+        return ["sky", "sun", "boat"].slice(0, round + 1);
+      }
+      function likeness(what) {
+        const goal = ROUNDS[round];
+        if (what === "sky") {
+          const d = away(goal.evening);
+          if (d < 0.06) return 1;
+          const at = Math.min(4.999, d);
+          const like = lerp(CLOSER[Math.floor(at)], CLOSER[Math.ceil(at)], at % 1);
+          return goal.twin === undefined ? like : Math.max(like, 0.76 * (1 - away(goal.twin) * 1.4));
+        }
+        const d = Math.abs(is[what] - goal[what]);
+        return d < 0.6 ? 1 : clamp(1 - d / (1.25 * Math.abs(begin(round)[what] - goal[what]))) * 0.97;
+      }
+      function alike() {
+        if (round === ROUNDS.length) return 1;
+        const list = parts();
+        return list.reduce((sum, what) => sum + likeness(what), 0) / list.length;
+      }
+
+      // ---- words, and the little hand
+      function help(level) {
+        if (round === ROUNDS.length) return "now watch the sun";
+        if (level === 0) return ["drag the sky until it matches the photo", "match the photo: drag the sky and the sun", "match the photo: sky, sun and the little boat"][round];
+        const goal = ROUNDS[round];
+        const wrong = parts().find((what) => likeness(what) < 1);
+        if (level === 1) {
+          const twin = goal.twin !== undefined && away(goal.twin) < 0.3;
+          if (twin) return "nearly the same colours, but compare the far shore";
+          if (wrong === "sky") return "the photo gets its colours when the evening gets closer";
+          if (wrong === "sun") return "the evening is right. the sun makes the photo sharp";
+          return "only the boat is left. it brings back the clouds";
+        }
+        if (wrong === "sky") {
+          const way = toGoal();
+          const many = ["none", "one evening", "two evenings", "three evenings", "four evenings", "five evenings"];
+          return `drag the sky to the ${way > 0 ? "right" : "left"}, ${many[Math.abs(way)]} on`;
+        }
+        const more = goal[wrong] - is[wrong];
+        const bit = Math.abs(more) < 24 ? "a little further " : "";
+        if (wrong === "sun") return `pull the sun ${bit}${more > 0 ? "up" : "down"}, until the photo is sharp`;
+        return `sail the boat ${bit}to the ${more > 0 ? "right" : "left, past the sun"}`;
+      }
+      // So many evenings the shortest way, to the right if more than 0
+      function toGoal() {
+        const d = (((ROUNDS[round].evening - Math.round(want.sky)) % N) + N) % N;
+        return d > N / 2 ? d - N : d;
+      }
+      function demo(level) {
+        if (round === ROUNDS.length) return null;
+        const goal = ROUNDS[round];
+        const wrong = level ? parts().find((what) => likeness(what) < 1) : "sky";
+        if (wrong === "sun") return [[...sunAt(), true], [sunX, horizon - goal.sun * unit, true]];
+        if (wrong === "boat") return [[...boatAt(), true], [sunX + goal.boat * unit, horizon + 2, true]];
+        if (!wrong) return null;
+        const long = clamp(((level ? toGoal() : 1.6) / TURN) * w, -0.7 * w, 0.7 * w);
+        const y = Math.max(h * 0.4, SLOT.y + CARD.h + 14);
+        return [[w / 2 - long / 2, y, true], [w / 2 + long / 2, y, true]];
+      }
+
+      // ---- the end of a round
+      function solve(t) {
+        const goal = ROUNDS[round];
+        want.sky = Math.round(want.sky);
+        if (canTake("sun")) want.sun = goal.sun;
+        if (canTake("boat")) want.boat = goal.boat;
+        grip = null;
+        together = 0;
+        solved = t;
+        leaving = { film, n: round };
+        film = null;
+        round++;
+        for (const what in fits) {
+          fits[what] = false;
+          delete heard[what];
+        }
+        if (round === ROUNDS.length - 1) {
+          is.boat = limits.boat[1] + 70; // it comes sailing in
+          want.boat = limits.boat[1];
+        }
+      }
+      // The last photo is done: the sun goes down all by itself, and the last of it is green. Later
+      // anybody can pull it down and see that again, where there is only sea under it.
+      function finale(t, dt) {
+        if (flash === null) {
+          let gone = false;
+          if (friend === null) {
+            const down = smooth(COMES + 0.2, COMES + 3, t - solved);
+            want.sun = is.sun = lerp(ROUNDS.at(-1).sun, -SIZE - 0.6, down);
+            green = smooth(0.1, 0.9, down);
+            gone = down === 1;
+          } else {
+            const may = grip?.what === "sun" && SUNSETS[Math.round(evening()) % N].open;
+            green = may ? smooth(7, -9, is.sun) : Math.max(0, green - dt);
+            gone = may && is.sun < 0.5 - SIZE;
+          }
+          if (!gone) return;
           flash = t;
           grip = null;
           rings.length = 0;
         }
-        if (flash === null) return;
-        left = 0;
-        if (lost && t - flash > ARRIVES) {
-          lost = false;
+        if (friend === null && t - flash > ARRIVES) {
           friend = t + 1.2;
-          const [x, y] = lightAt(1);
-          found(x, y);
+          found(...lightAt(1));
         }
-        if (t - flash > ARRIVES + 1.5) {
+        if (t - flash > ARRIVES + 2.5) {
           flash = null;
-          green = 0;
-          left = 2;
+          free = true;
+          rest = 3;
         }
       }
 
@@ -1106,15 +1301,17 @@
             a = lerp(a, ca[DISC * 3 + 1], pale);
             b = lerp(b, ca[DISC * 3 + 2], pale);
           }
-          now[i] = fromLab(L, a, b);
+          lab[k] = L;
+          lab[k + 1] = a;
+          lab[k + 2] = b;
         }
       }
 
-      function drawSky(one, two, m, glow, sunY, shift, dusk) {
+      function drawSky(one, two, m, glow, sunY, shift, dusk, still, bare) {
         const goneA = 255 * smooth(0.05, 0.8, m);
         const goneB = 255 * (1 - smooth(0.2, 0.95, m));
         const [sa, sb] = [skies[one], m > 0.2 ? skies[two] : null];
-        const wind = 1.7 * unit;
+        const wind = still ? 0 : 1.7 * unit;
         const centre = horizon - Math.round(Math.min(sunY, horizon));
         for (let y = 0; y < horizon; y++) {
           const speed = wind * (1 - (0.75 * y) / horizon);
@@ -1130,7 +1327,8 @@
             const b = BAYER[(y & 7) * 8 + (x & 7)];
             const ragged = (b - 0.5) * 30;
             let lit = -1;
-            if (sb && sb.hold[row + jb] > Math.max(0, goneB + ragged)) lit = sb.lit[row + jb];
+            if (bare) lit = -1;
+            else if (sb && sb.hold[row + jb] > Math.max(0, goneB + ragged)) lit = sb.lit[row + jb];
             else if (sa.hold[row + ja] > Math.max(0, goneA + ragged)) lit = sa.lit[row + ja];
             let v;
             let first;
@@ -1159,25 +1357,26 @@
         }
       }
 
-      // The disc, with the green rim on top. Haze lies across it when the air is stirred up.
-      function drawSun(t, sunY, R) {
+      // The disc, with the green rim on top
+      function drawSun(sunY, R) {
         const rim = green > 0.04 ? unit + green * 2.6 * unit : 0;
         const halo = green * 5 * unit;
         for (let y = Math.max(0, Math.floor(sunY - R - halo)); y < Math.min(horizon, sunY + R); y++) {
           for (let x = Math.ceil(sunX - R - halo); x < sunX + R + halo; x++) {
             const i = y * w + x;
             const d = Math.hypot(x - sunX, y - sunY);
-            if (d >= R) {
-              if (y < sunY && plain[i] < CLOUD && (1 - (d - R) / halo) * green > 0.25 + BAYER[(y & 7) * 8 + (x & 7)]) dots[i] = plain[i] = FLASH;
-            } else if (plain[i] < CLOUD || plain[i] > CLOUD + 3) {
-              const haze = stir > 0.05 && noise((x - t * 4) / (26 * unit), y / (2.6 * unit), 3) > 0.42 - stir * 0.5;
-              plain[i] = dots[i] = haze ? CLOUD + 2 : d > R - rim && y < sunY ? FLASH : DISC;
-            }
+            if (d < R) plain[i] = dots[i] = d > R - rim && y < sunY ? FLASH : DISC;
+            else if (y < sunY && plain[i] < CLOUD && (1 - (d - R) / halo) * green > 0.25 + BAYER[(y & 7) * 8 + (x & 7)]) dots[i] = plain[i] = FLASH;
           }
         }
       }
 
       function drawShore(which, there) {
+        if (!shores[which]) {
+          const s = shoreline(w, up, unit, sunX);
+          SHORES[SUNSETS[which].name](s);
+          shores[which] = s.strip;
+        }
         const shore = shores[which];
         for (let y = 0, i = 0, j = (horizon - up) * w; y < up; y++) {
           for (let x = 0; x < w; x++, i++, j++) {
@@ -1186,17 +1385,13 @@
         }
       }
 
-      // What passes far out now and then: a sail, and pelicans in a line
+      // Pelicans in a line, far out
       function drawFar(t) {
         const dot = (x, y, c) => {
           x = Math.round(x);
           y = Math.round(y);
           if (x >= 0 && x < w && y >= 0 && y < horizon) plain[y * w + x] = dots[y * w + x] = c;
         };
-        const boat = ((t + 60) % 150) * 4.2 * unit - 20;
-        SAIL.forEach((row, j) => {
-          for (let i = 0; i < row.length; i++) if (row[i] !== ".") dot(boat + i, horizon - SAIL.length + j, row[i] === "l" ? CLOUD + 5 : BIRD);
-        });
         const flight = Math.floor(t / 41);
         const along = (t % 41) * 26 * unit - 30;
         for (let n = 0; n < 5 + (flight % 3); n++) {
@@ -1221,23 +1416,9 @@
         }
       }
 
-      // Somebody was too quick: the sea heaves up in front of the sun
-      function drawSwell(t) {
-        if (stir < 0.05) return;
-        for (let x = 0; x < w; x++) {
-          const wide = Math.exp(-(((x - sunX) / (75 * unit)) ** 2));
-          const high = Math.min(1, stir) * wide * unit * (5 + 6 * noise(x / (13 * unit) - t * 0.8, t * 0.5) + 2 * noise(x / 4, t));
-          for (let k = 0; high > 1 && k < high; k++) {
-            const i = (horizon - 1 - k) * w + x;
-            plain[i] = CLOUD;
-            dots[i] = k > high - 1.2 ? ROAD : DEEP;
-          }
-        }
-      }
-
       // The water shows the sky upside down, pulled about by the waves. Waves that lean towards
       // us show the deep, and some of those near the road show the sun.
-      function drawWater(t, clock, since) {
+      function drawWater(t, clock, since, high) {
         for (let n = rings.length - 1; n >= 0; n--) {
           const { x, y, born, strong } = rings[n];
           const old = clock - born;
@@ -1260,7 +1441,7 @@
         }
         // The one long wave of the green flash starts under the sun and gets everywhere
         const wave = since < 9 ? smooth(0.7, 7.5, since) * 330 * (h > w ? 1.4 : 1) : -99;
-        const shine = 0.35 + 0.65 * clamp((pull + 40) / 30);
+        const shine = 0.35 + 0.65 * smooth(-10, 2, high);
         for (let y = horizon; y < h; y++) {
           const d = (y - horizon + 1) / unit;
           const close = 110 / (30 + d) / unit;
@@ -1296,6 +1477,24 @@
         if (rings.length) bump.fill(0);
       }
 
+      function drawBoat(t, place) {
+        const x0 = Math.round(sunX + place * unit) - 6;
+        const y0 = horizon + 8 - BOAT.length;
+        BOAT.forEach((row, j) => {
+          for (let i = 0; i < row.length; i++) {
+            const [x, y] = [x0 + i, y0 + j];
+            if (row[i] === "." || x < 0 || x >= w) continue;
+            dots[y * w + x] = row[i] === "l" ? CLOUD + 5 : j > 10 ? LAND : LAND + 1;
+            if (y < horizon) plain[y * w + x] = dots[y * w + x];
+          }
+        });
+        // and upside down in the water, broken by the waves
+        for (let j = 0; j < 9; j++) {
+          const x = x0 + 2 + Math.round(1.4 * Math.sin(j * 1.7 + t * 1.6));
+          for (let i = 0; i < 9 - j * 0.6; i++) if ((j * 3 + i) % 5 && x + i >= 0 && x + i < w) dots[(y0 + BOAT.length + j) * w + x + i] = j < 3 ? LAND : DEEP;
+        }
+      }
+
       // The way of the light, from 0 to 1: from under the sun, down its road and over to the one who sits there
       function lightAt(q) {
         const [x3, y3] = [seat + 2, ground(seat) - 9];
@@ -1304,31 +1503,16 @@
         const mixed = (a, b, c, d) => p * p * p * a + 3 * p * p * q * b + 3 * p * q * q * c + q * q * q * d;
         return [mixed(sunX, x1, x2, x3), mixed(horizon - 4 * unit, y1, y2, y3)];
       }
-      function drawLight(t, dt, since) {
-        if (!lost) return;
-        const breath = 0.8 + 0.2 * Math.sin(t * 2.2);
-        let [x, y, much, half] = [0, 0, 0, false];
-        if (since < 99) {
-          [x, y] = lightAt(smooth(2.2, ARRIVES, since));
-          much = smooth(0.9, 2.2, since);
-        } else {
-          // Until then it only glimmers now and then beyond the horizon, or behind the land there
-          shy = Math.max(0, shy - dt);
-          x = Math.round(sunX + 34 * unit);
-          y = horizon - 1;
-          while (y > 0 && plain[y * w + x] >= FAR && plain[y * w + x] < MIRROR) y--;
-          much = shy ? 0 : smooth(0, 1.4, t % 8) * (1 - smooth(3.2, 5, t % 8)) * 0.9;
-          half = true;
-        }
-        if (much < 0.05) return;
-        const R = 7 * breath * much;
+      function drawLight(t, since) {
+        if (friend !== null) return;
+        const [x, y] = lightAt(smooth(2, ARRIVES, since)).map(Math.round);
+        const R = 7 * (0.8 + 0.2 * Math.sin(t * 2.2)) * smooth(0.9, 2, since);
         for (let j = -7; j <= 7; j++) {
           for (let i = -7; i <= 7; i++) {
-            const [px, py] = [Math.round(x) + i, Math.round(y) + j];
+            const [px, py] = [x + i, y + j];
             if (px < 0 || px >= w || py < 0 || py >= h) continue;
-            if (half && (py >= horizon || (plain[py * w + px] >= FAR && plain[py * w + px] < MIRROR))) continue;
             const d = Math.hypot(i, j);
-            if (d < 1.5 && much > 0.4) dots[py * w + px] = SPECK;
+            if (d < 1.5 && R > 3) dots[py * w + px] = SPECK;
             else if ((1 - d / R) * 0.95 > BAYER[(py & 7) * 8 + (px & 7)]) dots[py * w + px] = HALO;
           }
         }
@@ -1384,6 +1568,193 @@
           const px = (((x - t * (3 + 3 * size) + 6 * Math.sin(t * 0.5 + y)) % w) + w) % w;
           const py = (y + t * (7 + 8 * size)) % h;
           dots[(py | 0) * w + (px | 0)] = SNOW;
+        }
+      }
+      // ---- the photos
+      // Takes a real photo: paints the evening as it should be, and keeps every so many pixels of the
+      // middle of it, as colour numbers. Twice, with and without clouds.
+      function shoot(n, t) {
+        const goal = ROUNDS[n];
+        const view = { sky: goal.evening, sun: goal.sun, boat: goal.boat ?? null, still: true };
+        const step = 2.5 * unit;
+        const [high, left] = [Math.round(IMAGE.h * 0.68), Math.round(IMAGE.w * SUN)];
+        const far = (c) => c >= FAR && c <= BIRD;
+        const keep = () => {
+          const kept = new Uint8Array(IMAGE.w * IMAGE.h);
+          for (let y = 0, i = 0; y < IMAGE.h; y++) {
+            const row = y < high ? horizon - 1 - Math.floor((high - 1 - y) * step) : horizon + Math.floor((y - high) * step);
+            for (let x = 0; x < IMAGE.w; x++, i++) {
+              const j = row * w + clamp(sunX + Math.round((x - left) * step), 0, w - 2);
+              // thin things on the far shore have to stay, such as a mast
+              kept[i] = y >= high ? dots[j] : front[j] ? LAND - 1 + front[j] : far(plain[j + 1]) ? plain[j + 1] : plain[j];
+            }
+          }
+          return kept;
+        };
+        scene(t, { ...view, bare: true });
+        const bare = keep();
+        scene(t, view);
+        return { bare, full: keep(), lab: lab.slice(), card: new Uint32Array(CARD.w * CARD.h), came: t, look: null };
+      }
+      function takePhotos(t) {
+        if (film || leaving) return;
+        if (round < ROUNDS.length && skies[ROUNDS[round].evening]) {
+          film = shoot(round, t);
+          return;
+        }
+        // those of an earlier visit
+        const n = ROUNDS.findIndex((goal, i) => i < round && !album[i] && skies[goal.evening]);
+        if (n < 0) return;
+        const old = shoot(n, t);
+        develop(old, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, 0.5);
+        album[n] = { card: old.card, came: t };
+      }
+
+      // Puts a photo on its paper. look says how far it has come, from 0 to 1: sky brings the colours, shore
+      // those of the far shore, sun makes it sharp, and boat lets the clouds come. white: it has just been done.
+      function develop(photo, look, n, letters = 0, white = 0) {
+        for (let i = 0, k = 0; i < COUNT; i++, k += 3) {
+          const like = i >= MIRROR && i < DEEP ? i - MIRROR : i;
+          const much = like >= FAR && like <= BIRD ? look.shore : look.sky;
+          const L = photo.lab[k];
+          const grey = i === DISC ? 0.98 : like >= FAR ? 0.16 + 0.34 * L : 0.4 + 0.38 * L;
+          table[i] = fromLab(lerp(grey, L, much), photo.lab[k + 1] * much, lerp(0.016, photo.lab[k + 2], much));
+        }
+        const { card, bare, full } = photo;
+        card.fill(PAPER);
+        for (let y = 0; y < CARD.h; y++) card[y * CARD.w + CARD.w - 1] = FOLD;
+        card.fill(FOLD, CARD.w * (CARD.h - 1));
+        const rough = (1 - look.sun) * 4.5;
+        for (let y = 0, i = 0; y < IMAGE.h; y++) {
+          for (let x = 0; x < IMAGE.w; x++, i++) {
+            const from = clamp(Math.round(y + grain[i * 2] * rough), 0, IMAGE.h - 1) * IMAGE.w + clamp(Math.round(x + grain[i * 2 + 1] * rough), 0, IMAGE.w - 1);
+            const cloud = look.boat >= 1 || look.boat > 0.55 + 0.9 * noise(x / 13, y / 6, n);
+            card[(y + 4) * CARD.w + x + 4] = white > BAYER[(y & 7) * 8 + (x & 7)] ? PAPER : table[(cloud ? full : bare)[from]];
+          }
+        }
+        const line = IMAGE.h + 8;
+        if (letters > 0) {
+          const name = SUNSETS[ROUNDS[n].evening].name;
+          const x0 = Math.round((CARD.w - name.length * 4) / 2);
+          for (let c = 0; c < Math.min(Math.floor(letters), name.length); c++) {
+            [...(LETTERS[name[c]] || "")].forEach((row, j) => {
+              for (let i = 0; i < 3; i++) if (row & (4 >> i)) card[(line + j) * CARD.w + x0 + c * 4 + i] = DARK;
+            });
+          }
+          return;
+        }
+        // what has to be right, and how near it is in four dots
+        parts().forEach((what, p) => {
+          const x0 = 5 + p * (IMAGE.w > 80 ? 28 : 25);
+          const c = fits[what] ? WARM : GREY;
+          SIGNS[what].forEach((row, j) => {
+            for (let i = 0; i < 7; i++) if (row[i] === "#") card[(line + j) * CARD.w + x0 + i] = c;
+          });
+          for (let d = 0; d < 4; d++) {
+            const on = likeness(what) >= [0.2, 0.45, 0.7, 1][d];
+            for (const q of [0, 1, CARD.w, CARD.w + 1]) card[(line + 2) * CARD.w + x0 + 9 + d * 3 + q] = on ? WARM : FOLD;
+          }
+        });
+      }
+      function hang(card, x, y, size) {
+        [x, y] = [Math.round(x), Math.round(y)];
+        const [cw, ch] = [Math.round(CARD.w * size), Math.round(CARD.h * size)];
+        for (let j = 0; j < ch; j++) {
+          for (let i = 0; i < cw; i++) put(x + i, y + j, card[Math.floor(j / size) * CARD.w + Math.floor(i / size)]);
+          put(x + cw, y + j + 1, DARK);
+        }
+        for (let i = 0; i < cw; i++) put(x + i + 1, y + ch, DARK);
+        for (let j = -4; j < 3; j++) for (let i = -1; i < 1; i++) put(x + cw / 2 + i, y + j, j < -2 ? DARK : WARM);
+      }
+      function drawPhotos(t, dt) {
+        const drop = (came) => (1 - clamp((t - came) / 0.7)) ** 3 * (CARD.h + SLOT.y + 10);
+        album.forEach(({ card, came }, n) => hang(card, place(n), sag(place(n) + CARD.w / 4) + 4 - drop(came), 0.5));
+        if (leaving) {
+          const since = t - solved;
+          const { n } = leaving;
+          develop(leaving.film, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, Math.max(0.5, (since - 0.45) * 20), 1.1 - 1.1 * smooth(0.05, 1, since));
+          const go = smooth(1.35, COMES, since);
+          const y = lerp(SLOT.y, sag(place(n) + CARD.w / 4) + 4, go) + 14 * Math.sin(Math.PI * go);
+          hang(leaving.film.card, lerp(SLOT.x, place(n), go), y, lerp(1, 0.5, go));
+          if (since > COMES) {
+            develop(leaving.film, { sky: 1, shore: 1, sun: 1, boat: 1 }, n, 0.5); // the name would be too small to read
+            album[n] = { card: leaving.film.card, came: 0 };
+            leaving = null;
+          }
+        }
+        if (!film) return;
+        const aim = { sky: likeness("sky"), shore: clamp(1 - 1.3 * away(ROUNDS[round].evening)), sun: 1, boat: 1 };
+        for (const what of parts()) aim[what] = likeness(what);
+        film.look ||= aim;
+        for (const what in aim) film.look[what] += clamp(aim[what] - film.look[what], -dt * 4, dt * 4);
+        develop(film, film.look, round);
+        hang(film.card, SLOT.x + shake * 2.5 * Math.sin(t * 24), SLOT.y - drop(film.came), 1);
+      }
+
+      // ---- drawn over the picture, in colours of its own
+      function put(x, y, c) {
+        x = Math.round(x);
+        y = Math.round(y);
+        if (x >= 0 && x < w && y >= 0 && y < h) pic.data[y * w + x] = c;
+      }
+      // An arrowhead that points in the direction dx, dy, gold with a dark edge
+      function arrow(x, y, dx, dy, size) {
+        for (const [c, more] of [[DARK, 1], [GOLD, 0]]) {
+          for (let k = -size; k <= size; k++) {
+            for (let q = -more; q <= 1 + more; q++) {
+              const back = Math.abs(k) + q;
+              for (let e = -more; e <= more; e++) put(x - dx * back + (dy ? k + e : 0), y - dy * back + (dx ? k + e : 0), c);
+            }
+          }
+        }
+      }
+      // What can be taken has a gold edge that breathes, and arrows that say which way it goes
+      function drawHandles(t) {
+        if (!playing()) return;
+        const breath = Math.sin(t * 2.6);
+        arrows().forEach(([x, y], i) => arrow(x + (i ? 1 : -1) * (used ? 0 : Math.round(1 + breath)), y, i ? 1 : -1, 0, used ? 3 : 5));
+        if (canTake("sun")) {
+          const [x, y] = sunAt();
+          const R = (SIZE + warm.sun * 1.2) * unit + 2.5 + 0.6 * breath;
+          for (let j = -Math.ceil(R + 2); j <= R + 2; j++) {
+            for (let i = -Math.ceil(R + 2); i <= R + 2; i++) {
+              const d = Math.hypot(i, j) - R;
+              if (y + j < horizon && d >= 0 && d < 2.2) put(x + i, y + j, d < 1.5 ? GOLD : DARK);
+            }
+          }
+          if (!fits.sun) {
+            arrow(x, y - R - 7 - breath, 0, -1, 3);
+            arrow(x, y + R + 7 + breath, 0, 1, 3);
+          }
+        }
+        if (canTake("boat")) {
+          const [x, y] = boatAt().map(Math.round);
+          const at = (i, j) => (BOAT[j]?.[i] ?? ".") !== ".";
+          for (let j = -1; j <= BOAT.length; j++) {
+            for (let i = -1; i <= 13; i++) {
+              if (!at(i, j) && (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1))) put(x - 6 + i, horizon + 8 - BOAT.length + j, GOLD);
+            }
+          }
+          if (!fits.boat) {
+            arrow(x - 13 - breath, y, -1, 0, 3);
+            arrow(x + 13 + breath, y, 1, 0, 3);
+          }
+        }
+      }
+
+      // The string with its little lamps, from one end of the window to the other
+      function drawString(t) {
+        for (let x = 0; x < w; x++) put(x, sag(x), now[LAND]);
+        const count = Math.round(w / 30);
+        for (let n = 0; n < count; n++) {
+          const x = Math.round(((n + 0.5) / count) * w);
+          const y = Math.round(sag(x)) + 2;
+          // a third of them for every photo, mixed
+          const on = free || (n * 2) % 3 < round - (solved !== null && t - solved < 1 ? 1 : 0);
+          if (on) {
+            for (let j = -4; j <= 5; j++) for (let i = -4; i <= 4; i++) if (1 - Math.hypot(i, j - 0.5) / (4.2 + 0.5 * Math.sin(t * 1.3 + n)) > BAYER[((y + j) & 7) * 8 + ((x + i) & 7)]) put(x + i, y + j, GOLD);
+          }
+          for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]]) put(x + i, y + j, on && j ? now[SPECK] : now[LAND + 1]);
         }
       }
     },
