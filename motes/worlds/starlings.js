@@ -16,7 +16,7 @@
     size: 44, // how far from the middle of the flock most birds are
     half: 0.74, // how big half a flock is next to a whole one
     reach: 112, // from how far away the falcon pushes the flock,
-    fast: 100, // and how fast it flees from right beside it, in pixels a second
+    fast: 108, // and how fast it flees from right beside it, in pixels a second
     cut: 115, // the falcon has to be faster than this to cut the flock in two,
     through: 30, // and go this close to its middle
   };
@@ -77,7 +77,7 @@
       w, h, tall, horizon, unit,
       glow: w * (tall ? 0.36 : 0.33), // where the sun went down
       church: Math.round(w * (tall ? 0.42 : 0.36)),
-      spire: Math.round(tall ? 112 : Math.min(82 * unit, horizon * 0.4)), // how high it is
+      spire: Math.round(tall ? 112 : Math.min(74 * unit, horizon * 0.34)), // how high it is
       roost: w * (tall ? 0.7 : 0.72),
       post: { foot: [w * (tall ? 0.12 : 0.15), lerp(horizon, h, 0.7)], top: [w * (tall ? 0.12 : 0.15) + h * 0.055, horizon - h * 0.045] },
       star: [Math.round(w * 0.79), Math.round(horizon * 0.17)],
@@ -207,7 +207,7 @@
     }
     // the church on its bank: a long nave, a tower with four pinnacles, and the steeple
     const windows = [];
-    const big = clamp(spire / 82, 0.6, 1.4);
+    const big = clamp(spire / 74, 0.6, 1.4);
     const [half, tower, nave, roof] = [Math.round(4.5 * big), Math.round(spire * 0.46), Math.round(44 * big), Math.round(spire * 0.25)];
     for (let x = -half - 16 * big; x < nave + 14 * big; x++) {
       const bank = 4 * big * (0.6 + noise(x / 7, 3)) * smooth(0, 9, Math.min(x + half + 16 * big, nave + 14 * big - x));
@@ -855,7 +855,7 @@
         flap += dt * (v > FAST * 0.85 ? 3 : to || rest ? 13 : 2.2);
         if (rest && off < 4) [falcon.out, falcon.x, falcon.y, falcon.vx, falcon.vy] = [false, px, py - 5, 0, 0];
       },
-      draw(dot) {
+      draw(dot, edge) { // edge: the time, if it is you
         const { x, y, facing } = falcon;
         if (!falcon.out) {
           PERCHED.forEach((row, j) => [...row].forEach((c, i) => {
@@ -864,13 +864,14 @@
           return;
         }
         // Wings like a scythe, worked out in three dimensions: along the way it flies, across, and up.
-        const put = (a, b) => dot(a, b, falcon.low > 0.4 || falcon.tame ? BLACK : BLACK + 2);
+        const body = [];
+        const put = (a, b) => body.push([Math.round(a), Math.round(b)]);
         const v = Math.hypot(falcon.vx, falcon.vy) + 0.01;
         const [ax, ay] = [falcon.vx / v, falcon.vy / v];
         const glide = v > FAST * 0.85;
         const fold = 1 - 0.25 * smooth(FAST * 0.75, FAST, v);
         const wave = Math.sin(flap) * (glide ? 0.2 : 0.75) - 0.15;
-        const big = Math.max(0.85, Math.min(1.2, unit)) * (falcon.tame ? 1 : 0.55 + 0.45 * falcon.low);
+        const big = Math.max(0.9, Math.min(1.2, unit)) * (falcon.tame ? 1 : 0.95 + 0.25 * falcon.low);
         const at = (along, across) => [x + (ax * along + across[0]) * big, y + (ay * along + across[1]) * big];
         for (const s of [-1, 1]) {
           // the wings go towards us and away from us, seen a little from below, and roll with the turn
@@ -888,6 +889,10 @@
         }
         line(...at(-7.5, [0, 0]), ...at(4, [0, 0]), put);
         line(...at(-7, [-ay, ax]), ...at(2, [-ay * 0.7, ax * 0.7]), put);
+        // everything you can move has a gold edge
+        const glow = edge === undefined ? null : Math.sin(edge * 2.2) > -0.5 ? HALO : EDGE;
+        if (glow) for (const [a, b] of body) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) dot(a + i, b + j, glow);
+        for (const [a, b] of body) dot(a, b, BLACK);
       },
     });
   }
@@ -1021,14 +1026,14 @@
     if (tall) {
       return [
         { from: at(85, 0.7), rings: [ring(30, 0.34, 72)] },
-        { from: at(-60, 0.72), rings: [ring(90, 0.7, 57)] },
-        { from: at(20, 0.33), rings: [ring(-63, 0.72, 48), ring(92, 0.56, 48)] },
+        { from: at(-60, 0.76), rings: [ring(90, 0.76, 54)] },
+        { from: at(20, 0.33), rings: [ring(-63, 0.78, 46), ring(92, 0.7, 46)] },
       ];
     }
     return [
       { from: at(220, 0.52), rings: [ring(103, 0.48, 72)] },
-      { from: at(-95, 0.64), rings: [ring(135, 0.6, 58)] },
-      { from: at(45, 0.33), rings: [ring(-96, 0.62, 48), ring(172, 0.5, 48)] },
+      { from: at(-95, 0.7), rings: [ring(150, 0.66, 54)] },
+      { from: at(45, 0.33), rings: [ring(-96, 0.68, 45), ring(178, 0.62, 45)] },
     ];
   }
 
@@ -1045,7 +1050,7 @@
     let [alone, seam, refused, bell, full] = [0, null, null, 0, 0];
 
     const lay = () => rounds[round].rings.map(([x, y, r]) => ({ x, y, r, count: 0, fill: 0, hold: 0, note: 0, closed: false, over: 0 }));
-    const zone = (g) => (HERD.size * g.size + 5) * unit; // how near to the steeple they go
+    const zone = (g) => (HERD.size * 0.84 * g.size + 5) * unit; // how near to the steeple they go
     const begin = (there) => {
       flock.start(...rounds[round].from, there);
       rings = lay();
@@ -1087,18 +1092,20 @@
       let [wx, wy] = [0, 0];
       const [dx, dy] = [g.x - falcon.x, g.y - falcon.y];
       const d = Math.hypot(dx, dy) + 0.01;
-      const reach = HERD.reach * unit * (g.home >= 0 ? 0.55 : 1);
+      const reach = HERD.reach * unit * (g.home >= 0 ? 0.42 : 1);
       if (hunting && d < reach) {
         // a falcon that shoots through them cuts more than it pushes
         const dive = rings.length > 1 && !groups[1].on && Math.hypot(falcon.vx, falcon.vy) > HERD.cut * unit;
         const v = HERD.fast * unit * Math.pow(1 - d / reach, 1.3) * (dive ? 0.3 : 1);
-        [wx, wy] = [(dx / d) * v, (dy / d) * v];
+        // in a ring they feel at home, and are not so easily chased out again
+        const snug = rings.some((ring) => Math.hypot(ring.x - g.x, ring.y - g.y) < ring.r * 0.6) ? 0.5 : 1;
+        [wx, wy] = [(dx / d) * v * snug, (dy / d) * v * snug];
       }
       g.fear = Math.hypot(wx, wy) / (HERD.fast * unit);
       // a ring that has most of them already draws in the rest
       for (const ring of rings) {
         const off = Math.hypot(ring.x - g.x, ring.y - g.y);
-        if (off > ring.r * 0.62 || g.fear > 0.25 || (rings.length > 1 && !groups[1].on)) continue;
+        if (off > ring.r * 0.5 || g.fear > 0.25 || (rings.length > 1 && !groups[1].on)) continue;
         const pull = Math.min(1, (16 * unit) / (off + 0.01));
         wx += (ring.x - g.x) * pull;
         wy += (ring.y - g.y) * pull;
@@ -1197,7 +1204,7 @@
       });
       if (joy >= JOY) {
         joy = Infinity;
-        for (const g of groups) [g.vx, g.vy] = [0, 0];
+        for (const g of groups) [g.vx, g.vy, g.home] = [0, 0, -1];
         flock.join();
       }
     }
@@ -1217,7 +1224,7 @@
           const x = lerp(old.x, now.x, late) + Math.cos(a) * r;
           const y = lerp(old.y, now.y, late) + Math.sin(a) * r - Math.sin(late * Math.PI) * 16 * unit;
           dot(x, y, p < 0.1 ? WHITE : HALO);
-          if (p < 0.1) dot(x + Math.cos(a), y + Math.sin(a), HALO);
+          dot(x + Math.cos(a), y + Math.sin(a), HALO);
         }
       }
     }
@@ -1248,9 +1255,9 @@
         const rest = 1 - (rings.length > 1 ? 0.12 : 0);
         for (const [g, ring] of pairs()) {
           const first = next({ x: start[0], y: start[1], size: g.want }, ring).way;
-          part += (rest / rings.length) * 0.3 * clamp(1 - next(g, ring).way / first);
+          part += (rest / rings.length) * 0.45 * clamp(1 - next(g, ring).way / first);
         }
-        for (const ring of rings) part += (rest / rings.length) * 0.7 * ring.fill;
+        for (const ring of rings) part += (rest / rings.length) * 0.55 * ring.fill;
         return { round, of, part: clamp(part) };
       },
       help(now) {
@@ -1261,7 +1268,7 @@
         }
         if (round === 1) {
           return [
-            "bring them into the ring behind the steeple",
+            "take them over the steeple, into the ring",
             "they will not go near the steeple. push from below until they are higher than it",
             next(groups[0], rings[0]).low ? "put the falcon under them, at the arrow: up they go" : "put the falcon at the arrow, and follow them",
           ][now];
@@ -1269,15 +1276,19 @@
         return [
           "half of the birds in each ring",
           groups[1].on ? "slow and from behind. a half that is in its ring stays there" : "dive through the middle of them, fast: that cuts the flock in two",
-          groups[1].on ? "put the falcon at the arrow and push this half to its ring" : "sweep quickly along the arrow, right through them",
+          groups[1].on ? "put the falcon at the arrow and push this half to its ring" : "one quick sweep along the arrow, right through them",
         ][now];
       },
       // for the little hand, and for the arrow: from where to where the falcon should go
       way() {
         if (over() || joy < JOY) return null;
         if (rings.length > 1 && !groups[1].on) {
+          // a dash right through them, from the side where the falcon is
           const { x, y } = groups[0];
-          return { cut: true, x, y, from: [x, Math.max(6, y - 66 * unit)], to: [x, y + 62 * unit] };
+          const d = Math.hypot(x - falcon.x, y - falcon.y) + 0.01;
+          const [dx, dy] = [(x - falcon.x) / d, (y - falcon.y) / d];
+          const spot = (far) => [clamp(x + dx * far * unit, 4, w - 4), clamp(y + dy * far * unit, 6, horizon - 6)];
+          return { cut: true, x, y, from: spot(-72), to: spot(66) };
         }
         const todo = open()[0];
         if (!todo) return null;
@@ -1344,20 +1355,27 @@
     return puzzle;
   }
 
-  // The ring is a dial: as much of it is bright as there are birds in it.
+  // The ring is a dial: gold dashes all round, and as much of it is thick and bright as there are
+  // birds in it. Both halves in one ring is too much: then it goes rusty and shakes.
   function drawRing(ring, t, dot) {
     const { x, y, r } = ring;
     const shake = ring.over > 1 ? Math.round(Math.sin(t * 22) * 1.2) : 0;
-    const n = Math.round((TAU * r) / 3.4);
+    const n = Math.round(TAU * r);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU - Math.PI / 2;
       const [c, s] = [Math.cos(a), Math.sin(a)];
-      const [px, py] = [x + c * r + shake, y + s * r];
+      const at = (far, paint) => dot(x + c * (r + far) + shake, y + s * (r + far), paint);
       if (ring.closed || i / n < ring.fill - 0.001) {
-        dot(px, py, ring.over ? EDGE : WHITE);
-        dot(px + c, py + s, ring.over ? EDGE : HALO);
-        if (ring.closed || i / n < ring.hold) dot(px - c * 4, py - s * 4, HALO);
-      } else if (i % 2 || Math.sin(t * 1.8 + i * 0.35) > 0.2) dot(px, py, HALO);
+        at(-1, ring.over ? EDGE : HALO);
+        at(0, ring.over ? EDGE : WHITE);
+        at(1, ring.over ? EDGE : HALO);
+        if ((ring.closed || i / n < ring.hold) && i % 3) at(-5, WHITE);
+      } else if (i % 7 < 5) {
+        // a shimmer that goes round slowly
+        at(0, Math.sin(a * 3 - t * 1.3) > 0.72 ? WHITE : HALO);
+        at(1, HALO);
+        at(2, EDGE);
+      }
     }
   }
   function drawArrow({ from: [ax, ay], to: [bx, by], cut }, t, dot) {
@@ -1454,6 +1472,7 @@
       let night = done ? 0 : 0.22 * from; // how dark it is
       let lamps = 0; // what is lit by now: 1 the windows, 2 moon and star
       let heron = { from: HERON.first, way: 1 };
+      let show = null; // what the little hand is showing just now: { way, t, level }
       let finger = false;
       let had = false; // was there a pointer a moment ago?
 
@@ -1473,8 +1492,28 @@
           const a = end.t * 2.6;
           return { x: x - Math.cos(a) * 20 * unit, y: y - Math.sin(a) * 9 * unit };
         }
+        if (!pointer && show) pointer = shown();
         if (!pointer) return null;
         return { x: pointer.x, y: clamp(pointer.y - (finger ? FINGER : 0), 4, horizon - 5) };
+      }
+
+      // Where the page has its little hand (js/main.js, drawHand): the falcon flies along with it, so
+      // that one can see who is who.
+      function shown() {
+        finger = place.tall;
+        let left = show.t - 0.6;
+        const { way } = show;
+        for (let i = 0; i < way.length; i++) {
+          const was = way[Math.max(0, i - 1)];
+          const long = i ? 0.12 + Math.hypot(way[i][0] - was[0], way[i][1] - was[1]) / 80 : 0.5;
+          if (left < long) {
+            const k = smooth(0, 1, left / long);
+            return { x: lerp(was[0], way[i][0], k), y: lerp(was[1], way[i][1], k) };
+          }
+          left -= long;
+        }
+        if (left > 0.4) show = null;
+        return { x: way.at(-1)[0], y: way.at(-1)[1] };
       }
 
       function finale(t, dt) {
@@ -1504,7 +1543,11 @@
       return {
         goal: () => puzzle.goal(),
         help: (level) => puzzle.help(level),
-        demo: (level) => puzzle.demo(level),
+        demo(level) {
+        const way = puzzle.demo(level);
+        show = way && { way, t: 0, level };
+        return way;
+      },
         again: () => puzzle.again(),
         frame(t, dt, pointer) {
           // it gets darker with every round, and warm again at the end
@@ -1520,9 +1563,13 @@
           lamps = now;
           sky.frame(t);
 
+          if (pointer) show = null;
+          else if (show) show.t += dt;
           const to = wish(pointer);
           falcon.frame(dt, to);
-          puzzle?.frame(dt, !!to && falcon.low > 0.5);
+          // the hand only really pushes the birds at the very beginning, and never into the ring
+          const real = pointer || (show && !show.level && puzzle.goal().part < 0.1);
+          puzzle?.frame(dt, !!real && falcon.low > 0.5);
           flock.frame(dt, falcon);
 
           ink.fill(0);
@@ -1576,7 +1623,7 @@
           }
           if (end && end.t > 2 && !end.found) for (let k = -3; k < 4; k++) glint(flock.heart[0], flock.heart[1] + k * 4);
           reeds.draw(t, dot, reduced ? 0.4 : 1);
-          falcon.draw(dot);
+          falcon.draw(dot, falcon.tame ? undefined : t);
           pic.show();
         },
       };

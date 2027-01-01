@@ -197,11 +197,14 @@
       way: 5, links: "0-1 1-2 2-3 3-4",
       perches: [[2, -14, ""], [-22, -54, "0"], [-42, -85, ""], [-70, -107, "1"], [-99, -124, ""]],
     },
-    { // back in time once
-      way: 7, links: "0-1 1-2 2-3 3-4 4-5 5-6",
-      perches: [[2, -14, ""], [26, -46, "1"], [44, -72, ""], [72, -91, "2"], [99, -106, ""], [106, -136, "0"], [78, -154, ""]],
+    { // the leaf that turns gold lasts through two seasons. One fork, and back in time once
+      way: 8, links: "0-1 1-2 2-3 3-4 4-5 5-6 6-7 2-8 8-9",
+      perches: [
+        [2, -14, ""], [26, -44, "1"], [43, -71, ""], [66, -92, "12"], [97, -89, "2"], [115, -115, ""], [107, -147, "0"], [76, -158, ""],
+        [22, -102, "3"], [47, -129, ""],
+      ],
     },
-    { // back and forth. The leaf that turns gold lasts through two seasons. The right side is a dead end
+    { // back and forth. The right side is a dead end
       way: 9, links: "0-1 1-2 2-3 3-4 4-5 5-6 6-7 7-8 0-9 9-10 10-11 11-12 12-13",
       perches: [
         [2, -14, ""], [-22, -54, "3"], [-44, -85, ""], [-78, -109, "1"], [-82, -140, "12"], [-52, -158, "2"], [-27, -131, ""],
@@ -523,6 +526,7 @@
     [".....33333.....", "....3333333....", "...333333333...", ".3333333333333.", "333333333323333", "333333322233333", "333332222233332", "332222221133222", "111111111111111", "bbbbbbbbbbbbbbb"],
     ["...2222222...", "..222222222..", ".22220002222.", "2220022200211", "2220222220221", "2202200011021", "2202203011011", "2202200011011", "2220211110111", "2220011100111", ".22220001111.", "..212211111..", "...1111111..."],
   ].map(picture);
+  const CROSSED = picture(["22...11", "222.111", ".22111.", "..121..", ".11222.", "111.222", "11...22"]); // two twigs: no way on
   const EMPTY = picture(FIGURES.nest[0]);
 
   // ---- helpers for things that change over the year ------------------------
@@ -1335,7 +1339,6 @@
     let here = 0; // the perch of the light
     let [turned, want, season] = [0, 0, 0]; // the year: where it is, from 0 in spring to 3 in winter, where to, and what it is now
     let rest = 9; // seconds since it stopped there
-    let best = 0;
     let grab = null; // where a finger came down, and what the year was then
     let flight = null; // { from: [x, y], long, high, t } while the light is in the air
     let party = -1; // seconds since a round was solved, or -1
@@ -1344,8 +1347,8 @@
     const seat = (i) => [route.spots[i].x, route.spots[i].y - (i === route.goal ? 8 : 12)];
     const light = { x: seat(0)[0], y: seat(0)[1] };
     const plays = () => !free && party < 0 && home < 0;
-    const left = () => route.left[here * 4 + season];
-    const part = () => 1 - left() / route.left[0];
+    const left = () => route.left[here * 4 + season]; // moves to the nest
+    const height = () => (here > route.goal ? 0 : here / route.goal); // on the way there, from 0 to 1
     function hideLeaves() { // behind the perches it is dark
       for (let i = 0; i < L; i++) behind[i] = plays() && route.spots.some((p) => Math.hypot(leafX[i] - p.x, leafY[i] - p.y) < 13) ? 1 : 0;
     }
@@ -1362,10 +1365,8 @@
         send(p.falls, 0.55, 5, true);
         return tell?.("bad");
       }
-      best = Math.max(best, part());
-      if (here !== route.goal) return sing?.(Math.round(Math.max(0, part()) * 7)); // higher the closer it gets
+      if (here !== route.goal) return sing?.(Math.round(clamp(1 - left() / route.left[0]) * 7)); // higher the closer it gets
       solved++;
-      best = 0;
       tell?.("good");
       startle(light.x, light.y);
       if (solved === 3) home = 0;
@@ -1394,7 +1395,7 @@
       return at;
     }
     function play(dt, pointer) { // moves the year and the light, and gives back the date
-      const span = clamp(w * 0.21, 44, 96); // how far a drag is for one season
+      const span = clamp(w * 0.14, 32, 64); // how far a drag is for one season
       if (pointer?.down && plays()) {
         grab ??= { x: pointer.x, y: pointer.y, was: want, drags: false };
         const by = pointer.x - grab.x;
@@ -1414,7 +1415,7 @@
         season = now;
         if (plays() && !flight) settle();
       }
-      for (const p of route.spots) p.shake = Math.max(0, p.shake - dt * 1.1);
+      for (const p of route.spots) p.shake = Math.max(0, p.shake - dt * 0.8);
 
       const [x, y] = seat(here);
       if (flight) {
@@ -1493,7 +1494,6 @@
         else dot(x + dx, y + dy, tone === "y" ? HALO : tone === "b" ? PERCH + WOOD * 4 + 1 : tone === "g" ? PERCH + 5 : at + +tone);
       }
     }
-    const DOT = [[-1, 0], [-1, 1], [2, 0], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2], [0, 1], [1, 1]];
     function paintPerches(clock, pointer) {
       const { spots, goal } = route;
       const close = pointer && !grab?.drags ? nearest(pointer.x, pointer.y) : -1;
@@ -1501,14 +1501,13 @@
       spots.forEach((p, i) => p.links.forEach((j) => { // dotted lines between those one can hop between
         if (j < i) return;
         const q = spots[j];
-        const n = Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 5.5);
+        const n = Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 7.5);
         const other = i === here ? q : j === here ? p : null;
-        const role = !other ? PERCH + WOOD * 4 + 3 : there(other, season) ? gold : PERCH + other.seasons[0] * 4 + 1;
+        const asked = p.shake > 0.2 || q.shake > 0.2; // somebody tapped one of them and wants to know where it leads
+        const role = asked ? (Math.sin(clock * 12) > -0.3 ? LIGHT : HALO) : !other ? PERCH + WOOD * 4 + 3 : there(other, season) ? gold : PERCH + other.seasons[0] * 4 + 1;
         for (let m = 1; m < n; m++) {
           const t = m / n;
-          const [x, y] = [lerp(p.x, q.x, t), lerp(p.y, q.y, t) - Math.sin(t * Math.PI) * 5 * k];
-          dots(x, y, DOT, EDGE);
-          dots(x, y, other ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0], [1, 0]], role);
+          disc(Math.round(lerp(p.x, q.x, t)), Math.round(lerp(p.y, q.y, t) - Math.sin(t * Math.PI) * 5 * k), other || asked ? 3.4 : 2.9, (x, y) => (x * x + y * y > (asked ? 0.65 : other ? 0.45 : 0.3) ? EDGE : role));
         }
       }));
       spots.forEach((p, i) => {
@@ -1522,13 +1521,18 @@
         const shows = now || p.shake > 0.3; // a tap shows for a moment what it will be
         icon(PICTURES[kind], p.x + shakes, p.y - (i === close), two ? (shows ? [season === 2 ? GOLDEN : 1] : [1, GOLDEN]) : [kind], !shows, i === here && !flight ? LIGHT : hop ? gold : i === close ? PERCH + kind * 4 + 2 : 0);
       });
-      // The empty nest waits for the light
+      // Where a way ends, two crossed twigs bar the gap to the nest
       const top = spots[goal];
+      spots.forEach((p, i) => {
+        if (i > goal && p.links.length === 1) icon(CROSSED, Math.round((p.x + top.x) / 2), Math.round((p.y + top.y) / 2), [WOOD], false, 0);
+      });
+      // The empty nest waits for the light
       if (here === goal && !flight) return;
-      dots(top.x, top.y - 1, EMPTY.edge, EDGE);
-      dots(top.x, top.y - 1, EMPTY.ring, gold);
-      disc(top.x, top.y - 8, 6.2, (x, y) => (x * x + y * y > 0.7 || x * x + y * y < 0.36 ? EDGE : gold));
-      figure("nest", 0, top.x, top.y + 2);
+      const shaken = top.x + (top.shake > 0.3 ? Math.round(Math.sin(top.shake * 34) * 2) : 0);
+      dots(shaken, top.y - 1, EMPTY.edge, EDGE);
+      dots(shaken, top.y - 1, EMPTY.ring, gold);
+      disc(shaken, top.y - 8, 6.2, (x, y) => (x * x + y * y > 0.7 || x * x + y * y < 0.36 ? EDGE : gold));
+      figure("nest", 0, shaken, top.y + 2);
     }
     // The dial: four seasons in a row, and the sun (in winter the moon) on its arc over them
     const GAP = 24;
@@ -1596,32 +1600,40 @@
 
     // ---- what the page says --------------------------------------------------------------------------
     const LINES = [
-      ["hop up to the nest, drag to change season", "stop on bare wood, then drag to the next season"],
-      ["reach the right nest, drag back in time too", "the outlines show their season: you can go back to spring"],
-      ["reach the top nest, some ways lead nowhere", "follow the dots down from the nest to find the way"],
+      ["pick a season, then hop up to the nest", "stop on bare wood, it is there in every season"],
+      ["now reach the nest on the right side", "the leaf that turns gold lasts from summer into autumn"],
+      ["now the nest at the top, plan your way", "follow the dots down from the nest to find the way"],
     ];
-    const nextMove = () => moves(route, here, season).find((m) => route.left[m.p * 4 + m.s] < left());
+    const THINGS_ON_IT = ["blossom", "leaf", "apple", "snow"];
+    // The next right move: a perch to hop to, or the season to go to, however far that is
+    function nextMove() {
+      let [p, s, next] = [here, season, null];
+      for (;;) {
+        const move = moves(route, p, s).find((m) => route.left[m.p * 4 + m.s] < route.left[p * 4 + s]);
+        if (!move || (next && move.turn !== next.turn)) return next;
+        if (!move.turn) return move;
+        [p, s, next] = [move.p, move.s, move];
+      }
+    }
     function help(level) {
-      const next = plays() && level > 1 && nextMove();
-      if (!next) return LINES[Math.min(solved, 2)][Math.min(level, 1)];
-      if (next.turn) return `drag ${next.turn < 0 ? "left, back" : "right, on"} to ${["spring", "summer", "autumn", "winter"][next.s]}`;
+      if (!plays()) return "";
+      const next = level > 1 && nextMove();
+      if (!next) return LINES[solved][Math.min(level, 1)];
+      if (next.turn) return `tap the ${THINGS_ON_IT[next.s]} card, for ${["spring", "summer", "autumn", "winter"][next.s]}`;
       const [p, q] = [route.spots[here], route.spots[next.p]];
-      const thing = next.p === route.goal ? "nest" : q.seasons ? ["blossom", "leaf", "apple", "snow"][q.seasons[0]] : "bare wood";
+      const thing = next.p === route.goal ? "nest" : q.seasons ? THINGS_ON_IT[q.seasons[0]] : "bare wood";
       const side = q.x - p.x > 14 * k ? " on the right" : q.x - p.x < -14 * k ? " on the left" : q.y < p.y ? " above" : " below";
       return `tap the ${thing}${side}`;
     }
     function demo(level) {
       if (!plays() || (level < 2 && solved)) return null;
       const press = ({ x, y }) => [[x, y + 12], [x, y, true], [x, y]];
-      const y = stations[0].y - 2;
-      const drag = (way) => [[w / 2 - way * 24, y], [w / 2 - way * 24, y, true], [w / 2 + way * 30, y, true], [w / 2 + way * 30, y]];
-      if (level < 2) return [...press(route.spots[1]), ...press(route.spots[2]), ...drag(1)];
+      if (level < 2) return [route.spots[1], route.spots[2], stations[1], route.spots[3]].flatMap(press);
       const next = nextMove();
-      return next && (next.turn ? drag(next.turn) : press(route.spots[next.p]));
+      return next && press(next.turn ? stations[next.s] : route.spots[next.p]);
     }
     function again() {
       if (!plays()) return;
-      best = 0;
       want = 0;
       send(0, 0.6, 8);
     }
@@ -1699,7 +1711,7 @@
       press(x, y) {
         if (free) startle(x, y);
       },
-      goal: () => ({ round: solved, of: 3, part: best }),
+      goal: () => (solved === 3 || party >= 0 ? { round: solved - (party >= 0), of: 3, part: 1 } : { round: solved, of: 3, part: height() }),
       help,
       demo,
       again,
