@@ -29,8 +29,8 @@
   // about the same shape (see `area`), once for wide windows and once for tall ones. `frost` are streaks
   // from one place to another. A full drop holds 1, a gold one gives `gain`. `way` is an order of drops that
   // works: the glass is made just so thirsty that on this way `spare` of it all is left over. I tried
-  // every order in every shape of window: the straight way is always too dry, and so is
-  // running to the nearest drop each time in rounds two and three, where at least two orders work.
+  // every order in 26 shapes of window. The straight way is always too dry. In rounds two and three
+  // always going to the nearest drop mostly is as well, and at least two orders work.
   const ROUNDS = {
     wide: [
       { start: [0.72, 0], drops: [[0.6, 0.6]], frost: [], gain: 0.5, spare: 0.17, way: [0] },
@@ -39,9 +39,9 @@
         frost: [], gain: 0.45, spare: 0.13, way: [2, 4, 1],
       },
       {
-        start: [0.877, 0],
-        drops: [[0.163, 0.572], [0.325, 0.368], [0.639, 0.896], [0.839, 0.94], [0.603, 0.1], [0.713, 0.429], [0.633, 0.29], [0.313, 0.764]],
-        frost: [[0.347, 0.657, 0.136, 0.337], [0.718, 0.286, 0.98, 0.9]], gain: 0.42, spare: 0.08, way: [4, 6, 5, 7],
+        start: [0.3, 0],
+        drops: [[0.374, 0.1], [0.947, 0.705], [0.334, 0.833], [0.556, 0.17], [0.569, 0.369], [0.219, 0.64], [0.641, 0.94], [0.658, 0.527]],
+        frost: [[0.235, 0.122, 0.492, 0.447], [0.02, 0.511, 0.259, 0.197]], gain: 0.42, spare: 0.08, way: [0, 3, 4, 2],
       },
     ],
     tall: [
@@ -51,9 +51,9 @@
         frost: [], gain: 0.45, spare: 0.13, way: [2, 1, 3],
       },
       {
-        start: [0.97, 0],
-        drops: [[0.157, 0.51], [0.748, 0.203], [0.626, 0.1], [0, 0.907], [0.993, 0.556], [0.195, 0.251], [0.429, 0.757], [0.61, 0.329]],
-        frost: [[0.178, 0.45, 0.886, 0.348], [0.655, 0.447, 0.98, 0.867]], gain: 0.42, spare: 0.08, way: [2, 1, 7, 6],
+        start: [0.594, 0],
+        drops: [[1, 0.657], [0.37, 0.688], [0.916, 0.456], [0, 0.77], [0.868, 0.13], [0.059, 0.893], [0.086, 0.1], [0.368, 0.206]],
+        frost: [[0.152, 0.409, -0.217, 0.885], [0.505, 0.661, 0.849, 0.9]], gain: 0.42, spare: 0.08, way: [7, 1, 3, 5],
       },
     ],
   };
@@ -361,7 +361,7 @@
     const side = upright ? 7 : Math.round(clamp(w * 0.03, 8, 16));
     const [left, right] = [side, w - side];
     const top = upright ? 9 : small ? 6 : 10;
-    const bottom = h - (upright ? 78 : small ? 27 : 38);
+    const bottom = h - (upright ? 90 : small ? 27 : 38);
     const horizon = Math.round(top + (bottom - top) * (upright ? 0.6 : 0.56));
     const DEEP = (bottom - horizon) / 0.4;
     const cx = Math.round(w * 0.5);
@@ -527,8 +527,8 @@
       }
     }
     const sky = new Uint8Array(w * h);
-    let [flash, flashX, moon] = [0, 0, 0]; // how bright the lightning and the moon are
-    const [moonX, moonY, moonSize] = [Math.round(w * (upright ? 0.52 : 0.43)), Math.round(lerp(top, horizon, upright ? 0.24 : 0.34)), Math.round(8 * tall)];
+    let [flash, flashX, moon] = [0, 0, done || from > 1 ? 1 : 0]; // how bright the lightning and the moon are
+    const [moonX, moonY, moonSize] = [Math.round(w * (upright ? 0.36 : 0.43)), Math.round(lerp(top, horizon, upright ? 0.15 : 0.34)), Math.round(8 * tall)];
     let glow = 1; // how much of the city's light is in the clouds
     function paintSky(t, y0, y1) {
       const shift = Math.floor(t * 1.6);
@@ -717,6 +717,7 @@
     const next = { train: reduced ? 1e9 : 38, lightning: reduced ? 1e9 : 19 };
     function otherTrain(t) {
       const long = other[0].w * 3;
+      if (board) next.train = Math.max(next.train, t + 8); // its bright windows would hide the gold drops
       const k = (t - next.train) / 17;
       if (k < 0) return;
       if (k > 1) next.train = t + 75 + r() * 40;
@@ -958,8 +959,10 @@
     function fogBack(dt, t, frame) { // an eighth of the rows each time
       // Over the puzzle it is never thin, and a new round begins on a freshly fogged window.
       const thin = board ? 0.55 : 0;
-      const much = 1 - Math.exp((-dt * 8) / (board && t - board.since < 2 && round ? 0.7 : FOG_BACK / 2));
-      for (let y = top + (frame & 7); y < bottom; y += 8) {
+      const soon = board && round && t - board.since < 4;
+      const rows = soon ? 1 : 8;
+      const much = 1 - Math.exp((-dt * rows) / (soon ? 0.7 : FOG_BACK / 2));
+      for (let y = top + (frame % rows); y < bottom; y += rows) {
         for (let i = y * w + left, end = y * w + right; i < end; i++) fog[i] += (Math.max(thin, rest[i]) - fog[i]) * much;
       }
     }
@@ -993,7 +996,8 @@
           const d = nx * nx + ny * ny;
           const bend = 0.5 + 0.5 * d;
           let colour = lens(mx - nx * bend * w * 0.42, horizon - 6 - ny * bend * (ny > 0 ? horizon - top : bottom - horizon) * 0.9, 1.35);
-          if (shades) colour = shades[clamp(Math.floor((ny + 1) * 2.5 + bayer(i, j) - 0.5), 0, 4)];
+          if (board) colour = WET[WET[colour]]; // so that only the drops that count shine
+            if (shades) colour = shades[clamp(Math.floor((ny + 1) * 2.5 + bayer(i, j) - 0.5), 0, 4)];
           if (size > 1.7 && (i === -half || i === half || j === -Math.round(high))) colour = j < size * 0.4 ? C.night : C.steel;
           put(mx + i + lean, my + j, colour);
         }
@@ -1219,7 +1223,9 @@
         limb(tail, 4.4, 3.6, 0.52, true);
       }
     }
-    function drawCat() {
+    function drawCat(t) {
+      const waiting = board && !run && party === null;
+      const gleam = 0.55 + 0.45 * Math.sin(t * 2.4);
       const [x0, y0] = [cat.x - (cw >> 1), cat.y - ch + 4];
       const ramp = INSIDE.fur;
       for (let j = 1; j < ch; j++) {
@@ -1232,7 +1238,8 @@
           const dither = bayer(x, y);
           if (edge) {
             const v = 0.6 + seen * 6 + dither;
-            data[y * w + x] = PACKED[RIM[warmth[x >> 2] > 6 ? 1 : 0][v > 5 ? 5 : v | 0]];
+            // It is where the line has to go, so it has the golden edge of things to touch.
+            data[y * w + x] = PACKED[waiting ? (gleam > dither ? C.halo : C.amber) : RIM[warmth[x >> 2] > 6 ? 1 : 0][v > 5 ? 5 : v | 0]];
           } else {
             const near = spark ? Math.max(0, 1 - Math.hypot(x - spark.x, y - spark.y) / (30 + spark.power * 26)) * 0.34 : 0;
             data[y * w + x] = PACKED[ramp[clamp(Math.floor((fur[q] + near + seen * 0.12) * 7 + (dither - 0.5) * 0.8 + 0.5), 0, 7)]];
@@ -1242,14 +1249,14 @@
     }
 
     // ---- the puzzle -------------------------------------------------------
-    // The drop has to come to a paw print on the glass above the cat.
-    const goal = { x: Math.round(cat.x + 44 * cat.k), y: Math.round(cat.y - 70 * cat.k) };
+    // The drop has to come to the cat, or the paw print on the glass next to it.
+    const goal = { x: Math.round(cat.x + 36 * cat.k), y: Math.round(cat.y - (small ? 70 : 50) * cat.k) };
     const area = {};
     {
       const [from, to] = [left + 16, w - drape - 14];
       const high = goal.y - Math.max(top + 14, safe.top + 11);
       area.w = Math.min(to - from, high * (upright ? 1 / 1.55 : 2.4));
-      area.h = Math.min(high, area.w * (upright ? 1.9 : 0.5));
+      area.h = Math.min(high, area.w * (upright ? 1.65 : 0.5));
       area.x = clamp(goal.x - area.w * (upright ? 0.52 : 0.26), from, to - area.w);
     }
     const spot = ([u, v]) => ({ x: area.x + u * area.w, y: goal.y - (1 - v) * area.h });
@@ -1279,10 +1286,11 @@
       for (let y = top; y < bottom; y++) {
         for (let x = left; x < right; x++) {
           const k = clamp(((x - from.x) * dx + (y - from.y) * dy) / long ** 2);
-          const off = Math.hypot(x - from.x - dx * k, y - from.y - dy * k) / thick;
-          if (off >= 1) continue;
+          const wide = thick * (0.6 + 0.5 * Math.sin(k * Math.PI) + noise(x / 9, y / 9, 6) * 0.45);
+          const off = Math.hypot(x - from.x - dx * k, y - from.y - dy * k) / wide;
+          if (off >= 1 || board.drops.some((d) => isNear(d, x, y, 9))) continue;
           // Thick in the middle and crumbling at the edge.
-          const v = (1 - off) * 1.5 + noise(x / 7, y / 7, 4) * 0.7 + noise(x / 2.5, y / 2.5, 9) * 0.5 + bayer(x, y) * 0.5;
+          const v = (1 - off) * 1.4 + noise(x / 7, y / 7, 4) * 0.8 + noise(x / 2.5, y / 2.5, 9) * 0.5 + bayer(x, y) * 0.5;
           ice[y * w + x] = v > 1.35 ? C.mist : v > 0.85 ? C.sea : v > 0.5 ? C.teal : C.steel;
         }
       }
@@ -1295,18 +1303,19 @@
         }
       };
       const angle = Math.atan2(dy, dx);
-      for (let k = 4; k < long; k += 9) {
+      for (let k = 2; k < long; k += 11) {
         const [x, y] = [from.x + (dx * k) / long, from.y + (dy * k) / long];
-        grow(x, y, angle, 7, false);
-        for (const way of [-1, 1]) grow(x, y, angle + way * (0.8 + noise(k, way) * 0.3), thick * (1 + noise(k, 5) * 0.3), true);
+        grow(x, y, angle, 9, false);
+        for (const way of [-1, 1]) grow(x, y, angle + way * (0.8 + noise(k, way) * 0.3), thick * (0.9 + noise(k, 5) * 0.8 + way * 0.15), true);
       }
       // Around its ends a drop can slip past.
       for (const [end, way] of [[from, -1], [to, 1]]) {
         for (const [a, b] of [[1, 0], [0.7, 0.7], [0.7, -0.7]]) {
-          board.corners.push({
+          const corner = {
             x: end.x + ((dx * way * a - dy * b) / long) * (thick + 2),
             y: end.y + ((dy * way * a + dx * b) / long) * (thick + 2),
-          });
+          };
+          if (corner.x > left + 4 && corner.x < w - drape) board.corners.push(corner);
         }
       }
     }
@@ -1354,7 +1363,7 @@
       const { start, drops, frost, gain, spare, way } = rounds[round];
       board = { start: spot(start), drops: drops.map(spot), gain, rate: 1, corners: [], since: t };
       ice.fill(0);
-      for (const [a, b, c, d] of frost) freeze([spot([a, b]), spot([c, d])], area.h * (upright ? 0.055 : 0.075));
+      for (const [a, b, c, d] of frost) freeze([spot([a, b]), spot([c, d])], area.h * (upright ? 0.068 : 0.075));
       let [far, at] = [0, board.start];
       for (const next of [...way.map((i) => board.drops[i]), goal]) {
         far += leg(at, next).cost;
@@ -1544,7 +1553,10 @@
       if (party > 0.3) wave = (party - 0.3) ** 1.6 * w * (last ? 0.2 : 0.55);
       if (!given) for (let j = top; wave && j < bottom; j++) {
         const half = Math.sqrt(Math.max(0, wave * wave - (j - goal.y) ** 2));
-        if (half) fog.fill(0, j * w + Math.max(left, Math.round(goal.x - half)), j * w + Math.min(right, Math.round(goal.x + half)));
+        if (!half) continue;
+        const [a, b] = [j * w + Math.max(left, Math.round(goal.x - half)), j * w + Math.min(right, Math.round(goal.x + half))];
+        fog.fill(0, a, b);
+        if (last) ice.fill(0, a, b);
       }
       if (!last) {
         cat.paw = cat.now[9] < -60 ? Math.sin(clamp(party / 1.2) * Math.PI) : 0;
@@ -1557,6 +1569,7 @@
         return;
       }
       cat.paw = given ? Math.max(0, cat.paw - dt * 0.8) : smooth(0, 0.7, party);
+      spark.y = goal.y - 34 * cat.k * smooth(0.5, 1.6, party); // up it goes
       if (!given && party > 4.6) {
         given = true;
         found(spark.x, spark.y);
@@ -1565,9 +1578,9 @@
     }
 
     // ---- drawing it
-    function ring(x, y, size, colour, gap = 1) {
+    function ring(x, y, size, colour, gap = 1, full = 1) { // from the top, all around or `full` of it
       const n = Math.round(size * 6.3);
-      for (let i = 0; i < n; i++) if (i % gap === 0) put(Math.round(x + Math.cos((i / n) * TAU) * size), Math.round(y + Math.sin((i / n) * TAU) * size), colour);
+      for (let i = 0; i < n * full; i++) if (i % gap === 0) put(Math.round(x + Math.sin((i / n) * TAU) * size), Math.round(y - Math.cos((i / n) * TAU) * size), colour);
     }
     const tone = (size) => (size > 0.45 ? C.honey : size > 0.28 ? C.sodium : size > 0.14 ? C.flame : C.red);
     const PAW = ["..##.##..", "..##.##..", "##.....##", "##.###.##", "..#####..", ".#######.", ".#######.", "..##.##.."];
@@ -1596,6 +1609,8 @@
         const grown = smooth(0, 0.4, t - board.since - i * 0.07);
         if (!grown) continue;
         warm(drop.x, drop.y, 13, 0.4 * grown, C.sodium);
+        ring(drop.x, drop.y, 6, C.ink);
+        ring(drop.x, drop.y, 7, C.night, 2);
         drawDrop(drop.x, drop.y, 1 + 3.6 * grown, null, GOLD);
         if (took) ring(drop.x, drop.y, 8, C.cream);
       }
@@ -1607,6 +1622,7 @@
           if (!edge) put(px + i, py + j, C.honey);
           else for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(px + i + a, py + j + b, C.ink);
         }));
+        for (let k = 6; k < 10; k++) ring(goal.x, goal.y, k, C.night, 2);
         ring(goal.x, goal.y, 10 + breath, C.halo, 3);
       }
       if (run || party !== null) return;
@@ -1619,14 +1635,19 @@
         ring(x, y, radius(size), tone(size));
         if (!held) ring(x, y, radius(size) + 3 + breath * 1.5, C.halo, 2);
         if (road.dry) for (const k of [-4, -3, 3, 4]) for (const way of [-1, 1]) put(Math.round(x + k), Math.round(y + k * way), C.flame);
-        // The same again above the finger, which hides what is under it.
+        // The same again, twice as big, above the finger, which hides what is under it: the drop as it
+        // would be there, and around it how much water that is.
         if (held) {
-          const [gx, gy] = [x, y - 30 > top + 12 ? y - 30 : y + 34];
-          for (let j = -13; j <= 13; j++) for (let i = -13; i <= 13; i++) if (i * i + j * j < 172) put(Math.round(gx + i), Math.round(gy + j), C.ink);
-          ring(gx, gy, 13, road.dry ? C.red : C.steel);
-          ring(gx, gy, radius(1), C.teal, 2);
-          if (!road.dry) drawDrop(gx, gy, radius(size) - 1, null, size > 0.28 ? GOLD : REDS);
-          if (line.up) for (let i = -3; i <= 3; i++) for (const k of [0, 1]) put(Math.round(x + i), Math.round(y + 14 - Math.abs(i) + k), C.cream); // only down
+          const [gx, gy] = [clamp(x, left + 24, w - drape - 20), y - 40 > top + 16 ? y - 40 : y + 44];
+          for (let j = -19; j <= 19; j++) for (let i = -19; i <= 19; i++) if (i * i + j * j < 370) put(Math.round(gx + i), Math.round(gy + j), C.ink);
+          for (const k of [16, 17, 18]) {
+            ring(gx, gy, k, C.slate);
+            ring(gx, gy, k, tone(size), 1, Math.min(1, size / 1.45));
+          }
+          if (!road.dry) drawDrop(gx, gy, Math.min(12, 2.5 + 8 * size), null, size > 0.28 ? GOLD : REDS);
+          else for (let k = -6; k <= 6; k++) for (const way of [-1, 1]) for (const more of [0, 1]) put(Math.round(gx + k + more), Math.round(gy + k * way), C.flame);
+          // Only down.
+          if (line.up) for (let i = -5; i <= 5; i++) for (const k of [0, 1, 5, 6]) put(Math.round(x + i), Math.round(y + 17 - Math.abs(i) + k), C.cream);
         }
       }
       if (asked) {
@@ -1663,8 +1684,8 @@
       }
       if (level === 1 || run || party !== null) return HELP[round][1];
       const { to, good } = nextStep();
-      const where = to === goal ? "to the cat" : board.drops.includes(to) ? "to the blinking gold drop" : "to the blinking ring, past the frost";
-      return !good ? `this line gets too dry. start again, first ${where}` : line ? `good so far. now ${where}` : `start at the big drop, first ${where}`;
+      const where = to === goal ? "to the cat" : board.drops.includes(to) ? "to the blinking drop" : "to the ring, past the frost";
+      return !good ? `too dry. start again, first ${where}` : line ? `good so far. now ${where}` : `start at the big drop, first ${where}`;
     }
     function demo(level) {
       if (!board || run || party !== null) return null;
@@ -1753,7 +1774,7 @@
         drawInside();
         steam(t);
         if (frames % 4 === 0) paintCat(t);
-        drawCat();
+        drawCat(t);
         if (spark && !given) drawCore(t);
         ctx.putImageData(image, 0, 0);
       },
