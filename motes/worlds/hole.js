@@ -356,21 +356,29 @@
 
   // 1 to 6 are tones of ROCK, L is the lamp of the boat. The small one is for when it is far away.
   const BOAT = [
-    ".....4......",
-    ".....45.....",
-    ".....456....",
-    "....3456....",
-    "....34566...",
-    "...334566...",
-    "...3345666..",
-    "..33345666..",
-    ".....3......",
-    "L3333333334.",
-    ".122222223..",
-    "..1111111...",
+    "........4...........",
+    "........45..........",
+    "........456.........",
+    ".......34566........",
+    ".......345666.......",
+    "......33456666......",
+    "......334566666.....",
+    ".....3334566666.....",
+    ".....33345666666....",
+    "....333345666666....",
+    "....3333456666666...",
+    "...33333456666666...",
+    "........3...........",
+    "........3...........",
+    "L444444444444444445.",
+    ".33333333333333334..",
+    "..222222222222223...",
+    "...1111111111111....",
   ];
   const SMALL_BOAT = ["..4..", "..56.", ".356.", "L3333", ".222."];
-  const PIECE = [".122..", "12221.", "122210", ".11100", "..00.."]; // tones of ICE
+  const PIECE = [ // tones of ICE
+    "..1222..", ".122221.", "12222211", "12222110", "11221100", ".111100.", "..0000..",
+  ];
   const NOTES = [0, 2, 4, 7]; // for how many rings
 
   // What the page says in each round: what to do, how to think about it, and the next step.
@@ -381,7 +389,8 @@
     ["one throw through both rings",
       "the second ring is behind the hole. let the hole bend the line around", GHOST],
     ["one throw through all three rings, past the rock",
-      "the rock blocks one way round the hole. the other way is free", GHOST],
+      "the rock blocks the short way. go wide, or round the other side", GHOST],
+    ["the light comes home with the boat"],
   ];
 
   // ---- the world -----------------------------------------------------------
@@ -513,7 +522,8 @@
       }
 
       // Sparks fly off when something bursts, and go out.
-      const sparks = Array.from({ length: reduced ? 40 : 160 }, () => ({ age: 9, x: 0, y: 0, vx: 0, vy: 0, ink: 0 }));
+      const spark = () => ({ age: 9, x: 0, y: 0, vx: 0, vy: 0, ink: 0 });
+      const sparks = Array.from({ length: reduced ? 40 : 160 }, spark);
       let nextSpark = 0;
       function burst(x, y, many, size, ink) {
         for (let i = 0; i < many; i++) {
@@ -815,7 +825,7 @@
       }
 
       const boat = { at: [...look.boat], x: 0, y: 0, lamp: !!done, sails: done ? 1 : 0 };
-      const ice = { pull: null, near: false, ready: 1 };
+      const ice = { pull: null, near: false, ready: 1, waits: 0 };
       let aimed = newFlight(); // what the line shows
       let flown = newFlight(); // the ice in the air
       const trails = [newFlight(), newFlight(), newFlight()]; // the last throws, newest first
@@ -824,7 +834,10 @@
       let lineGood = 0;
 
       function letGo() {
-        if (flown.flies) landed();
+        if (flown.flies) { // no need to wait for the last one, unless it is a good one
+          if (round < OF && judge(flown)[1] === 1) return solved();
+          landed();
+        }
         if (born < 0 || Math.hypot(...ice.pull) < SLING.least) return;
         plan(flown, ice.pull);
         judge(flown);
@@ -941,22 +954,25 @@
           dots(flight, 1e9, 2 + k * 2, 0, (x, y) => put(x, y, ICES + (k ? 0 : 1)));
         }
         if (!tried || ice.pull || flown.flies) return;
-        // By how much the last one missed: dashes from it to the ring.
-        rings.forEach((ring, k) => {
-          const { near, where, sx, sy } = trails[0];
-          if (ring.been || near[k] > 90) return;
-          const [x, y] = [sx[where[k]], sy[where[k]]];
-          for (let s = 4; s < near[k] - ringSize() - 2; s += 5) {
-            blob(lerp(x, ring.x, s / near[k]), lerp(y, ring.y, s / near[k]), LIGHTS + 2);
-          }
+        // By how much the last one missed the next ring: dashes from it to there.
+        const { near, where, sx, sy } = trails[0];
+        let k = -1;
+        rings.forEach((ring, i) => {
+          if (!ring.been && near[i] < 90 && (k < 0 || near[i] < near[k])) k = i;
         });
+        if (k < 0) return;
+        const [x, y, ring] = [sx[where[k]], sy[where[k]], rings[k]];
+        for (let s = 4; s < near[k] - ringSize() - 2; s += 5) {
+          blob(lerp(x, ring.x, s / near[k]), lerp(y, ring.y, s / near[k]), LIGHTS + 2);
+        }
       }
 
       // The line that shows where the ice will fly.
       function paintLine(t) {
         if (!ice.pull || Math.hypot(...ice.pull) < SLING.least) return (lineRings = lineGood = 0);
         const part = round < OF ? look.rounds[round].line : 1;
-        if (aimed.pull[0] !== ice.pull[0] || aimed.pull[1] !== ice.pull[1] || round === OF) plan(aimed, ice.pull);
+        const [x, y] = aimed.pull;
+        if (x !== ice.pull[0] || y !== ice.pull[1] || round === OF) plan(aimed, ice.pull);
         const [count, good] = judge(aimed, part);
         if (count > lineRings) sing(NOTES[count]);
         [lineRings, lineGood] = [count, good];
@@ -979,34 +995,63 @@
         const rocks = Math.round(Math.sin(t * 0.8) * 0.8);
         const ink = (c) => (c === "L" ? ROCKS + 2 : (boat.lamp && c > "3" ? GLOWS + 2 : ROCKS - 1) + +c);
         if (boat.small) picture(SMALL_BOAT, boat.x - 5, boat.y - 4, ink);
-        else picture(BOAT, boat.x - 14, boat.y - 10 + rocks, ink);
-        if (boat.lamp) glow(boat.x - (boat.small ? 5 : 14), boat.y - 1 + (boat.small ? 0 : rocks), 3.5 + Math.sin(t * 1.3) * 0.6, GLOWS + 7, GLOWS + 9);
+        else picture(BOAT, boat.x - 29, boat.y - 15 + rocks, ink);
+        if (!boat.lamp) return;
+        const [left, up] = boat.small ? [5, 1] : [29, 1 - rocks];
+        glow(boat.x - left, boat.y - up, 4 + Math.sin(t * 1.3) * 0.6, GLOWS + 7, GLOWS + 9);
       }
-      function paintPiece(x, y, edge) {
-        // A soft gold edge says that it can be touched.
-        for (let j = -7; j <= 7; j++) {
-          for (let i = -7; i <= 7; i++) {
-            if (Math.abs(Math.hypot(i, j) - 5.6) < 1 && edge > bayer(x + i, y + j)) put(x + i, y + j, LIGHTS + 1);
+      function paintPiece(x, y) {
+        for (let j = -6; j <= 6; j++) {
+          for (let i = -6; i <= 6; i++) if (Math.hypot(i, j) < 6) put(x + i, y + j, ROCKS);
+        }
+        picture(PIECE, x - 3, y - 3, (c) => ICES + +c);
+      }
+      function circle(x, y, size, wide, ink, solid = 1) {
+        const n = Math.ceil(size + wide) + 1;
+        for (let j = -n; j <= n; j++) {
+          for (let i = -n; i <= n; i++) {
+            const off = Math.abs(Math.hypot(i, j) - size);
+            if (off < wide && solid > bayer(x + i, y + j)) put(x + i, y + j, ink);
+            else if (off < wide + 1 && solid === 1) put(x + i, y + j, ROCKS);
           }
         }
-        picture(PIECE, x - 2, y - 2, (c) => ICES + +c);
       }
       function paintSling(t, dt) {
         if (born > -0.3) ice.ready = Math.min(1, ice.ready + dt / 0.4);
         const good = round < OF && helped >= 2 && !flown.flies && look.rounds[round].good;
         if (good) { // where the ice has to be pulled to
           const [x, y] = [boat.x + good[0], boat.y + good[1]];
-          line(boat.x, boat.y, x, y, LIGHTS + 1, 1, 0.3);
-          const beat = 6 + Math.sin(t * 3);
-          for (let k = 0; k < 24; k++) put(x + 0.5 + Math.cos((k / 24) * TAU) * beat, y + 0.5 + Math.sin((k / 24) * TAU) * beat, LIGHTS + (k % 2) + 1);
+          line(boat.x, boat.y, x, y, LIGHTS + 1, 1, 0.4);
+          circle(x, y, 9 + Math.sin(t * 3), 1, LIGHTS + 2);
         }
         if (ice.ready < 1 || light.home >= 0) return;
         if (ice.pull) {
           const [x, y] = [Math.round(boat.x + ice.pull[0]), Math.round(boat.y + ice.pull[1])];
-          line(boat.x - (boat.small ? 1 : 4), boat.y - 1, x, y, ROCKS + 5);
-          line(boat.x - (boat.small ? 5 : 13), boat.y - 1, x, y, ROCKS + 5);
-          paintPiece(x, y, 0.9);
-        } else paintPiece(boat.x, boat.y + Math.round(Math.sin(t * 1.1)), ice.near ? 0.9 : 0.42 + 0.3 * Math.sin(t * 2.4));
+          const [bow, stern] = boat.small ? [1, 5] : [11, 27];
+          for (const end of [bow, stern]) {
+            line(boat.x - end, boat.y, x, y + 1, ROCKS);
+            line(boat.x - end, boat.y - 1, x, y, ROCKS + 5);
+          }
+          paintPiece(x, y);
+          circle(x, y, 8, 1, LIGHTS + 1);
+          return;
+        }
+        const y = boat.y + Math.round(Math.sin(t * 1.1));
+        // A strong gold ring that breathes says: take hold of this. And dots that run backwards say
+        // what to do with it, away from the hole.
+        ice.waits = flown.flies ? 0 : ice.waits + dt;
+        if (ice.waits > 1 && !good && round < OF) {
+          const far = Math.hypot(boat.x - hole[0], boat.y - hole[1]);
+          const [ax, ay] = [(boat.x - hole[0]) / far, (boat.y - hole[1]) / far];
+          const way = ((t * 0.55 * calm) % 1) * 1.5;
+          for (let s = 15; s < 15 + 25 * Math.min(1, way); s += 5) {
+            blob(Math.round(boat.x + ax * s), Math.round(y + ay * s), LIGHTS + 2);
+          }
+          if (way > 1) circle(Math.round(boat.x + ax * 42), Math.round(y + ay * 42), 4, 0.8, LIGHTS + 2);
+        }
+        paintPiece(boat.x, y);
+        if (round === OF) circle(boat.x, y, 8, 0.8, LIGHTS + 1, ice.near ? 0.9 : 0.4);
+        else circle(boat.x, y, ice.near ? 10 : 9 + Math.sin(t * 2.4), ice.near ? 1.5 : 1, LIGHTS + 1);
       }
       function paintIce() { // in the air, with a tail that the hole draws out
         const { sx, sy, x, y, at, long } = flown;
@@ -1017,7 +1062,7 @@
           line(sx[i - 1], sy[i - 1], sx[i], sy[i], ink);
           if (s < 0.3) line(sx[i - 1], sy[i - 1] + 1, sx[i], sy[i] + 1, ink);
         }
-        picture(PIECE, Math.floor(sx[at]) - 2, Math.floor(sy[at]) - 2, () => ICES + 2);
+        picture(PIECE, Math.floor(sx[at]) - 3, Math.floor(sy[at]) - 3, () => ICES + 2);
       }
 
       // ---- the light -------------------------------------------------------------------
@@ -1032,7 +1077,7 @@
           const [x, y] = light.from || [ring.x, ring.y];
           light.x = lerp(x, ring.x, s);
           light.y = lerp(y, ring.y, s) - Math.sin(s * Math.PI) * 24;
-          glow(light.x, light.y, 4.5 + Math.sin(t * 1.7) * 0.7 + (1 - light.moves) * 3);
+          glow(light.x, light.y, 6.5 + Math.sin(t * 1.7) * 0.8 + (1 - light.moves) * 3);
           return;
         }
         light.home += dt;
@@ -1059,7 +1104,7 @@
           [light.x, light.y] = [s.x, s.y];
           if (go > 0) warm(...onDisc([lerp(r0, boat.at[0], now * now), turn0 + way * now]), dt * 5);
         } else {
-          [light.x, light.y] = [boat.x - 8, boat.y - 12];
+          [light.x, light.y] = [boat.x - 21, boat.y - 18];
           boat.sails = Math.min(1, boat.sails + dt / 2);
         }
         glow(light.x, light.y, 6 + 6 * smooth(0, HOME.bright, light.home) + Math.sin(t * 1.7));
@@ -1095,11 +1140,12 @@
       // A press anywhere takes hold of the ice, so that a finger never has to cover the line.
       let hold = null;
       function press(x, y) {
+        if (light.home >= 0) return; // the boat is busy
         hold = [x, y];
         ice.pull = [0, 0];
       }
       function follow(pointer) {
-        ice.near = !!pointer && Math.hypot(pointer.x - boat.x, pointer.y - boat.y) < 26;
+        ice.near = !!pointer && Math.hypot(pointer.x - boat.x, pointer.y - boat.y) < 30;
         if (!hold) return;
         if (pointer && pointer.down) {
           const [x, y] = [pointer.x - hold[0], pointer.y - hold[1]];
@@ -1178,7 +1224,7 @@
         goal: () => ({ round, of: OF, part: round === OF ? 1 : lineGood ? lineGood * 0.95 : best }),
         help(level) {
           helped = level;
-          return round < OF ? HELP[round][Math.min(level, 2)] : "";
+          return HELP[round][Math.min(level, HELP[round].length - 1)];
         },
         demo(level) {
           if (round === OF || (level < 2 && round > 0)) return null;
