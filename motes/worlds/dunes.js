@@ -16,7 +16,7 @@
   const WIND = 26; // art pixels a second, always to the right
   const REACH = 16; // art pixels around the pointer where it stirs the sand
   const NEAR = 13; // art pixels from a finger or the sun where it can be taken
-  const PULL = 13; // how far to drag a finger for one step
+  const PULL = 2.6; // how far to drag a finger for one step, in the measures of the hand
   const QUICK = 7; // steps a second a finger can bend
   const SPACING = 5; // pixels from stone to stone
   const LEAN = 0.15, TALLER = 0.05; // what one step of the sun does to the shadow
@@ -478,7 +478,7 @@
           }
         }
       }
-      const pose = { now: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], to: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], lean: [0, 0, 0, 0, 0], way: [1, 1, 1, 1, 1] };
+      const pose = { now: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], to: done ? [0, 0, 0, 0, 0] : [...ROUNDS[from].start], lean: [0, 0, 0, 0, 0], way: [] };
       drawHand(pose.now);
       const straight = FINGERS.map((_, k) => { // where a finger is when it is stretched: people look for it there too
         const line = [];
@@ -1157,11 +1157,8 @@
       // How many steps it still is, for all fingers and the sun together, and how much of the way is done.
       const steps = () => ROUNDS[story.shown].pose.reduce((n, v, k) => n + Math.abs(pose.to[k] - v), Math.abs(ROUNDS[story.shown].sun - sun.to));
       const progress = () => clamp(1 - steps() / story.far);
-      // A tap is one step: towards its right place, or past it if it is there already.
-      function tapped(k) {
-        const goal = ROUNDS[story.shown].pose[k];
-        return pose.to[k] !== 1 ? 1 : goal !== 1 ? goal : pose.way[k] > 0 ? 2 : 0;
-      }
+      // A tap is one step on, the way the finger was going, and it turns round at the ends.
+      const tapped = (k) => pose.to[k] + (pose.to[k] === 0 ? 1 : pose.to[k] === 2 ? -1 : pose.way[k]);
       function change(what, k, to) {
         if (what[k] === to) return;
         const before = steps(), from = what[k];
@@ -1176,24 +1173,26 @@
           grain(x + Math.random() * 6 - 3, y, Math.random() * 8 - 2, 0, 1, 6 + (n % 3), 60);
         }
       }
+      const pull = (PULL * BIG * focal) / handZ; // in pixels: as far on a small picture as on a big one
       function handle(p, dt) {
         near = hold ? hold.k : p ? closest(p.x, p.y) : -1;
-        if (hold && !p?.down) {
-          if (hold.k < 5 && !hold.pulled) change(pose.to, hold.k, tapped(hold.k));
-          hold = null;
-        } else if (hold?.k === 5) {
+        if (hold?.k === 5 && p) {
           const far = [0, 1, 2, 3, 4].map((step) => Math.hypot(sunAt(step)[0] - p.x, sunAt(step)[1] - p.y));
           change(sun, "to", far.indexOf(Math.min(...far)));
-        } else if (hold) {
-          const steps = Math.round((p.y - hold.y + (hold.k ? 0 : p.x - hold.x)) / PULL);
+        } else if (hold && p) {
+          const steps = Math.round((p.y - hold.y + (hold.k ? 0 : p.x - hold.x)) / pull);
           hold.pulled ||= steps !== 0;
           if (hold.pulled) change(pose.to, hold.k, clamp(hold.was + steps, 0, 2));
         }
-        // the finger that is close moves a little, and everything goes where it should
+        if (hold && !p?.down) { // let go, after the last bit of the way has been counted
+          if (hold.k < 5 && !hold.pulled) change(pose.to, hold.k, tapped(hold.k));
+          hold = null;
+        }
+        // the finger that is close leans where a tap would take it, and everything goes where it should
         let hand = false, thrown = false;
         const toward = (from, to, most) => from + clamp(to - from, -most, most);
         for (let k = 0; k < 5; k++) {
-          const now = toward(pose.now[k], pose.to[k], QUICK * dt), lean = toward(pose.lean[k], k === near ? (pose.to[k] === 2 ? -0.16 : 0.16) : 0, dt);
+          const now = toward(pose.now[k], pose.to[k], QUICK * dt), lean = toward(pose.lean[k], k === near ? 0.16 * (tapped(k) - pose.to[k]) : 0, dt);
           if (now !== pose.now[k]) hand = thrown = true;
           if (lean !== pose.lean[k]) hand = true;
           [pose.now[k], pose.lean[k]] = [now, lean];
@@ -1213,10 +1212,14 @@
 
       // ---- from one animal to the next ----------------------------------------------------
       let [lightX, lightY, lightZ] = inPalm();
+      function fromTheStart() {
+        pose.to = [...ROUNDS[story.shown].start];
+        pose.way = [-1, -1, -1, -1, -1]; // from half way a finger stretches first
+        sun.to = 0;
+      }
       function start(shown) {
         Object.assign(story, { now: "play", t: 0, shown });
-        pose.to = [...ROUNDS[shown].start];
-        sun.to = 0;
+        fromTheStart();
         story.far = steps();
         layStones();
       }
@@ -1371,12 +1374,15 @@
       // ---- words ---------------------------------------------------------------------------------
       // The next thing that is wrong: 5 for the sun, a finger, or -1.
       const wrong = () => (ROUNDS[story.shown].sun !== sun.to ? 5 : pose.to.findIndex((v, k) => v !== ROUNDS[story.shown].pose[k]));
+      // Whether taps would take a finger the long way round, so that a drag is better.
+      const round = (k) => pose.to[k] === 1 && tapped(k) !== ROUNDS[story.shown].pose[k];
       function help(level) {
         const r = ROUNDS[story.shown], k = wrong();
         if (story.now !== "play" || k < 0) return "";
         if (!level) return r.goal(pose.to.filter((v, n) => v !== r.pose[n]).length);
         if (level === 1) return k === 5 ? "the outline is longer and more slanted: a low sun does that" : r.think;
         if (k === 5) return `drag the sun ${r.sun > sun.to ? "down" : "up"} by ${["", "one dot", "two dots", "three dots"][Math.abs(r.sun - sun.to)]}`;
+        if (round(k)) return `drag the ${NAMES[k]} ${r.pose[k] > pose.to[k] ? "down" : "up"} a little`;
         return `tap the ${NAMES[k]} ${Math.abs(r.pose[k] - pose.to[k]) === 1 ? "once" : "twice"}`;
       }
       // The pixel in the middle of what can be seen of a finger.
@@ -1392,6 +1398,7 @@
         if (story.now !== "play" || k < 0 || level === 1) return null;
         if (k === 5) return [[...sunAt(sun.to), true], [...sunAt(r.sun), true]];
         const [x, y] = heart(k), tap = [[x, y, true], [x, y, true]], off = [x, y + 3, false];
+        if (round(k)) return [[x, y, true], [x, y + pull * (r.pose[k] - pose.to[k]), true]];
         return Math.abs(r.pose[k] - pose.to[k]) === 1 ? [[x, y + 20, false], ...tap] : [[x, y + 20, false], ...tap, off, ...tap];
       }
 
@@ -1580,9 +1587,7 @@
         help,
         demo,
         again() {
-          if (story.now !== "play") return;
-          pose.to = [...ROUNDS[story.shown].start];
-          sun.to = 0;
+          if (story.now === "play") fromTheStart();
         },
       };
     },
