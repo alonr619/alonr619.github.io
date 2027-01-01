@@ -70,7 +70,7 @@
     lava: "coral coral salmon salmon butter coral wine",
     dark: "ink ink indigo indigo violet indigo ink",
     hide: "ink navy violet indigo violet navy ink",
-    storm: "indigo violet plum stone pebble mauve violet",
+    storm: "plum mauve mauve violet plum indigo ink",
     crag: "ink ink ink ink ink ink ink", // these two change while the volcano cools
     bed: "indigo plum rose pebble milk stone umber",
     cloud: "plum mauve blush white white frost stone",
@@ -184,7 +184,7 @@
     [90, 0, 21, 2, "snow"], [71, -60, 9, 2, "snow"], [70, 40, 8, 2, "snow"], [73, 160, 10, 2, "snow"], [84, 100, 8, 3, "snow"],
     [-90, 0, 18, 2, "snow"], [-74, 20, 8, 2, "snow"], [-70, -130, 9, 2, "snow"],
     // small islands
-    [-36, -14, 7, 1, "path"], [-34, 112, 8, 2, "grass"], [39, 112, 9, 2, "grass"], [42, 62, 9, 2, "grass"], [-42, -160, 6, 1, "path"],
+    [-36, -14, 7, 1, "path"], [39, 112, 9, 2, "grass"], [42, 62, 9, 2, "grass"],
   ].map(([lat, lon, r, level, kind]) => ({ at: direction(lat, lon), r: r * RAD * 95, level, kind }));
 
   function paintMap() {
@@ -425,13 +425,6 @@
       }
       ball(2.2, 7.6, 0, 1, "wood");
     }),
-    cactus: build(() => {
-      box(0, -0.5, 0, 1.8, 7, 1.8, "leaves");
-      for (const [x, y] of [[-2.6, 2.4], [2.6, 3.6]]) {
-        box(x * 0.6, y, 0, 2.8, 1.2, 1.4, "leaves");
-        box(x, y, 0, 1.4, 3, 1.4, "leaves");
-      }
-    }),
     pyramid: build(() => {
       tower(0, 0, 4, [[13, -2], [2.6, 10]], ["gold"], 0.5);
       tower(0, 0, 4, [[2.6, 10], [0, 13]], ["lamp"], 0.5);
@@ -520,7 +513,7 @@
     ["cottage", -8, 64, 0.2], ["blue", -12, 69, -0.3], ["volcano", 9, 77, 0],
     // the desert
     ["pyramid", -4, 158, 0.3, 1.15], ["pyramid", -9, 169, 0.5, 0.5], ["pyramid", 4, 165, 0.2, 0.42],
-    ["cactus", 5, 149, 0.2], ["cactus", -9, 148, 1], ["cactus", -17, 163, 0.4], ["cactus", 13, 170, 2], ["cactus", -10, 184, 0.7], ["palm", -12, 153, 1],
+    ["palm", 5, 149, 0.2], ["palm", 13, 170, 2], ["palm", -10, 184, 0.7], ["palm", -12, 153, 1],
     // the blossom island
     ["pagoda", 18, -102, 0.3], ["gate", -12, -99, 0.1], ["cottage", 6, -86, -0.4],
     // the cold ends
@@ -528,8 +521,8 @@
     ["snowfir", 68, -66, 0], ["snowfir", 76, -72, 0], ["snowfir", 80, -30, 0], ["snowfir", 68, 45, 0], ["snowfir", 78, 60, 0],
     ["snowfir", 73, 150, 0], ["snowfir", 71, 160, 0], ["peak", 84, 110, 0, 0.9], ["snowfir", -72, -128, 3], ["snowfir", -69, -136, 3],
     // small islands
-    ["palm", -36.5, -17, 0.5, 1.2], ["fir", -30, 114, 0], ["fir", -36, 118, 0], ["fir", -38, 108, 0],
-    ["giant", 43, 62, 0, 1.15], ["palm", -42, -161, 1.4],
+    ["palm", -36.5, -17, 0.5, 1.2],
+    ["giant", 43, 62, 0, 1.15],
   ];
   // Trees are strewn over round places: [model, latitude, longitude, radius in units, how many].
   const WOODS = [
@@ -558,13 +551,11 @@
     });
     for (const road of ROADS) for (const up of road) dab(spot(up), 1.1, null, (a, b, level) => (level ? "path" : null));
     dab(spot(direction(0, -22), 0.12), 16.5, 11, (a, b, level) => {
-      const [column, row] = [Math.floor((a + 16.5) / 11), Math.floor((b + 11) / 11)];
-      const [u, v] = [(a + 16.5) % 11, (b + 11) % 11];
+      const [u, v] = [(a + 16.5) / 11, (b + 11) / 11];
+      const [column, row] = [Math.floor(u), Math.floor(v)];
       if (level !== 2) return null;
-      if (u < 1 || v < 1) return "moss";
-      // Furrows, one way in this patch and the other way in the next.
-      const crop = CROPS[(row * 3 + column) % 6];
-      return Math.floor(((row + column) & 1 ? u : v) / 2) & 1 ? (crop === "gold" ? "path" : "grass") : crop;
+      if (Math.min(u - column, v - row) < 0.09) return "moss";
+      return Math.floor(((row + column) & 1 ? u : v) * 5.5) & 1 ? "grass" : CROPS[row * 3 + column];
     });
     dab(spot(direction(...FOLD)), 13.4, null, () => "path");
     dab(spot(direction(9, 77)), 24, null, (a, b, level) => (level > 1 ? "moss" : null));
@@ -852,10 +843,10 @@
           if (code < 0) {
             if (owner[p] === 1 && Math.abs(depth[p] - z) < 0.08) paint[p] |= SHADE;
           } else if (z > depth[p]) {
-            depth[p] = z;
-            owner[p] = who;
-            if (!glass || (p - y * w + y) & 1) paint[p] = code;
-          }
+              if (!glass || !owner[p] || (p - y * w + y) & 1) paint[p] = code;
+              depth[p] = z;
+              owner[p] = who;
+            }
         }
       }
     }
@@ -961,18 +952,17 @@
     const long = w + 260; // the clouds go round and come back
     const farther = new Uint16Array(long * h);
     const nearer = new Uint16Array(long * h);
-    const front = new Uint16Array(long * h); // these pass in front of the planet
     {
       const c = random(upright ? 12 : 4);
       const put = (map, x, y, broad, high) => heap(map, long, h, x * w, y * h, broad, high, c);
       if (upright) {
         put(farther, 0.1, 0.2, 120, 40); put(farther, 1, 0.13, 90, 26); put(farther, 1.7, 0.24, 130, 40);
         put(nearer, 0.95, 0.86, 170, 78); put(nearer, 2, 0.84, 160, 60);
-        put(front, 0.1, 0.98, 190, 62); put(front, 1.5, 1, 210, 54);
+        put(nearer, 0.1, 0.98, 190, 62); put(nearer, 1.5, 1, 210, 54);
       } else {
         put(farther, 0.13, 0.36, 130, 40); put(farther, 0.62, 0.17, 90, 20); put(farther, 1.2, 0.3, 150, 36);
         put(nearer, 0.84, 0.82, 250, h * 0.44); put(nearer, 0.12, 0.94, 190, h * 0.26); put(nearer, 1.4, 0.9, 170, h * 0.3);
-        put(front, 0.2, 1.05, 260, h * 0.2); put(front, 0.93, 1.06, 200, h * 0.17); put(front, 1.35, 1.05, 160, h * 0.15);
+        put(nearer, 0.2, 1.05, 260, h * 0.2); put(nearer, 0.93, 1.06, 200, h * 0.17);
       }
     }
     let colours, cloudInks;
@@ -1001,19 +991,11 @@
         }
       }
     }
-    function paintFront(t) {
-      const d = drift(t, 2);
-      for (let y = Math.floor(h * 0.72); y < h; y++) {
-        for (let x = 0, a = d; x < w; x++, a = a + 1 === long ? 0 : a + 1) {
-          const code = front[y * long + a];
-          if (code) pic.data[y * w + x] = cloudInks[mixed(cloudTone[code], 4, x, y)];
-        }
-      }
-    }
     // The sun is a toy with rays, and the moon across from it a ball that it shines on.
     const SUN = ["#ffc95c", "#ffe08a", "#fff6d0"].map((c) => pack(hex(c)));
     const MOON = ["#8e97c8", "#c9cde8", "#fffaf0"].map((c) => pack(hex(c)));
     const GOLD = ["#f5d391", "#fff1c4"].map((c) => pack(hex(c))); // around all that can be touched
+    const breath = (t) => GOLD[+(Math.sin(t * 3) > 0)];
     function toySun(x, y, size, t, ring) {
       const reach = Math.ceil(size * 2.5);
       for (let j = -reach; j <= reach; j++) {
@@ -1286,11 +1268,13 @@
       if (place(s, 5000 + n, high, size, 3)) (frozen ? iced : woolly)();
     }
 
+    const side = w < 250 || h < 230 ? 36 : 45; // of a picture of what the shepherd thinks
+
     // ---- turning and dragging --------------------------------------------
     let [vx, vy, vz] = [0, done ? SPIN : 0, 0]; // how fast it turns, around right, up and towards you
     let hold = null; // what the pointer has: { what: "sun", "cloud" or "planet", from, moved, grip }
     let hot = null; // the thing the pointer is at
-    const sunWide = Math.min(R * 1.66, w / 2 - (upright ? 12 : 56));
+    const sunWide = Math.min(R * 1.66, w / 2 - (upright ? 12 : side + 27));
     const sunTall = Math.min(R * 1.36, room * (upright ? 0.5 : 0.56));
     let sunA = 2.5, sunGoal = null; // where it is on its round: 0 is right, a quarter is up
     const sunPlace = (a) => [Math.round(cx + Math.cos(a) * sunWide), Math.round(cy - Math.sin(a) * sunTall)];
@@ -1442,25 +1426,14 @@
         lineAt("shallow", i * 0.95 - 5.5, y, (i % 3) - 1, i * 0.95 - 5.5, y - 1.8, (i % 3) - 1);
       }
     }
-    // The shadow of the cloud: a few round patches on the ground, straight away from the sun.
+    // The shadow of the cloud lies right under it, so that one sees where it rains.
     function shadeCloud() {
-      {
-        const v = seen(rain.at.up).map((q) => q * (1 + 21 * UNIT));
-        for (const [x, size] of [[-4.4, 4], [0.6, 5.4], [5, 4.2]]) {
-          const o = [v[0] + x * UNIT, v[1], v[2]];
-          const along = o[0] * sx + o[1] * sy + o[2] * sz;
-          const rest = along * along - dot(o, o) + 1;
-          if (along < 0.2 || rest < 0) continue;
-          const far = along - Math.sqrt(rest);
-          const [qx, qy, qz] = [o[0] - sx * far, o[1] - sy * far, o[2] - sz * far];
-          const wide = size * UNIT;
-          around(cx + qx * R, cy - qy * R, wide * R + 1, (p, i, j) => {
-            if (owner[p] !== 1) return;
-            const [a, b, d] = [(i + 0.5 - cx) / R - qx, (cy - j - 0.5) / R - qy, depth[p] - qz];
-            if (a * a + b * b + d * d < wide * wide) paint[p] |= SHADE;
-          });
-        }
-      }
+      const [x, y, z] = seen(rain.at.up);
+      const wide = 9 * UNIT;
+      around(cx + x * R, cy - y * R, wide * R, (p, i, j) => {
+        const [a, b, d] = [(i + 0.5 - cx) / R - x, (cy - j - 0.5) / R - y, depth[p] - z];
+        if (owner[p] === 1 && a * a + b * b + d * d < wide * wide) paint[p] |= SHADE;
+      });
     }
 
     // Gusts of wind from the mill past the balloon to the tree.
@@ -1471,20 +1444,6 @@
         const at = spot(between(between(mill.at.up, moor, clamp(u * 3)), giant.at.up, clamp(u * 1.5 - 0.5)));
         turnTo(at, giant.at.up);
         if (stand(at, 17 + (i % 4) * 4) && Math.sin(u * Math.PI) > 0.2) lineAt("foam", -2.5, 0, (i % 3) * 5 - 5, 2.5, 0, (i % 3) * 5 - 5);
-      }
-    }
-
-    function drawBirds(t) {
-      id = CLOUD;
-      const a = t * 0.2 + 2;
-      const [c, s] = [Math.cos(0.5), Math.sin(0.5)];
-      const at = { up: [Math.cos(a), Math.sin(a) * s, Math.sin(a) * c], x: [-Math.sin(a), Math.cos(a) * s, Math.cos(a) * c] };
-      at.z = cross(at.x, at.up);
-      if (!stand(at, 27)) return;
-      for (let side = -3; side <= 3; side++) {
-        const [x, y] = [px(-Math.abs(side) * 4, 0, side * 4), py(-Math.abs(side) * 4, 0, side * 4)];
-        const wing = Math.floor(t * 3 + side * 0.4) % 3 === 0 ? 0 : -1;
-        for (const [q, up] of [[-2, wing], [-1, 0], [0, 0.99], [1, 0], [2, wing]]) dotAt(x + q, y + up, oz, MAT.dark | 1);
       }
     }
 
@@ -1532,6 +1491,7 @@
     // Puts it on the screen, with a line around whatever stands in front of something.
     const CREAM = pack(hex("#fff6d8"));
     const INK = pack(hex(INKS.ink));
+    const PAPER = pack(hex("#d2efec"));
     const RIM = pack(hex("#b9a2dc")); // the edge of the dark side against the sky
     function show() {
       const out = pic.data;
@@ -1555,13 +1515,14 @@
       }
     }
 
-    // A soft gold edge around a thing, outside of its line, that breathes: it can be touched.
+    // A gold edge around a thing, outside of its line, that breathes: it can be touched.
+    const ROUND = [[2, 0], [0, 2], [1, 1], [1, -1], [3, 0], [0, 3], [2, 2], [2, -2], [2, 1], [1, 2], [2, -1], [1, -2]];
     function gild(q, t) {
       const mine = (p) => owner[p] === q.id;
-      const gold = GOLD[+(Math.sin(t * 3) > 0)];
-      around(q.x, q.y, 26 * (R * K), (p, x, y) => {
+      const steps = ROUND.slice(0, q === rain ? 12 : 4).map(([x, y]) => y * w + x);
+      around(q.x, q.y, 27 * R * K, (p) => {
         if (mine(p) || mine(p - 1) || mine(p + 1) || mine(p - w) || mine(p + w)) return;
-        if (mine(p - 2) || mine(p + 2) || mine(p - 2 * w) || mine(p + 2 * w) || mine(p - w - 1) || mine(p - w + 1) || mine(p + w - 1) || mine(p + w + 1)) pic.data[p] = gold;
+        if (steps.some((d) => mine(p - d) || mine(p + d))) pic.data[p] = breath(t);
       });
     }
 
@@ -1627,19 +1588,18 @@
       const s = size / 34;
       for (let j = -2; j < size + 2; j++) {
         for (let i = -2; i < size + 2; i++) {
-          const out = Math.max(0, 1 - Math.min(i, size - 1 - i)) + Math.max(0, 1 - Math.min(j, size - 1 - j));
-          if (out < 5) pic.set(x + i, y + j, out > 2 || Math.min(i, j, size - 1 - i, size - 1 - j) < -1 ? INK : Math.min(i, j, size - 1 - i, size - 1 - j) < 0 ? edge : what === "night" ? COLOURS[MAT.hide + 1] : CREAM);
+          const [a, b] = [Math.min(i, size - 1 - i), Math.min(j, size - 1 - j)]; // how far inside
+          if (a + b > -4) pic.set(x + i, y + j, a < -1 || b < -1 || a + b < -1 ? INK : a < 0 || b < 0 ? edge : what === "night" ? COLOURS[MAT.hide + 1] : PAPER);
         }
         if (j >= 0 && j < size) owner.fill(0, (y + j) * w + x, (y + j) * w + x + size), depth.fill(-9, (y + j) * w + x, (y + j) * w + x + size);
       }
-      [left, right, top, bottom] = [x, x + size, y, y + size];
+      [left, right, top, bottom] = [x + 1, x + size - 1, y + 1, y + size - 1];
       [sx, sy, sz] = [-0.45, 0.6, 0.66];
       id = 3000;
       PICTURES[what](x + size / 2, y + size, s, t);
       show();
       [left, right, top, bottom, sx, sy, sz] = keep;
     }
-    const side = w < 250 || h < 230 ? 27 : 34; // of a picture
     let asked = 0; // how much help the page gives now
     // The one we look for, and with more help also what it needs, then what to do next.
     const wanted = () => [
@@ -1650,12 +1610,12 @@
       const list = wanted();
       if (!list.length || freed) return;
       const [x, y] = upright ? [25, 30] : [7, 27];
-      list.forEach((what, i) => picture(what, x + (upright ? i * (side + 3) : 0), y + (upright ? 0 : i * (side + 3)), side, t, here ? GOLD[+(Math.sin(t * 3) > 0)] : pack(hex(INKS.stone))));
+      list.forEach((what, i) => picture(what, x + (upright ? i * (side + 3) : 0), y + (upright ? 0 : i * (side + 3)), side, t, here ? breath(t) : pack(hex(INKS.stone))));
       // He stands on a little cloud of his own.
       const [fx, fy] = upright ? [12, y + side + 4] : [x + side / 2, y + list.length * (side + 3) + 27];
       const keep = [left, right, top, bottom];
-      [left, right, top, bottom] = [1, 50, fy - 22, fy + 10];
-      for (let j = top; j < bottom; j++) owner.fill(0, j * w, j * w + 50), depth.fill(-9, j * w, j * w + 50);
+      [left, right, top, bottom] = [1, upright ? 23 : 50, fy - 22, fy + 10]; // beside the card
+      for (let j = top; j < bottom; j++) owner.fill(0, j * w, j * w + right), depth.fill(-9, j * w, j * w + right);
       id = CLOUD;
       for (const [i, j, size] of [[-6, 2, 4], [1, 3, 5.5], [7, 2, 4]]) round(fx + i, fy + j, -1, size, MAT.cloud);
       pose(fx, fy, 1.7);
@@ -1668,14 +1628,16 @@
       const v = seen(up);
       const d = Math.hypot(v[0], v[1]) || 1;
       const [a, b] = [v[0] / d, -v[1] / d];
-      const far = R + 12 + Math.sin(t * 4) * 2;
-      const x = Math.round(clamp(cx + a * far, 12, w - 12));
-      const y = Math.round(clamp(cy + b * far, safe.top + 9, h - safe.bottom - 9));
-      for (let j = -9; j <= 9; j++) {
-        for (let i = -9; i <= 9; i++) {
+      const size = 11 + Math.sin(t * 3) * 1.5;
+      const far = R + 8 + size / 3;
+      const x = Math.round(clamp(cx + a * far, 16, w - 16));
+      const y = Math.round(clamp(cy + b * far, safe.top + 14, h - safe.bottom - 14));
+      for (let j = -16; j <= 16; j++) {
+        for (let i = -16; i <= 16; i++) {
+          // A broad arrowhead: two arms that meet at the tip.
           const [along, off] = [i * a + j * b, Math.abs(j * a - i * b)];
-          const q = Math.abs(along + off - 4);
-          if (q < 3.2 && off < 7.4) pic.set(x + i, y + j, q < 1.9 && off < 6.2 ? GOLD[0] : INK);
+          const q = Math.abs(along + off - size / 2);
+          if (q < 5 && off < size + 1.5) pic.set(x + i, y + j, q < 3.4 && off < size ? breath(t) : INK);
         }
       }
     }
@@ -1744,11 +1706,6 @@
         moveSheep(s, i, dt);
         drawSheep(s, i < stage ? 0.8 : 1.2, i);
       });
-      if (since > 7) {
-        // A lamb.
-        const jump = (t * 0.7) % 3 > 2 ? (t * 0.7) % 1 : 0;
-        drawSheep({ at: spot(step(fold.at, Math.sin(t * 0.3) * 1.5, 9.6)), high: fold.high, jump, stretch: 0 }, 0.6, 9);
-      }
       id = 1060;
       lamp.seen = stand(fold.at, fold.high);
       if (lamp.seen) {
@@ -1776,7 +1733,6 @@
         id = CLOUD;
         if (stand(q.at, q.high)) ballAt(0, 0, 0, q.size * Math.sin(Math.PI * Math.pow(u, 0.55)), q.material);
       }
-      drawBirds(t);
       drawWind(t);
       if (stage > 1 && place(rain, 2000, 21, 1.25)) rainy(t);
       drawLighthouse(t);
@@ -1807,7 +1763,6 @@
       show();
       if (stage < 5 && !freed) for (const q of [sheep[stage], stage > 1 && rain, ...(stage === 3 ? [boat, lighthouse] : stage === 4 ? [mill, balloon] : [])]) if (q?.seen) gild(q, t);
       const free = lamp.seen && depth[Math.round(lamp.y) * w + Math.round(lamp.x)] <= lamp.z + 0.05;
-      paintFront(t);
 
       // The light is in the lantern. It grows with every sheep, and rises at the end.
       const up = told ? 0 : smooth(4, 7.4, since);
@@ -1889,7 +1844,11 @@
       goal: () => ({ round: stage, of: 5, part }),
       help,
       demo,
-      again: begin,
+      again() {
+        if (stage > 4) return;
+        watching = 0;
+        begin();
+      },
     };
   }
 
