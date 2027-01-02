@@ -2,9 +2,10 @@
 // again with its light. Everything is drawn on one canvas of big pixels. The words and buttons
 // lie on top.
 //
-// In every world a light is lost. A world calls found() when somebody has got it back. The light
-// then follows the pointer, and goes to its lamp in the attic when they come home. When all the
-// lamps burn, the telescope shows js/ending.js. The browser remembers which lights are home.
+// In every world a light is lost, behind a puzzle in a few rounds. The world says how far somebody
+// is (goal), what to do (help) and how it looks when it is done (demo), and the page shows all that.
+// A world calls found() when somebody has got the light back. It then follows the pointer, and goes to its lamp in the attic when they come home. When all the
+// lamps burn, the telescope leads to a grand challenge (MOTES.grand) and then to js/ending.js. The browser remembers which lights are home.
 //
 // Where you are is in the address, such as #whale, so the back button and links work.
 (function () {
@@ -19,6 +20,7 @@
   const RISE = 1.2; // and to come back out
   const HOME = 2.4; // seconds a light takes to its lamp
   const QUIET = 3500; // ms without a move until the buttons fade
+  const STUCK = [25, 55]; // seconds without getting any further until there is more help
 
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
@@ -30,17 +32,20 @@
   marbles.src = MOTES.marbles;
 
   // ---- what the browser remembers ----------------------------------------
-  const KEY = "motes";
+  const KEY = "motes puzzles";
   let have = []; // the worlds whose lights are found, in that order
+  let rounds = {}; // how many rounds of each puzzle are solved
+  let won = false; // is the grand challenge solved?
   let over = false; // have they seen the ending?
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
     have = (saved.have || []).filter((id) => MOTES.list.some((m) => m.id === id));
-    over = !!saved.over;
+    [won, over] = [!!saved.won, !!saved.over];
+    rounds = { ...saved.rounds };
   } catch {} // not allowed here, or nothing sensible in it
   const remember = () => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ have, over }));
+      localStorage.setItem(KEY, JSON.stringify({ have, won, over, rounds }));
     } catch {}
   };
 
@@ -53,7 +58,11 @@
     $("motes").append(button);
     return { ...m, i, button, open: 0, wanted: false, light: hex(m.glow), at: [0, 0] };
   });
-  const find = (id) => motes.find((m) => m.id === id && !m.broken);
+  // The grand challenge is a world like the others, but its door is the telescope.
+  const grand = { ...MOTES.grand, i: 0, button: $("telescope"), open: 0, wanted: false, at: [0, 0] };
+  const everyone = [...motes, grand];
+  const solved = (mote) => (mote === grand ? won : have.includes(mote.id));
+  const find = (id) => everyone.find((m) => m.id === id && !m.broken && (m !== grand || have.length === motes.length));
   const dot = { at: [0, 0] }; // the pale blue one, which is home
 
   let w = 0;
@@ -88,20 +97,24 @@
       const canvas = document.createElement("canvas");
       [canvas.width, canvas.height] = [w, h];
       const world = MOTES.worlds[mote.id];
-      mote.hint = world.hint || "";
+      const done = solved(mote) && !mote.replay;
       const live = world.open(canvas, {
         w,
         h,
         reduced: reduced.matches,
-        done: have.includes(mote.id),
+        done,
+        from: done || mote.replay ? 0 : rounds[mote.id] || 0,
+        safe: small.matches ? { top: 24, bottom: 62 } : { top: 17, bottom: 38 },
+        sing: (n) => mote === inside && MOTES.sounds?.sing(n),
+        tell: (what) => mote === inside && MOTES.sounds?.one(what),
         found: (x, y) => found(mote, x, y),
       });
-      mote.live = { ...live, canvas, t: 0, was: null };
+      mote.live = { ...live, canvas, done, t: 0, was: null };
       step(mote, 0, null); // so there is something to see
     } catch (error) {
       console.warn(`${mote.id} does not work here:`, error);
       mote.broken = true;
-      mote.button.hidden = true;
+      if (mote !== grand) mote.button.hidden = true;
     }
   }
   function sleep(mote) {
@@ -144,10 +157,11 @@
     const home = places.splice(Math.min(3, places.length - 1), 1)[0] || [w / 2, h / 2];
     dot.at = home.map(Math.round);
     motes.forEach((m, i) => (m.at = (places[i] || [w / 2, h / 2]).map(Math.round)));
-    for (const m of motes) sleep(m);
+    for (const m of everyone) sleep(m);
     if (inside) wake(inside);
     place($("cat"), room.cat);
     place($("telescope"), room.telescope);
+    grand.now = [room.telescope.x, room.telescope.y].map(Math.round);
   }
   function openRoom() {
     const home = have.filter((id) => !lights.some((l) => l.id === id));
@@ -304,7 +318,21 @@
     c.fillRect(9, 10, 5, 3);
   }
   function found(mote, x, y) {
-    if (have.includes(mote.id)) return;
+    if (mote.replay) {
+      mote.live.done = true;
+      MOTES.sounds?.one("found");
+      return say();
+    }
+    if (solved(mote)) return;
+    mote.live.done = true;
+    if (mote === grand) {
+      won = true;
+      remember();
+      MOTES.sounds?.one("found");
+      say();
+      setTimeout(() => inside === grand && !trip && leave(), 2500); // and on to the ending
+      return;
+    }
     have.push(mote.id);
     remember();
     lights.push({ id: mote.id, x, y, vx: 0, vy: -14, age: 0, trail: [], home: null });
@@ -369,6 +397,7 @@
   // ---- the ending --------------------------------------------------------
   async function lookOut() {
     if (ending || inside || trip || !room.ready()) return;
+    if (!won && !grand.broken) return enter(grand);
     ending = { t: 0 }; // so that nobody can press twice
     try {
       if (!MOTES.ending) await fetchScript("js/ending.js");
@@ -435,7 +464,7 @@
     last = now;
     clock += dt;
 
-    for (const m of motes) {
+    for (const m of everyone) {
       const open = m.wanted && m.live ? 1 : 0;
       m.open = trip?.mote === m && !trip.from ? 1 : clamp(m.open + (open > m.open ? dt * 3.4 : -dt * 4.5) * (open !== m.open));
       const seen = m.open > 0 || m.wanted || m === inside || m === trip?.mote || m === trip?.from;
@@ -451,7 +480,12 @@
       drawTrip();
       if (trip.at === 1) land();
     } else if (inside) {
-      if (inside.live) ctx.drawImage(inside.live.canvas, 0, 0);
+      if (inside.live) {
+        watch(dt);
+        ctx.drawImage(inside.live.canvas, 0, 0);
+        drawBits(dt);
+        drawHand(dt);
+      }
     } else {
       ctx.drawImage(roomPicture, 0, 0);
     }
@@ -467,6 +501,7 @@
     trip = null;
     if (from) sleep(from);
     if (way < 0) mote.open = mote.wanted ? 1 : 0.99;
+    if (way < 0 && mote === grand && won && !over) lookOut();
   }
   async function go(id) {
     const mote = find(id) || null;
@@ -488,8 +523,11 @@
     for (const m of motes) m.wanted = false;
     document.body.classList.toggle("in", !!mote);
     document.body.classList.remove("found");
+    for (const m of everyone) m.replay = false;
+    puzzle = null;
     $("motes").inert = $("attic").inert = !!mote;
     $("inside").inert = !mote;
+    $("next").hidden = mote === grand;
     say();
     document.title = mote ? `${mote.title} · motes` : "motes";
     if (!mote) trip.mote.button.focus({ preventScroll: true, focusVisible: false });
@@ -514,10 +552,135 @@
     came = false;
   }
   function another(way) {
-    const good = motes.filter((m) => !m.broken);
+    if (inside === grand) return;
+    const whole = motes.filter((m) => !m.broken);
+    const open = whole.filter((m) => m === inside || !solved(m)); // the ones that are still to solve
+    const good = open.length > 1 ? open : whole;
     const next = good[(good.indexOf(inside) + way + good.length) % good.length];
     history.replaceState(null, "", "#" + next.id);
     follow();
+  }
+
+  // ---- the puzzle --------------------------------------------------------
+  let puzzle = null; // { round, of, best, stuck, level, shown, hand } of the world we are in
+  function watch(dt) {
+    const { live } = inside;
+    if (live.done || !live.goal) {
+      if (puzzle) {
+        puzzle = null;
+        say();
+      }
+      return;
+    }
+    const { round, of = 3, part = 0 } = live.goal();
+    if (!puzzle || puzzle.round !== round) {
+      const first = !puzzle;
+      const solved = puzzle?.solved;
+      puzzle = { solved, round, of, best: part, stuck: 0, level: 0, hand: first && round === 0 ? 0 : null };
+      say();
+    }
+    const solvedNow = part >= 1 ? round + 1 : round;
+    if (solvedNow > (puzzle.solved ?? round)) MOTES.sounds?.one("round");
+    puzzle.solved = Math.max(solvedNow, puzzle.solved ?? 0);
+    if (solvedNow > (rounds[inside.id] || 0) && solvedNow < of) {
+      rounds[inside.id] = solvedNow;
+      remember();
+    }
+    sayWarmer(part, dt);
+    if (part > puzzle.best + 0.01) [puzzle.best, puzzle.stuck] = [part, 0];
+    else puzzle.stuck += dt;
+    if (puzzle.level < STUCK.length && puzzle.stuck > STUCK[puzzle.level]) moreHelp();
+    const won = part >= 1 || round >= of; // now they celebrate, and nobody needs help
+    const text = (!won && live.help?.(puzzle.level)) || "";
+    $("help").hidden = won || (puzzle.level === STUCK.length && !live.demo);
+    $("reset").hidden = won || !live.again;
+    if (text !== puzzle.text) $("hint").textContent = puzzle.text = text;
+    const steps = $("steps");
+    while (steps.childElementCount < of) steps.append(document.createElement("i"));
+    [...steps.children].forEach((lamp, i) => {
+      const full = i < round ? 1 : i === round ? clamp(part) : 0;
+      const now = `${Math.round(full * 100)}%`;
+      if (lamp.full !== now) lamp.style.setProperty("--full", (lamp.full = now));
+      const state = i < round ? "lit" : i === round ? "now" : "";
+      if (lamp.state !== state) lamp.className = lamp.state = state;
+      lamp.hidden = i >= of;
+    });
+    steps.setAttribute("aria-label", `round ${Math.min(round + 1, of)} of ${of}`);
+  }
+  // Warmer or colder, right where somebody is looking: gold sparks rise from the pointer when they
+  // have got further, and grey dust falls when it was a step back.
+  const bits = []; // { x, y, vx, vy, age, good }
+  function sayWarmer(part, dt) {
+    const p = puzzle;
+    p.was ??= part;
+    p.rest = Math.max(0, (p.rest ?? 0) - dt);
+    const way = part - p.was;
+    if (Math.abs(way) < 0.06) {
+      if (!p.rest) p.was += way * Math.min(1, dt * 0.6); // what creeps is not worth a word
+      return;
+    }
+    if (p.rest) return;
+    [p.was, p.rest] = [part, 0.45];
+    const lamp = $("steps").children[p.round];
+    lamp?.classList.remove("up", "down");
+    void lamp?.offsetWidth; // so that it starts over
+    lamp?.classList.add(way > 0 ? "up" : "down");
+    const at = pointer || p.last;
+    if (!at || reduced.matches) return;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random();
+      bits.push({ x: at.x, y: at.y - 6, vx: Math.cos(a) * (way > 0 ? 26 : 12), vy: Math.sin(a) * (way > 0 ? 26 : 6) - (way > 0 ? 16 : 0), age: 0, good: way > 0 });
+    }
+  }
+  function drawBits(dt) {
+    if (puzzle && pointer) puzzle.last = { x: pointer.x, y: pointer.y };
+    for (const b of bits) {
+      b.age += dt;
+      b.vy += (b.good ? 20 : 46) * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      ctx.fillStyle = b.good ? (b.age < 0.35 ? "#fffae6" : "#f5d391") : "#8a8fa6";
+      const size = b.good && b.age < 0.3 ? 2 : 1;
+      ctx.fillRect(Math.round(b.x), Math.round(b.y), size, size);
+    }
+    for (let i = bits.length - 1; i >= 0; i--) if (bits[i].age > 0.7) bits.splice(i, 1);
+  }
+  function moreHelp() {
+    puzzle.level = Math.min(STUCK.length, puzzle.level + 1);
+    puzzle.stuck = puzzle.level < STUCK.length ? STUCK[puzzle.level - 1] : 0;
+    if (puzzle.level === STUCK.length) puzzle.hand = 0;
+  }
+
+  // A hand that shows how it goes: at the very beginning until somebody touches something, and
+  // when nothing else helps.
+  const HAND = ["..##......", ".#oo#.....", ".#oo#.....", ".#oo###...", ".#oo#oo##.", "##oo#oo#o#", "#o#oooooo#", "#ooooooo##", ".#ooooooo#", ".#oooooo#.", "..#ooooo#.", "..#######."];
+  function drawHand(dt) {
+    if (!puzzle || puzzle.hand === null || !inside.live?.demo) return;
+    if (puzzle.hand === 0) puzzle.way = inside.live.demo(puzzle.level);
+    const { way } = puzzle;
+    if (!way?.length) return (puzzle.hand = null);
+    puzzle.hand += dt;
+    const long = way.map(([x, y], i) => (i ? 0.12 + Math.hypot(x - way[i - 1][0], y - way[i - 1][1]) / 80 : 0.5));
+    let t = puzzle.hand - 0.6;
+    let i = 0;
+    while (i < way.length && t > long[i]) t -= long[i++];
+    if (i === way.length) {
+      if (t > 1.6) puzzle.hand = puzzle.level || puzzle.hand < 12 ? 0 : null;
+      if (t > 0.4) return;
+      [i, t] = [way.length - 1, long.at(-1)];
+    }
+    const [from, to] = [way[Math.max(0, i - 1)], way[i]];
+    const k = smooth(0, 1, t / long[i]);
+    const [x, y] = [Math.round(lerp(from[0], to[0], k)), Math.round(lerp(from[1], to[1], k))];
+    if (from[2] && to[2] !== false) {
+      ctx.fillStyle = "#f5d391";
+      for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4], [-3, -3], [3, -3], [-3, 3], [3, 3]]) ctx.fillRect(x + dx, y + dy, 1, 1);
+    }
+    HAND.forEach((row, j) => [...row].forEach((c, n) => {
+      if (c === ".") return;
+      ctx.fillStyle = c === "#" ? "#070914" : "#fff6da";
+      ctx.fillRect(x + n - 2, y + j, 1, 1);
+    }));
   }
 
   // ---- words and buttons -------------------------------------------------
@@ -526,15 +689,22 @@
     $("count").textContent = over
       ? "all the lights are home"
       : !have.length
-        ? "eleven lights are lost in the dust"
+        ? "go into a marble, solve it, and bring its light home"
         : home === motes.length
-          ? "all the lights are home. the night is clear"
+          ? won
+            ? "all the lights are home. look through the telescope"
+            : "all the lights are home. one last puzzle waits in the telescope"
           : `${home} of ${motes.length} lights ${home === 1 ? "is" : "are"} home`;
     $("again").hidden = !over;
     $("again").textContent = "start over";
     if (!inside) return;
     $("name").textContent = inside.title;
-    $("hint").textContent = have.includes(inside.id) ? (lights.length ? "you have its light. bring it home" : "") : inside.hint || "";
+    const { live } = inside;
+    const open = !!puzzle && !live?.done;
+    if (!open) $("hint").textContent = !live?.done ? "" : lights.length ? "you have its light. take it back to the attic" : inside.replay ? "solved again" : "solved";
+    $("steps").hidden = $("help").hidden = !open;
+    $("reset").hidden = !open || !live.again;
+    $("replay").hidden = !live?.done || !live.goal || lights.length > 0;
   }
 
   const tag = $("tag");
@@ -548,13 +718,18 @@
     for (const m of motes) {
       const [x, y] = m.now || m.at;
       m.button.style.transform = `translate(${(x + 0.5) * px}px, ${(y + 0.5) * px}px) translate(-50%, -50%)`;
-      if (m.wanted && !trip) shown = { x, y: y + (m.open > 0.3 ? PEEK : MARBLE) + 5, text: m.title };
+      if (m.wanted && !trip) shown = { x, y: y + (m.open > 0.3 ? PEEK : MARBLE) + 5, text: m.title, more: solved(m) ? "solved" : m.hard };
     }
     $("home").style.transform = `translate(${(dot.at[0] + 1) * px}px, ${(dot.at[1] + 1) * px}px) translate(-50%, -50%)`;
     if (dot.near && !trip && !ending) shown = { x: dot.at[0] + 1, y: dot.at[1] + 7, text: "home" };
     tag.hidden = !shown;
     if (!shown) return;
-    if (tag.textContent !== shown.text) tag.textContent = shown.text;
+    if (tag.text !== shown.text + shown.more) {
+      tag.text = shown.text + shown.more;
+      const small = document.createElement("small");
+      small.textContent = shown.more || "";
+      tag.replaceChildren(shown.text, small);
+    }
     const half = tag.offsetWidth / 2 + 10;
     const under = shown.y * px + tag.offsetHeight < innerHeight - 6;
     const y = under ? shown.y * px : (shown.y - PEEK * 2 - 10) * px - tag.offsetHeight;
@@ -589,13 +764,30 @@
   $("again").addEventListener("click", () => {
     // Once to ask, once to do it.
     if ($("again").textContent === "start over") return ($("again").textContent = "sure? every light goes out again");
-    [have, over, lights] = [[], false, []];
+    [have, won, over, lights, rounds] = [[], false, false, [], {}];
     remember();
     measure();
     say();
   });
   $("out").addEventListener("click", leave);
   $("next").addEventListener("click", () => another(1));
+  $("help").addEventListener("click", () => {
+    if (!puzzle) return;
+    if (puzzle.level < STUCK.length) moreHelp();
+    else puzzle.hand = 0;
+  });
+  $("reset").addEventListener("click", () => {
+    inside.live?.again?.();
+    if (puzzle) [puzzle.best, puzzle.stuck] = [0, 0];
+  });
+  $("replay").addEventListener("click", async () => {
+    const mote = inside;
+    sleep(mote);
+    mote.replay = true;
+    puzzle = null;
+    await wake(mote);
+    say();
+  });
 
   let quiet = 0;
   function stir() {
@@ -623,6 +815,7 @@
   stage.addEventListener("pointerdown", (e) => {
     if (!e.isPrimary) return;
     pointer = { ...spot(e), down: true };
+    if (puzzle) puzzle.hand = null; // they have got it
     stage.setPointerCapture(e.pointerId);
     if (inside && !trip) inside.live?.press?.(pointer.x, pointer.y);
     if (!inside && !trip && !ending) {

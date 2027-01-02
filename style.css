@@ -40,6 +40,7 @@ html, body { height: 100%; overflow: hidden; background: var(--night); }
 body {
   color: var(--ink);
   font: 22px/26px "Pixelify Sans", monospace;
+  font-variant-ligatures: none; /* fi and fl look like an A in it */
   -webkit-font-smoothing: none;
   text-shadow:
     0 2px 0 var(--night),

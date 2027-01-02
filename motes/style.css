@@ -21,6 +21,7 @@ html, body { height: 100%; overflow: hidden; background: var(--night); }
 body {
   color: var(--ink);
   font: 22px/26px "Pixelify Sans", monospace;
+  font-variant-ligatures: none; /* fi and fl look like an A in it */
   -webkit-user-select: none;
   user-select: none;
   /* a dark edge around the letters, so that they can be read on anything */
@@ -41,7 +42,7 @@ a { color: inherit; }
 #title, #sound, #out, #next, #words, #skip, #line { position: fixed; }
 #title { left: var(--side); top: var(--top); pointer-events: none; }
 #title h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
-#title p { color: var(--dim); }
+#title p { max-width: 330px; color: var(--dim); text-wrap: balance; }
 #again { pointer-events: auto; color: var(--dim); }
 
 /* ---- the motes. The canvas draws them, these are what a hand or a key can reach ---- */
@@ -56,24 +57,66 @@ a { color: inherit; }
 #home { width: calc(13 * var(--px)); height: calc(13 * var(--px)); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .mote:focus-visible { outline: none; } /* it opens instead */
-#tag { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; }
+#tag { position: fixed; left: 0; top: 0; pointer-events: none; white-space: nowrap; text-align: center; }
+#tag small { display: block; font-size: inherit; color: var(--gold); }
 
 /* ---- in a world ---- */
 #out, #next, #sound, #skip { padding: 4px 8px; margin: -4px -8px; color: var(--ink); }
 #out { left: var(--side); top: var(--top); }
 #next, #skip { right: var(--side); top: var(--top); }
 #sound { right: var(--side); bottom: var(--top); color: var(--dim); }
-#words { left: calc(var(--side) - 8px); right: var(--side); bottom: calc(var(--top) - 4px); pointer-events: none; }
+/* the puzzle: what to do and buttons for help below, and a lamp for every round above */
+#words {
+  left: 50%;
+  bottom: calc(var(--top) - 8px);
+  width: max-content;
+  max-width: min(640px, calc(100vw - 2 * 170px));
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+}
+#words p:empty { display: none; }
+#words p { display: table; margin: 0 auto; padding: 1px 10px; text-wrap: balance; }
+#name, #caption { color: #b9a8b8; }
+#words button { padding: 3px 12px; margin: 4px 2px 0; color: var(--gold); pointer-events: auto; }
+#words button:hover { color: var(--ink); }
 /* on a piece of night, so that they can be read over anything */
-#words span { display: table; }
-#words span, body.in :is(#out, #next, #sound), #skip {
-  background: rgb(7 9 20 / 0.66);
+#words p, #words button, #steps, body.in :is(#out, #next, #sound), #skip {
+  background: rgb(7 9 20 / 0.72);
   text-shadow: none;
 }
-#words span { padding: 0 8px; }
-#words span:empty { display: none; }
-#hint, #caption, #skip { color: #d9cbd3; }
-body.found #out { color: var(--gold); } /* there is something to bring home */
+#steps {
+  position: fixed;
+  top: calc(var(--top) - 4px);
+  left: 50%;
+  display: flex;
+  gap: 10px;
+  padding: 7px 12px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#steps i { /* a lamp that fills up */
+  width: 24px;
+  height: 24px;
+  border: 2px solid #6d6479;
+  border-radius: 50%;
+  background: linear-gradient(to top, var(--gold) var(--full, 0%), transparent var(--full, 0%));
+}
+#steps .now { border-color: var(--ink); }
+#steps .up { animation: up 0.5s steps(6); }
+#steps .down { animation: down 0.4s steps(5); }
+@keyframes up { 30% { transform: scale(1.5); box-shadow: 0 0 0 6px rgb(245 211 145 / 0.5); } }
+@keyframes down { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+#steps .lit { border-color: var(--gold); box-shadow: 0 0 0 3px rgb(245 211 145 / 0.35); }
+#skip { color: #d9cbd3; }
+.short { display: none; }
+body.found #out { /* there is something to bring home */
+  color: var(--night);
+  background: var(--gold);
+  animation: call 1.6s steps(8) infinite;
+}
+@keyframes call { 50% { box-shadow: 0 0 0 7px rgb(245 211 145 / 0.3); } }
+@media (prefers-reduced-motion: reduce) { #out, #steps i { animation: none !important; } }
 :is(#out, #next, #sound, #skip, #again):hover { color: var(--gold); }
 
 #title, #inside > * { transition: opacity 0.6s steps(5); }
@@ -82,8 +125,8 @@ body.in #title, body.ending :is(#title, #sound) { opacity: 0; }
 body.ending :is(#title, #sound) { pointer-events: none; }
 body.in #inside > * { opacity: 1; }
 #sound { transition: opacity 0.6s steps(5); }
-body.quiet #skip, body.in.quiet :is(#out, #next, #sound, #name, #hint):not(:focus-visible) { opacity: 0; }
-#name, #hint, #skip { transition: opacity 0.6s steps(5); }
+body.quiet #skip, body.in.quiet:not(.found) #out:not(:focus-visible), body.in.quiet :is(#next, #sound):not(:focus-visible), body.in.quiet #name { opacity: 0; }
+#skip, #name { transition: opacity 0.6s steps(5); }
 
 /* ---- the words in the ending ---- */
 #line {
@@ -107,9 +150,13 @@ body.quiet #skip, body.in.quiet :is(#out, #next, #sound, #name, #hint):not(:focu
   :root { --side: 18px; --top: 16px; }
   #title h1 { font-size: 33px; line-height: 36px; }
   .long { display: none; }
+  .short { display: inline; }
 }
 @media (max-width: 699px) {
-  #words { bottom: calc(var(--top) + 46px); } /* over the sound button */
+  #words { bottom: calc(var(--top) + 40px); max-width: calc(100vw - 24px); } /* over the sound button */
+  #name { display: none !important; }
+  #steps { top: calc(var(--top) - 2px); gap: 6px; padding: 6px 8px; margin-left: 10px; }
+  #steps i { width: 17px; height: 17px; }
 }
 @media (pointer: coarse) {
   #out, #next, #sound, #skip { padding: 9px 12px; margin: -9px -12px; } /* for a thumb */

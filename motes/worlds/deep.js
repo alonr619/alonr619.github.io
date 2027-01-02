@@ -1,7 +1,6 @@
 // The deep sea, where everything makes its own light. A big jellyfish hangs over the bones of a
-// whale and is the only lamp there is, until you bring yours: the pointer is a submersible's beam.
-// Six others are asleep in the dark. Your light wakes one if it rests on it for a moment, and when
-// all are awake the dark itself opens an eye.
+// whale and sends out one thin ray. Creatures of glass pass it on in the direction they face: turn
+// them until it reaches the great closed eye in the dark.
 //
 // Everything is drawn pixel by pixel. The sea floor is painted once, together with the way each
 // pixel faces, so that light can move over it. The jellyfish is thousands of faint dots on a bell
@@ -13,9 +12,8 @@
   const PULSE = 5.4; // seconds from one beat of the bell to the next
   const LAPPETS = 24; // the scallops along its edge. A thread hangs between each two
   const FLAKES = 900; // of marine snow, in a window of 480 by 300
-  const LAMP_SIZE = 58; // how far your lamp reaches, in art pixels
-  const PATIENCE = 1.5; // seconds your light has to rest on a sleeper
-  const VISITS = [16, 42]; // seconds until the first ribbon of lights passes, and from one to the next
+  const LAMP_SIZE = 52; // how far your lamp reaches, in art pixels
+  const SPEED = 620; // of the ray, in art pixels a second, slow enough to be seen going
 
   // Every colour there is, from dark to light.
   const WATER = [
@@ -39,9 +37,74 @@
 
   const SAND = 1, BONE = 2, ROCK = 3, CORAL = 4;
 
+  // ---- the puzzle -----------------------------------------------------------
+  // East, and on with the clock. A tap on the right of a creature turns it one step on, and on the left one back.
+  const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+
+  // Two boards of squares, for lying and for upright windows: where the jellyfish, the eye, the
+  // small jellyfish and the standing bone are, and who is where in each round, as
+  // [across, down, the way it faces at first, what it is]. Everybody stands exactly in line with
+  // those they can reach. Every round has been walked through in all its positions: there is one way
+  // to do it, in 2, 6 and 9 taps (upright: 2, 7 and 8). In the second, another way stops at the bone.
+  const BOARDS = {
+    wide: {
+      hero: [13.5, 5.8], eye: [30, 7], pal: [4, 3], bone: [[24.2, 17], [23.6, 12], [24.2, 8], [25.8, 4.6]],
+      rounds: [
+        [[20, 8, 0, "angel"], [26, 2, 2, "comb"]],
+        [[10, 11, 5, "angel"], [20, 11, 7, "comb"], [20, 6, 0, "salp"], [24, 2, 2, "fish"], [6, 7, 0, "squid"]],
+        [[23, 5, 1, "angel"], [26, 2, 1, "string"], [34, 2, 5, "salp"], [20, 2, 3, "comb"], [20, 8, 5, "fish"], [4, 8, 0, "squid"]],
+      ],
+    },
+    tall: {
+      hero: [8.2, 6], eye: [12, 20], pal: [15, 2], bone: [[2.2, 30], [3, 25], [4.4, 20.5], [6.6, 17.2]],
+      rounds: [
+        [[2, 13, 1, "angel"], [11, 13, 3, "comb"]],
+        [[5, 16, 6, "angel"], [2, 13, 2, "comb"], [12, 12, 3, "salp"], [2, 2, 2, "fish"], [2, 20, 0, "squid"]],
+        [[2, 14, 2, "angel"], [7, 14, 0, "string"], [15, 6, 4, "salp"], [3, 18, 0, "comb"], [3, 2, 1, "fish"], [14, 14, 2, "squid"]],
+      ],
+    },
+  };
+  const turns = (c) => (c.what === "string" ? 4 : 8); // in how many ways it can lie
+  const leaves = (c, face) => (c.what === "string" ? [face, face + 4] : [face]); // where its light goes
+
+  // What a ray from `c` meets when it leaves it in direction `way`: { hit: one of `crew`, "eye",
+  // "pal", "bone" or null, and how far away in squares }.
+  function meet(board, crew, both, c, way) {
+    const [dx, dy] = WAYS[way];
+    for (let far = 0.5; far < 45; far += 0.25) {
+      const x = c.i + dx * far, y = c.j + dy * far;
+      const hit = crew.find((o) => o !== c && Math.abs(o.i - x) < 0.3 && Math.abs(o.j - y) < 0.3);
+      if (hit) return { hit, far };
+      if (((x - board.eye[0]) / 3.2) ** 2 + ((y - board.eye[1]) / 1.5) ** 2 < 1) return { hit: "eye", far };
+      if (both && Math.hypot(x - board.pal[0], y - board.pal[1]) < 0.9) return { hit: "pal", far };
+      for (let k = 0; k < 30; k++) {
+        const [a, b] = [board.bone[(k / 10) | 0], board.bone[((k / 10) | 0) + 1]];
+        if (Math.hypot(lerp(a[0], b[0], (k % 10) / 10) - x, lerp(a[1], b[1], (k % 10) / 10) - y) < 0.5) return { hit: "bone", far };
+      }
+    }
+    return { hit: null, far: 99 };
+  }
+
+  // Every way to do it, each a Map from a creature to how it has to face.
+  function solve(crew, goals) {
+    const all = [];
+    const go = (todo, turned, got) => {
+      if (goals.every((g) => got.includes(g))) return all.push(turned);
+      const [c, ...rest] = todo;
+      if (!c) return;
+      if (turned.has(c)) return go(rest, turned, got);
+      for (let face = 0; face < turns(c); face++) {
+        const hits = leaves(c, face).map((way) => c.meets[way].hit);
+        go([...hits.filter((o) => o?.meets && !turned.has(o)), ...rest], new Map(turned).set(c, face), [...got, ...hits]);
+      }
+    };
+    go([crew[0]], new Map(), []);
+    return all;
+  }
+
   // ---- the sea floor ------------------------------------------------------
   // For every pixel: what it is, which way it faces, how far forward it is and how pale it is.
-  function paintFloor(w, h, U, tall) {
+  function paintFloor(w, h, U, tall, standing) {
     const n = w * h;
     const floor = {
       kind: new Uint8Array(n), front: new Uint8Array(n), pale: new Float32Array(n),
@@ -160,6 +223,9 @@
     bone([[-22, 23, 6], [-50, 23, 7], [-78, 13, 4], [-103, 2, 0]], (t) => lerp(5, 1.4, t));
     bone([[-10, 9, 15], [-36, 6, 25], [-70, 3, 22], [-103, 1, 3]], (t) => lerp(4.4, 2.2, t), 1.05);
     bone([[-10, 9, -15], [-36, 6, -25], [-70, 3, -22], [-103, 1, -3]], (t) => lerp(4, 2, t), 0.7);
+
+    // One of its jaws stands in the sand, in the way of the light.
+    limb(standing, (t) => lerp(5, 2.2, t) * U, BONE, 1.1);
 
     // Soft corals that have settled on it: little trees, all in one plane like a fan.
     const grow = (x, y, depth, angle, length, thick, far) => {
@@ -517,28 +583,33 @@
   }
 
   // ---- the world -------------------------------------------------------------
-  function open(canvas, { w, h, reduced, done, found }) {
+  function open(canvas, { w, h, reduced, done, from = 0, safe, sing, tell, found }) {
     const pic = screen(canvas);
     const { data } = pic;
     const tall = h > w;
     const U = Math.min(h / 300, w / 250); // sizes are for a window 300 high
     const calm = reduced ? 1.8 : 1;
-    const floor = paintFloor(w, h, U, tall);
-    const { kind, front, pale, nx, ny, nz, z } = floor;
     const r = random(5);
     let now = 0;
 
-    const hero = makeJelly({
-      x: w / 2 - (tall ? 6 : 42) * U, y: h * (tall ? 0.25 : 0.32), size: 63 * U, lean: -0.28, pitch: 0.4,
-      seed: 3, arms: 4, threads: 24, knots: 26,
-    });
+    // The board lies between the words above and the buttons below, and everything else around it.
+    const board = tall ? BOARDS.tall : BOARDS.wide;
+    const room = h - safe.top - safe.bottom;
+    const cell = tall ? Math.min(w / 17.6, room / 26) : Math.min(w / 36.6, room / 13.6, 13.4 * U);
+    const B = cell / 13.3; // how big things on the board are
+    const left = w / 2 - (tall ? 8.5 : 18) * cell;
+    const top = safe.top + (tall ? (room - 25 * cell) * 0.3 : Math.min(14 * U, room - 13.2 * cell));
+    const spot = ([i, j]) => [left + i * cell, top + j * cell];
+
+    const floor = paintFloor(w, h, U, tall, board.bone.map(([i, j], k) => [...spot([i, j]), (k - 6) * 6 * U]));
+    const { kind, front, pale, nx, ny, nz, z } = floor;
+
+    const [bx, by] = spot(board.hero);
+    const hero = makeJelly({ x: bx, y: by, size: 4.5 * cell, lean: -0.28, pitch: 0.4, seed: 3, arms: 4, threads: 24, knots: 26 });
     hero.beat = 0.36; // so that it is open at first, about to beat
-    const others = (tall ? [[0.84, 0.1, 11], [0.1, 0.55, 6], [0.95, 0.4, 5]] : [[0.88, 0.16, 15], [0.05, 0.12, 7], [0.66, 0.09, 6]])
-      .map(([x, y, size], i) =>
-        makeJelly({
-          x: x * w, y: y * h, size: size * U, lean: [0.25, 0.3, -0.35][i], pitch: 0.4, seed: i + 20, arms: 3, threads: 8, knots: 9,
-        })
-      );
+    const others = [[...spot(board.pal), 15 * B], ...(tall ? [[w * 0.95, h * 0.37, 4], [w * 0.5, h * 0.7, 4]] : [[w * 0.03, h * 0.5, 6 * U], [w * 0.97, h * 0.5, 5 * U]])]
+      .map(([x, y, size], i) => makeJelly({ x, y, size, lean: [0.25, 0.3, -0.35][i], pitch: 0.4, seed: i + 20, arms: 3, threads: 8, knots: 9 }));
+    const pal = others[0];
     const jellies = [...others, hero];
 
     // ---- the water ----------------------------------------------------
@@ -580,8 +651,6 @@
           vx: -s * 13 * U, vy: c * 13 * U, turn: -side * 260 * U * U,
         }));
       }
-      // Whoever is awake answers the beat, one after the other.
-      for (const s of sleepers) if (s.up) s.wait = 0.5 + 0.42 * s.turn;
     }
 
     // ---- light ----------------------------------------------------------
@@ -611,32 +680,17 @@
     const fromHero = (a, b) => shine(warm, hero.core[0], hero.core[1] + 14 * U, 74 * U, a, b, 3, true);
     let row = floor.top;
 
-    // Your lamp and the rings of light, for every pixel.
+    // Your lamp, the rings and the rays, for every pixel.
     const beam = new Float32Array(w * h);
     const beamAt = (x, y) => beam[clamp(y | 0, 0, h - 1) * w + clamp(x | 0, 0, w - 1)];
     const lamp = { x: w / 2, y: h / 2, on: 0 };
-    const source = tall ? [w * 1.1, -h * 0.12] : [w * 0.97, -h * 0.3];
     const rings = [];
     function shineLamp() {
       const reach = LAMP_SIZE * Math.max(U, 0.8);
-      const [ox, oy] = source;
-      const long = Math.hypot(lamp.x - ox, lamp.y - oy);
-      const ux = (lamp.x - ox) / long, uy = (lamp.y - oy) / long;
-      const x0 = Math.max(0, Math.floor(Math.min(lamp.x, ox) - reach)), x1 = Math.min(w, Math.ceil(Math.max(lamp.x, ox) + reach));
-      const y1 = Math.min(h, Math.ceil(lamp.y + reach));
-      for (let y = 0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const px = x - ox, py = y - oy;
-          const along = (px * ux + py * uy) / long;
-          const side = 1 - Math.abs(px * uy - py * ux) / (3 + reach * 0.86 * along);
-          let v = 0;
-          const past = ((along - 1) * long) / reach;
-          if (side > 0 && past < 0.95) {
-            v = Math.min(1, side * 2.2) * (past < 0 ? 0.1 + 0.3 * along * along : 0.4 * (1 - past / 0.95));
-          }
+      for (let y = Math.max(0, Math.ceil(lamp.y - reach)); y < Math.min(h, lamp.y + reach); y++) {
+        for (let x = Math.max(0, Math.ceil(lamp.x - reach)); x < Math.min(w, lamp.x + reach); x++) {
           const d = ((x - lamp.x) ** 2 + (y - lamp.y) ** 2) / (reach * reach);
-          if (d < 1) v = Math.max(v, (1 - d) * (1.35 - 0.35 * d));
-          beam[y * w + x] = v * lamp.on;
+          if (d < 1) beam[y * w + x] = lamp.on * (1 - d) * (0.85 - 0.25 * d);
         }
       }
     }
@@ -678,81 +732,374 @@
     };
     const pick = (colours, v) => colours[clamp(v | 0, 0, colours.length - 1)];
 
-    // ---- the six who are asleep -------------------------------------------
-    // `up`: awake. `stir`: how far your light has woken it. `v`: how brightly it glows now.
-    const sleeper = (x, y) => ({ x, y, up: !!done, stir: 0, v: 0, flash: 0, wait: -1, blink: 0, next: 0, turn: 0, since: done ? 60 : 0 });
-    const wormHead = floor.worms[4];
-    const fan = floor.tips.find((t) => t.far === 2);
-    const nook = floor.place([58, 20, 0]); // between the ribs
-    const feathers = sleeper(wormHead.x, wormHead.y - 3);
-    const corals = sleeper(fan.x, fan.y);
-    const squid = Object.assign(sleeper(nook[0], nook[1]), { vx: 0, vy: 0, aim: 0.25, goal: 0, home: [nook[0], nook[1]] });
-    const string = tall ? sleeper(w * 0.13, h * 0.42) : sleeper(w * 0.15, h * 0.42);
-    const medusa = sleeper(others[0].x, others[0].y);
-    const school = tall ? sleeper(w * 0.24, h * 0.7) : sleeper(w * 0.35, h * 0.87);
-    const sleepers = [corals, school, string, medusa, squid, feathers];
-    sleepers.forEach((s, i) => {
-      s.turn = i;
-      s.next = 2.5 + i * 2.3;
-    });
-    const awake = () => sleepers.reduce((n, s) => n + s.up, 0);
+    // ---- those who pass the light on ------------------------------------------
+    // `face`: which of the WAYS it looks. `meets`: what its light comes to in each of them, and
+    // where. `run`: how far its rays have got by now. `v`: how awake it is.
+    let round = done ? 3 : from; // the one being played. 3: all are solved
+    let crew = [];
+    let goals = [];
+    let ways = []; // every way to do this round
+    let got = {}; // what the light has reached: { eye, pal }
+    let settle = 0; // seconds until everybody is in place
+    let part = 0; // of those who are needed, how many stand right, counted along the light
+    let gain = round; // the same as `round`, but growing slowly: how rich the sea is
+    const grown = (at) => smooth(at, at + 0.9, gain);
 
-    function tend(dt) {
-      const reach = Math.max(27 * U, 20);
-      for (const s of sleepers) {
-        s.flash *= Math.exp(-dt / 1.3);
-        s.blink = Math.max(0, s.blink - dt / 1.6);
-        if (s.up) {
-          s.since += dt;
-          s.wait -= dt;
-          if (s.wait < 0 && s.wait > -dt) s.flash = Math.max(s.flash, 0.6);
-          s.v = smooth(0, 2.5, s.since) * (0.5 + 0.5 * s.flash);
-          continue;
-        }
-        // A tiny blink in its sleep shows where to look.
-        s.next -= dt;
-        if (s.next < 0) {
-          s.blink = 1;
-          s.next = 9 + 5 * r();
-        }
-        const near = lamp.on > 0.3 && Math.hypot(lamp.x - s.x, lamp.y - s.y) < reach;
-        s.stir = clamp(s.stir + (near ? dt / PATIENCE : -dt / 7));
-        s.v = Math.max(0.52 * Math.sin(s.blink * Math.PI), s.stir * (0.4 + 0.12 * Math.sin(now * 4)));
-        if (s.stir === 1) {
-          s.up = true;
-          s.flash = 1;
-          ringFrom(s.x, s.y, 0.5);
+    function deal() {
+      const was = crew;
+      const play = board.rounds[Math.min(round, 2)];
+      crew = play.map(([i, j, face, what]) => {
+        const [x, y] = spot([i, j]);
+        const same = was.find((o) => o.what === what);
+        const away = same ? [same.x, same.y] : [x + (x < w / 2 ? -50 : 50), y - 24];
+        return {
+          i, j, face, what, x, y, away, angle: same ? same.angle : 0, start: face, aim: (face * TAU) / 8,
+          run: [0, 0], lit: false, v: same ? same.v : 0, flash: 0, near: 0, arrows: 0, side: 0, seen: same ? 1 : 0, deep: 0, meets: [],
+        };
+      });
+      goals = round < 2 ? ["eye"] : ["eye", "pal"];
+      for (const c of crew) c.meets = WAYS.map((_, way) => reachOf(c, way));
+      ways = solve(crew, goals);
+      got = {};
+      source.run = 0;
+      part = judge();
+      settle = was.length ? 1.1 : 0;
+    }
+    // Where a ray ends in the picture. One that gets lost goes on to the ground or out of the window.
+    function reachOf(c, way) {
+      const { hit, far } = meet(board, crew, goals.length > 1, c, way);
+      const [dx, dy] = WAYS[way];
+      const l = Math.hypot(dx, dy);
+      let long = far * cell * l;
+      if (hit === "eye" || hit === "pal") {
+        const [x, y] = hit === "pal" ? [pal.home[0], pal.home[1]] : [giant.x, giant.y + giant.b * 0.3];
+        long = ((x - c.x) * dx + (y - c.y) * dy) / l;
+      } else if (!hit || hit === "bone") {
+        const to = hit ? long + cell : 2000;
+        for (long = hit ? long - cell : cell; long < to; long++) {
+          const x = Math.round(c.x + (dx / l) * long), y = Math.round(c.y + (dy / l) * long);
+          if (x < 0 || y < 0 || x >= w || y >= h || kind[y * w + x]) break;
         }
       }
-      if (medusa.up) [medusa.x, medusa.y] = others[0].core;
-      others.forEach((o, i) => {
-        o.light = i ? 0.1 + 0.3 * smooth(0, 4, medusa.since - i) : 0.05 + 0.75 * medusa.v;
-        if (!i) o.flash = medusa.flash * 0.6;
-      });
+      return { hit, long, dx: dx / l, dy: dy / l };
     }
 
+    // The light goes from one to the next, and wakes whoever it reaches.
+    const source = { run: 0 };
+    const rays = [];
+    function follow(dt) {
+      const step = SPEED * dt;
+      const lead = (c, n, ray) => {
+        c.run[n] = Math.min(ray.long, c.run[n] + step);
+        rays.push({ x: c.x, y: c.y, dx: ray.dx, dy: ray.dy, run: c.run[n], lost: !ray.hit || ray.hit === "bone", stopped: ray.hit === "bone", ended: c.run[n] === ray.long });
+        return c.run[n] === ray.long ? ray.hit : null;
+      };
+      rays.length = 0;
+      const reached = new Set();
+      const before = got;
+      got = {};
+      if (settle <= 0) {
+        const [x, y] = hero.core, one = crew[0];
+        const long = Math.hypot(one.x - x, one.y - y);
+        source.run = Math.min(long, source.run + step);
+        rays.push({ x, y, dx: (one.x - x) / long, dy: (one.y - y) / long, run: source.run, lost: false });
+        const todo = source.run === long ? [one] : [];
+        one.deep = 0;
+        for (const c of todo) {
+          if (reached.has(c)) continue;
+          reached.add(c);
+          if (!c.lit) {
+            c.lit = true;
+            c.flash = 1;
+            sing?.(c.deep);
+            ringFrom(c.x, c.y, 0.2);
+          }
+          leaves(c, c.face).forEach((way, n) => {
+            const hit = lead(c, n, c.meets[way]);
+            if (!hit || hit === "bone") return;
+            if (!hit.meets) got[hit] = true;
+            else if (!reached.has(hit)) {
+              hit.deep = c.deep + 1;
+              todo.push(hit);
+            }
+          });
+        }
+      }
+      for (const c of crew) {
+        if (reached.has(c)) continue;
+        c.lit = false;
+        c.run[0] = c.run[1] = 0;
+      }
+      for (const g of goals) if (got[g] && !before[g]) sing?.(g === "eye" ? 6 : 7);
+      if (got.pal && !before.pal) pal.flash = 1;
+    }
+
+    // ---- how far it is --------------------------------------------------------
+    // The shortest turn from how it lies to `face`, in steps. Less than 0: back.
+    const steps = (c, face) => ((face - c.face + 8 + turns(c) / 2) % turns(c)) - turns(c) / 2;
+    const tapsOf = (way) => [...way].reduce((sum, [c, face]) => sum + Math.abs(steps(c, face)), 0);
+    // Goes along one way to do it with the light, as far as they stand right.
+    function along(way) {
+      let right = 0, wrong = null;
+      const seen = new Set([crew[0]]);
+      for (const c of seen) {
+        const by = steps(c, way.get(c));
+        if (by) {
+          wrong ??= { c, by };
+          continue;
+        }
+        right++;
+        for (const k of leaves(c, c.face)) if (way.has(c.meets[k].hit)) seen.add(c.meets[k].hit);
+      }
+      return { part: right / way.size, wrong };
+    }
+    const judge = () => Math.max(...ways.map((way) => along(way).part));
+    const nextStep = () => along(ways.reduce((a, b) => (tapsOf(b) < tapsOf(a) ? b : a))).wrong;
+
+    const playing = () => round < 3 && settle <= 0 && won === null;
+    function turn(c, by) {
+      c.face = (c.face + by + 8) % turns(c);
+      c.aim += (by * TAU) / 8;
+      c.run[0] = c.run[1] = 0;
+      const before = part;
+      part = judge();
+      if (part > before) tell?.("good");
+      else if (part < before) tell?.("bad");
+    }
+    const touched = (x, y) => {
+      const near = crew.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a));
+      return playing() && Math.hypot(near.x - x, near.y - y) < Math.max(14, cell * 1.35) ? near : null;
+    };
+    let held = null; // { c, x, y, dragged } while somebody presses on one
+    function handle(pointer, dt) {
+      if (held && !pointer?.down) held = null;
+      if (held && Math.hypot(pointer.x - held.x, pointer.y - held.y) > Math.max(7, cell * 0.7)) held.dragged = true;
+      const { c } = held || {};
+      if (held?.dragged && playing() && Math.hypot(pointer.x - c.x, pointer.y - c.y) > cell * 0.6) {
+        const want = Math.round((Math.atan2(pointer.y - c.y, pointer.x - c.x) / TAU) * 8);
+        const n = turns(c);
+        const by = ((((want - c.face) % n) + n + n / 2) % n) - n / 2;
+        if (by) turn(c, by);
+      }
+      const over = held ? c : pointer && touched(pointer.x, pointer.y);
+      for (const o of crew) {
+        o.near += ((o === over ? 1 : 0) - o.near) * (1 - Math.exp(-dt * 12));
+        o.arrows = o === over ? 1 : Math.max(round ? 0 : 0.5, o.arrows - dt * 1.2); // in the first round they always show
+        if (o === over) o.side = pointer.x < o.x ? -1 : 1;
+      }
+    }
+
+    // ---- the rounds -----------------------------------------------------------
+    let won = null; // seconds since this round was solved
+    function rounds(dt) {
+      gain += clamp(round - gain, -dt * 0.6, dt * 0.6);
+      settle = Math.max(0, settle - dt);
+      if (round === 3) return;
+      if (won === null) {
+        if (settle > 0 || !goals.every((g) => got[g])) return;
+        won = 0;
+        for (const c of crew) c.flash = 1.4;
+        hero.flash = 1;
+        ringFrom(giant.x, giant.y, 0.6);
+        if (round === 2) {
+          round = 3;
+          end = 0;
+        }
+        return;
+      }
+      won += dt;
+      if (won < 1.5) return;
+      won = null;
+      round++;
+      deal();
+    }
+
+    // ---- what they look like ----------------------------------------------------
+    // Glass in the dark, and light when they are awake. Each shape says how deep inside it a point is
+    // (less than 0: outside), with `u` from the tail, -1, to the front, 1, and `v` to the side. `tone`
+    // is how bright it is there.
+    let tone = 0;
+    const BODIES = {
+      angel(u, v, t) { // it flies with two wings
+        const a = Math.abs(v);
+        const body = (u > 0.45 ? 0.34 * Math.sqrt(Math.max(0, 1 - ((u - 0.45) / 0.5) ** 2)) : 0.34 * Math.max(0, (u + 1) / 1.45) ** 0.8) - a;
+        const out = (a - 0.15) / 0.8;
+        const wing = out > 0 && out < 1 ? 0.24 * (1 - out * 0.8) - Math.abs(u - 0.12 + out * (0.3 + 0.28 * Math.sin(t * 2.4))) : -1;
+        tone = body > 0 ? 0.55 + body * 1.5 : 0.4;
+        return Math.max(body, wing);
+      },
+      comb(u, v, t) { // an egg with rows of flickering hairs
+        const half = 0.56 * Math.sqrt(Math.max(0, 1 - (u / 0.97) ** 2));
+        const lane = Math.abs(((v / (half + 0.01) + 1.2) * 2) % 1 - 0.5);
+        tone = lane > 0.28 ? 0.6 + 0.4 * Math.sin(u * 11 - t * 4) : 0.25;
+        return half - Math.abs(v);
+      },
+      salp(u, v) { // a barrel with hoops
+        tone = Math.hypot(u + 0.45, v) < 0.24 ? 1 : Math.sin(u * 15) > 0.2 ? 0.7 : 0.25;
+        return Math.min(0.46 * Math.max(0, 1 - Math.abs(u) ** 5) ** 0.6, 1.6 - Math.abs(u)) - Math.abs(v);
+      },
+      fish(u, v) { // all bones, like an X-ray
+        const body = u > -0.72 && u < 0.96 ? 0.43 * Math.sin((Math.PI * (u + 0.72)) / 1.68) ** 0.8 - Math.abs(v) : -1;
+        const tail = u < -0.5 && u > -1.05 ? 0.1 - Math.abs(Math.abs(v) + (u + 0.5) * 0.75) : -1;
+        tone = Math.abs(v) < 0.07 || body < 0 ? 0.9 : Math.sin(u * 19 + Math.abs(v) * 6) > 0.1 ? 0.6 : 0.2;
+        return Math.max(body, tail);
+      },
+      squid(u, v, t) { // its skin never stays the same
+        const a = Math.abs(v);
+        const bag = u < 0.3 ? 0.33 * Math.sin(Math.min(1, (u + 1.02) / 1.1) * 1.75) : u < 0.62 ? 0.24 : 0;
+        const fin = u > -1 && u < -0.3 ? 0.6 * Math.sin(((u + 1) / 0.7) * Math.PI) ** 0.8 : 0;
+        const arms = u > 0.6 && u < 1.05 && a < 0.27 && Math.sin(v * 32 + Math.sin(u * 6 - t * 2)) > -0.2 ? 0.08 : -1;
+        tone = 0.5 + 0.4 * Math.sin(u * 7 - t * 1.7);
+        return Math.max(bag - a, fin - a, arms);
+      },
+      string(u, v, t) { // a whole colony in a row. Light comes out at both ends
+        const k = clamp(Math.round(u / 0.32), -3, 3);
+        tone = 0.55 + 0.45 * Math.sin(Math.abs(k) * 1.2 - t * 2.2);
+        return Math.max((Math.abs(k) === 3 ? 0.27 : 0.19) - Math.hypot(u - k * 0.32, v), Math.abs(u) < 1 ? 0.05 - Math.abs(v) : -1);
+      },
+    };
+    const COLOURS = { angel: jelly, comb: green, salp: lampish, fish: frill, squid: jelly, string: jelly };
+    const SIZE = Math.max(10, cell * (tall ? 1.24 : 1.38)); // from the middle of one to its front, in art pixels
+    function paintCrew(dt) {
+      const gold = [ember[5], ember[6], ember[7], speck[0], speck[1]]; // the edge of whatever can be turned
+      const told = playing() && helped > 1 ? nextStep()?.c : null;
+      const moving = smooth(1, 0, settle / 1.1);
+      for (const c of crew) {
+        c.angle += (c.aim - c.angle) * (1 - Math.exp(-dt * 16));
+        c.v += ((c.lit ? 1 : 0) - c.v) * (1 - Math.exp(-dt * (c.lit ? 9 : 5)));
+        c.flash *= Math.exp(-dt / 0.6);
+        c.seen = clamp(c.seen + dt * 1.2);
+        const x = lerp(c.away[0], c.x, moving), y = lerp(c.away[1], c.y, moving);
+        const long = SIZE * (c.what === "string" ? 1.2 : 1) * (1 + 0.1 * c.near);
+        const cs = Math.cos(c.angle), sn = Math.sin(c.angle);
+        const colours = COLOURS[c.what];
+        const mine = beamAt(x, y) * (1 - c.v);
+        const edge = playing() && pick(gold, 1.9 + Math.sin(now * 2.1 + c.i) + 2 * c.near + (c === told));
+        const reach = Math.ceil(long * 1.15);
+        for (let py = -reach; py <= reach; py++) {
+          for (let px = -reach; px <= reach; px++) {
+            const deep = BODIES[c.what]((px * cs + py * sn) / long, (py * cs - px * sn) / long, now + c.i) * long;
+            if (deep < 0) continue;
+            const X = Math.round(x) + px, Y = Math.round(y) + py;
+            const dither = BAYER[((Y & 7) << 3) | (X & 7)];
+            if (c.seen < dither) continue;
+            const rim = deep < 1;
+            if (rim && edge) dot(X, Y, edge);
+            else if (c.v > 0.12) dot(X, Y, pick(colours, colours.length * (0.12 + c.v * (0.62 * tone + 0.14 + 0.22 * c.flash)) + (rim ? 1 : 0) + dither - 0.5));
+            else if (!rim && tone > 0.5) dot(X, Y, pick(colours, (c.what === "salp" ? 3.2 : colours.length * 0.27) + mine + dither * 0.9)); // asleep, a little of its colour shows
+            else dot(X, Y, pick(water, (rim ? 8 : 5.4 + tone + dither * 0.6) + mine * 2));
+          }
+        }
+        // Two eyes at the front, and the head of an arrow where its light will go. In the dark too.
+        for (const way of c.what === "string" ? [1, -1] : [1]) {
+          if (c.seen < 1) continue;
+          const at = (u, v) => [x + (u * cs * way - v * sn) * long, y + (u * sn * way + v * cs) * long];
+          for (const v of [-0.2, 0.2]) {
+            const [ex, ey] = at(c.what === "string" ? 0.96 : 0.6, v);
+            for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) dot(ex + a - 0.5, ey + b - 0.5, c.v > 0.5 ? water[0] : green[4]);
+          }
+          if (round === 3) continue;
+          const ahead = c.what === "string" ? 1.48 : 1.55;
+          for (let k = 0; k <= 12; k++) {
+            for (const side of [-1, 1]) {
+              const [X, Y] = at(ahead - (k / 12) * 0.34, (side * k * 0.36) / 12);
+              dot(X, Y, c.v > 0.5 ? speck[0] : green[4]);
+              dot(X + 1, Y, c.v > 0.5 ? speck[0] : green[3]);
+            }
+          }
+        }
+        if (c === told) ringAround(x, y, long * 1.95);
+        else if (playing() && c.arrows > 0.1) for (const side of [-1, 1]) bentArrow(x, y, long * 1.62, side, c.near > 0.3 && side === c.side);
+      }
+    }
+    // Which way a tap on this side turns it.
+    function bentArrow(x, y, size, side, bright) {
+      const ink = bright ? speck[1] : ember[6];
+      for (let a = -0.95; a < 0.1; a += 0.5 / size) dot(x + side * Math.cos(a) * size, y + Math.sin(a) * size, ink);
+      for (const [a, b] of [[-2, -2], [-1, -1], [0, 0], [1, -1], [2, -2]]) dot(x + side * size + a, y + size * 0.1 + b + 1, ink);
+    }
+    // A ring of gold around the one to turn next.
+    function ringAround(x, y, size) {
+      for (let k = 0; k < 72; k++) {
+        const a = (k / 72) * TAU;
+        if (Math.sin(now * 3 - (k / 12) * TAU) > -0.6) dot(x + Math.cos(a) * size, y + Math.sin(a) * size, speck[0]);
+      }
+    }
+
+    // Each ray lights the water, the snow and the bones beside it, and where it gets lost it thins out.
+    let shown = 1; // the rays go out while the eye opens
+    const strength = (ray, s) => shown * (ray.lost ? Math.max(ray.stopped ? 0.8 : 0.22, 1 - s / (170 * U)) : 1);
+    function shineRays() {
+      const lay = (x, y, v) => {
+        x = Math.round(x);
+        y = Math.round(y);
+        if (x >= 0 && y >= 0 && x < w && y < h && v > beam[y * w + x]) beam[y * w + x] = v;
+      };
+      for (const ray of rays) {
+        for (let s = 0; s < ray.run; s++) {
+          const v = strength(ray, s) * 0.8;
+          for (let side = -7; side <= 7; side++) lay(ray.x + ray.dx * s - ray.dy * side, ray.y + ray.dy * s + ray.dx * side, v * (1 - Math.abs(side) / 8));
+        }
+        if (!ray.lost || !ray.ended) continue;
+        const [x, y] = [ray.x + ray.dx * ray.run, ray.y + ray.dy * ray.run];
+        for (let b = -9; b <= 9; b++) for (let a = -9; a <= 9; a++) lay(x + a, y + b, shown * (1 - Math.hypot(a, b) / 9));
+      }
+    }
+    function paintRays() {
+      for (const ray of rays) {
+        const step = 1 / Math.max(Math.abs(ray.dx), Math.abs(ray.dy)); // one pixel further each time
+        const [a, b] = Math.abs(ray.dx) > Math.abs(ray.dy) ? [0, 1] : [1, 0]; // to its side
+        for (let s = 0; s < ray.run; s += step) {
+          const X = Math.round(ray.x + ray.dx * s), Y = Math.round(ray.y + ray.dy * s);
+          const v = strength(ray, s);
+          if (v < BAYER[((Y & 7) << 3) | (X & 7)]) continue;
+          const pulse = (((s - now * 80) % 24) + 24) % 24 < 7; // it can be seen which way it goes
+          dot(X, Y, speck[1]);
+          for (const side of [-1, 1]) {
+            dot(X + a * side, Y + b * side, pulse ? speck[1] : v > 0.6 ? speck[0] : jelly[6]);
+            if (pulse && v > 0.4) dot(X + 2 * a * side, Y + 2 * b * side, jelly[6]);
+          }
+        }
+      }
+    }
+    // In the last round each of the two goals has a ring, which is lit while the light is there.
+    function paintGoals() {
+      pal.light = got.pal || done ? 0.85 : round === 2 ? 0.5 : 0.12;
+      if (round !== 2) return;
+      const ring = (x, y, a, b, lit) => {
+        for (let k = 0; k < 96; k++) {
+          const at = (k / 96) * TAU;
+          if (!lit && (k % 8 > 4)) continue;
+          const [c, s] = [Math.cos(at), Math.sin(at)];
+          behind(x + c * a, y + s * b, lit ? speck[1] : Math.sin(now * 2 - k * 0.2) > 0.3 ? speck[0] : ember[6]);
+          if (lit) behind(x + c * (a + 1), y + s * (b + 1), speck[0]);
+        }
+      };
+      ring(...pal.core, pal.R * 1.6, pal.R * 1.5, got.pal);
+      ring(giant.x, giant.y + giant.b * 0.2, giant.a * 1.16, giant.b * 1.1, got.eye);
+    }
+
+    // ---- the sea around them ------------------------------------------------------
     // Corals: every knot of the little trees is an animal with a green light of its own.
     function paintCorals() {
       for (const tip of floor.tips) {
         const along = Math.sin(now * 1.1 - tip.far * 0.9 + tip.x * 0.05);
-        const v = corals.v * (0.75 + 0.35 * along) * (tip.far > 1 ? 1 : 0.6);
+        const v = grown(0.3) * (0.75 + 0.35 * along) * (tip.far > 1 ? 1 : 0.6);
         const k = Math.floor(v * 6 - 0.6);
         if (k >= 0) dot(tip.x, tip.y, pick(green, k));
         if (k > 2 && tip.far > 2) dot(tip.x, tip.y - 1, green[k - 2]);
       }
     }
 
-    // Worms: red feathers that come out of their tubes. They pull them in again if you rush at them.
-    function worms(dt) {
+    // Worms: red feathers that come out of their tubes after the second round.
+    function worms() {
       for (const o of floor.worms) {
-        const near = lamp.on > 0.3 && Math.hypot(lamp.x - o.x, lamp.y - o.y) < 28 * U && hurry > 26;
-        o.out = clamp(o.out + (near ? -dt * 3 : (feathers.up ? 1.2 : feathers.stir * 0.5) > o.out ? dt * 0.35 : -dt * 0.3));
-        const long = (0.35 + 0.65 * smooth(0, 1, o.out)) * o.long * (feathers.v > 0.05 || o.out > 0.02 ? 1 : 0);
-        const base = 0.6 + feathers.v * 4.6 + haloAt(o.x, o.y) * 2 + beamAt(o.x, o.y) * 2;
-        for (let k = 0; k < long; k++) {
+        const out = smooth(1.1 + 0.03 * o.turn, 2, gain);
+        const base = 0.4 + out * 1.3 + haloAt(o.x, o.y) + beamAt(o.x, o.y) * 2;
+        for (let k = 0; k < o.long * out; k++) {
           const u = k / o.long;
           const bend = Math.sin(now * 0.7 + o.turn + u * 2) * u * 2.2 + u * 1.5;
-          const half = Math.round(2.5 * U * Math.sin(Math.PI * clamp(u * 0.86 + 0.12) ** 0.8) * o.out);
+          const half = Math.round(2.5 * U * Math.sin(Math.PI * clamp(u * 0.86 + 0.12) ** 0.8) * out);
           for (let a = -half; a <= half; a++) {
             // A dark rib in the middle, and light at the tips of the hairs.
             dot(o.x + bend + a, o.y - k, pick(jelly, base + (a === 0 ? -1 : Math.abs(a) === half ? 0.6 : (k & 1) * 0.9 - 0.6) + u));
@@ -761,42 +1108,26 @@
       }
     }
 
-    // Small fish with lanterns. Asleep they hang in the water; awake they dodge a lamp that rushes
-    // at them, and come to look at one that waits.
+    // Small fish with lanterns. They keep away from your lamp and from the others.
     const FISH = ["#..####.", ".#######", "#..o#o.."];
     const shoal = Array.from({ length: 13 }, (_, i) => ({
-      x: school.x + (r() - 0.5) * 44 * U, y: school.y + (r() - 0.5) * 22 * U, vx: 0, vy: 0, face: 1, turn: r() * TAU,
-      wide: (i % 4 === 3 ? 5 : 8) * Math.min(1, U * 1.1),
+      x: w * (0.5 + 0.2 * r()), y: h * (0.78 + 0.08 * r()), vx: 0, vy: 0, face: 1, turn: r() * TAU, wide: (i % 4 === 3 ? 5 : 8) * Math.min(1, U * 1.1),
     }));
-    let hurry = 0; // how fast the lamp has been moving
     function fish(dt) {
-      const up = school.up;
-      const gx = up ? w * (0.56 + 0.3 * Math.sin(now * 0.045 + 0.6)) : school.x;
-      const gy = up ? h * (0.66 + 0.1 * Math.sin(now * 0.083 + 1)) : school.y;
+      const gx = w * (0.56 + 0.3 * Math.sin(now * 0.045 + 0.6)), gy = h * (0.78 + 0.05 * Math.sin(now * 0.083 + 1));
       for (const f of shoal) {
-        let ax = (gx + 26 * U * Math.sin(f.turn + now * (up ? 0.21 : 0.02)) - f.x) * (up ? 0.16 : 0.05);
-        let ay = (gy + 14 * U * Math.sin(f.turn * 3 + now * (up ? 0.27 : 0.03)) - f.y) * (up ? 0.2 : 0.05);
-        for (const o of shoal) {
-          const dx = f.x - o.x, dy = f.y - o.y;
+        let ax = (gx + 26 * U * Math.sin(f.turn + now * 0.21) - f.x) * 0.16;
+        let ay = (gy + 12 * U * Math.sin(f.turn * 3 + now * 0.27) - f.y) * 0.2;
+        const shy = (x, y, far, much) => {
+          const dx = f.x - x, dy = f.y - y;
           const d = dx * dx + dy * dy * 3;
-          if (o !== f && d < 200) {
-            ax += (dx / (d + 8)) * 22;
-            ay += (dy / (d + 8)) * 22;
-          }
-        }
-        if (up && lamp.on > 0.2) {
-          const dx = f.x - lamp.x, dy = f.y - lamp.y;
-          const d = Math.hypot(dx, dy) + 1;
-          const shy = clamp(hurry / 60);
-          if (d < 75 * U) {
-            const push = shy > 0.25 ? 170 * shy * (1 - d / (75 * U)) : 20 * (d < 20 * U ? 1 : -1);
-            ax += (dx / d) * push;
-            ay += (dy / d) * push;
-          } else if (shy < 0.2 && d < 190 * U) {
-            ax -= (dx / d) * 9;
-            ay -= (dy / d) * 9;
-          }
-        }
+          if (d === 0 || d > far * far) return;
+          ax += (dx / (d + 8)) * much;
+          ay += (dy / (d + 8)) * much;
+        };
+        for (const o of shoal) shy(o.x, o.y, 14, 22);
+        for (const c of crew) shy(c.x, c.y, 30 * U, 260);
+        if (lamp.on > 0.2) shy(lamp.x, lamp.y, 60 * U, 900);
         if (kind[clamp((f.y + 12 * U) | 0, 0, h - 1) * w + clamp(f.x | 0, 0, w - 1)] === SAND || f.y > h - 12) ay -= 30;
         f.vx += (ax - f.vx * 0.7) * dt;
         f.vy += (ay - f.vy * 1.4) * dt;
@@ -812,7 +1143,7 @@
         const mine = beamAt(f.x, f.y), its = haloAt(f.x, f.y);
         const body = mine > 0.12 ? pick(lampish, Math.min(7, 2 + mine * 6)) : pick(ember, Math.min(5, 1 + its * 8));
         const under = mine > 0.12 ? pick(lampish, Math.min(5, 1 + mine * 4)) : pick(ember, Math.min(3, 1 + its * 5));
-        const v = school.v * 5 + (up && Math.sin(now * 0.6 + f.turn) > 0.4 ? 0.6 : 0);
+        const v = grown(0.8) * 3 + (Math.sin(now * 0.6 + f.turn) > 0.4 ? 0.6 : 0);
         const lantern = v < 0.6 ? under : pick(green, v);
         const wide = Math.max(2, Math.round(f.wide * (0.3 + 0.7 * Math.abs(f.face))));
         for (let b = 0; b < 3; b++) {
@@ -825,125 +1156,10 @@
       }
     }
 
-    // A siphonophore: a colony like a string of lanterns. Asleep it is rolled up; awake the first
-    // one swims and pulls the others along behind it.
-    const lanterns = chain(tall ? 48 : 64, (tall ? 48 : 64) * 4.2 * U);
-    for (let i = 0; i < lanterns.count; i++) {
-      const a = i * 0.42;
-      const far = (2 + i * 0.22) * U;
-      lanterns.x[i] = string.x + Math.cos(a) * far * 1.15;
-      lanterns.y[i] = string.y + Math.sin(a) * far;
-    }
-    let heading = 2.2;
-    function siphonophore(dt) {
-      const { x, y, count } = lanterns;
-      if (string.up) {
-        const gx = w * (0.3 + 0.27 * Math.sin(now * 0.05 + 2.4)), gy = h * (0.42 + 0.34 * Math.sin(now * 0.037 + 0.5));
-        const want = Math.atan2(gy - y[0], gx - x[0]) + 0.9 * Math.sin(now * 0.33);
-        heading += clamp(((want - heading + Math.PI * 5) % TAU) - Math.PI, -1, 1) * dt * 0.6;
-        const speed = 15 * U * smooth(0.5, 5, string.since) / calm;
-        x[0] += Math.cos(heading) * speed * dt;
-        y[0] += Math.sin(heading) * speed * dt;
-        for (let i = 1; i < count; i++) {
-          tie(lanterns, i);
-          flow(x[i], y[i], out);
-          x[i] += out[0] * dt * 0.22;
-          y[i] += out[1] * dt * 0.22;
-        }
-      }
-      const v = string.v;
-      for (let i = count - 1; i >= 0; i--) {
-        const mine = beamAt(x[i], y[i]);
-        const wave = 0.5 + 0.5 * Math.sin(i * 0.3 - now * 1.5);
-        const k = v * (8.6 + 4 * wave) - (i / count) * 0.8;
-        const stem = k > 1.5 ? jelly[k > 5 ? 3 : 2] : mine > 0.1 ? pick(lampish, 1.4 + mine * 4) : 0;
-        if (stem) {
-          behind(x[i], y[i], stem);
-          if (i) behind((x[i] + x[i - 1]) / 2, (y[i] + y[i - 1]) / 2, stem);
-        }
-        if (i % 3) continue;
-        const long = string.up ? 3 + ((i * 7) % 5) : 0;
-        for (let q = 1; q <= long; q++) {
-          if (q % 2 && k > 2.4) behind(x[i] + Math.sin(now * 0.8 + i + q * 0.4) * 0.8, y[i] + q + 1, frill[q > 4 ? 0 : 1]);
-        }
-        if (k > 0.9) {
-          // Each is a small bell: a bright top, and a dimmer skirt under it.
-          const first = i < 4;
-          for (let a = -1; a <= 1; a++) {
-            behind(x[i] + a, y[i], first ? pick(green, k * 0.7 - (a ? 1 : 0)) : pick(jelly, k + (a ? -0.6 : 1.4)));
-            if (string.up) behind(x[i] + a, y[i] + 1, first ? green[1] : pick(jelly, k * (a ? 0.4 : 0.7)));
-          }
-        }
-      }
-    }
-
-    // A squid that hides between the ribs. Its skin is a picture that never stays the same.
-    function paintSquid(dt) {
-      const s = squid;
-      if (s.up) {
-        const t = s.since;
-        // It hangs still, then lets itself be pushed to another place by one jet of water.
-        s.goal -= dt;
-        if (s.goal < 0) {
-          s.goal = 7 + 5 * r();
-          s.home = [w * (tall ? 0.45 + 0.45 * r() : 0.6 + 0.3 * r()), h * (tall ? 0.64 + 0.1 * r() : 0.56 + 0.14 * r())];
-        }
-        const far = Math.hypot(s.home[0] - s.x, s.home[1] - s.y);
-        const jet = Math.max(0, Math.sin(now * 1.9)) ** 3 * smooth(0, 2, t) * Math.min(1, far / 30) * 34;
-        s.vx += (((s.home[0] - s.x) / (far + 1)) * jet - s.vx * 0.9) * dt;
-        s.vy += (((s.home[1] - s.y) / (far + 1)) * jet + Math.sin(now * 0.7) * 1.4 - s.vy * 0.9) * dt;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.aim += clamp((Math.abs(s.vx) > 1.5 ? Math.sign(s.vx) : Math.sign(s.aim)) - s.aim, -dt, dt);
-      }
-      // It swims with its tail first: `aim` 1 is tail to the right.
-      const side = Math.abs(s.aim) < 0.3 ? 0.3 * (Math.sign(s.aim) || 1) : s.aim;
-      const long = 26 * U;
-      const tilt = clamp(s.vy * 0.05 - 0.12, -0.5, 0.5);
-      const reach = Math.ceil(long * 1.1);
-      const mode = (now / 6) % 3; // stripes, then spots, then a blush
-      for (let py = -reach; py <= reach; py++) {
-        for (let px = -reach; px <= reach; px++) {
-          const X = Math.round(s.x) + px, Y = Math.round(s.y) + py;
-          if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
-          const i = Y * w + X;
-          if (s.up ? front[i] : z[i] > nook[2] + 2) continue;
-          const a = px / side;
-          const u = 0.42 - (a * Math.cos(tilt) + py * Math.sin(tilt)) / long; // 0 at the tail, 1 where the arms begin
-          const v = (py * Math.cos(tilt) - a * Math.sin(tilt)) / long;
-          if (u < -0.02 || u > 1.55) continue;
-          let half;
-          if (u < 0.7) half = 0.155 * Math.sin(Math.min(1, u / 0.62 + 0.04) * 1.75);
-          else if (u < 0.95) half = 0.1 + 0.03 * Math.sin((u - 0.7) * 12);
-          else half = 0;
-          const fin = u < 0.4 ? 0.3 * Math.sin((u / 0.4) * Math.PI) ** 0.8 + 0.02 * Math.sin(u * 30 - now * 3) : 0;
-          let tone = -1;
-          if (Math.abs(v) < half) tone = 0.75 - (v / half) * 0.35;
-          else if (Math.abs(v) < fin) tone = 0.35;
-          else if (u >= 0.95) {
-            // Eight arms, held together like a brush.
-            const wave = Math.sin(u * 7 - now * 1.6) * 0.03 * (u - 0.9) * 4;
-            const lane = (v - wave) / (0.05 + (u - 0.95) * 0.12);
-            if (Math.abs(lane) < 1.6 && Math.abs(lane * 1.5 - Math.round(lane * 1.5)) < 0.3 && u < 1.5 - Math.abs(lane) * 0.12) tone = 0.5;
-          }
-          if (tone < 0) continue;
-          const eye = Math.hypot((u - 0.83) * long, (v + 0.01) * long);
-          const mine = beam[i];
-          let skin;
-          if (mode < 1) skin = Math.sin(u * 13 - now * 1.7);
-          else if (mode < 2) skin = noise(u * 7, v * 9 + 3, now * 0.35) * 2.4;
-          else skin = Math.sin(now * 0.9 - u * 2);
-          const k = s.v * (3.6 + 2.6 * skin + 3 * tone) + tone * haloAt(X, Y) * 3;
-          if (eye < 1.9 * U) data[i] = eye < 0.9 ? water[0] : s.v > 0.15 ? speck[0] : mine > 0.2 ? lampish[6] : ember[2];
-          else if (k > 1.2 || s.up) data[i] = pick(jelly, Math.min(8, k + mine * 2));
-          else data[i] = mine > 0.1 ? pick(lampish, mine * 5.2 * tone + 0.6) : ember[1];
-        }
-      }
-    }
-
-    // ---- the seventh ------------------------------------------------------
-    // The dark on the right is somebody. The skin around the eye is folds, seen only in light.
-    const giant = { x: w * (tall ? 0.68 : 0.79), y: h * (tall ? 0.6 : 0.39), a: 45 * U, b: 25 * U, open: 0, lookX: 0, lookY: 0 };
+    // ---- the eye --------------------------------------------------------------
+    // The dark is somebody. The skin around the eye is folds, seen only in light.
+    const [gx, gy] = spot(board.eye);
+    const giant = { x: gx, y: gy, a: 45 * B, b: 25 * B, open: 0, lookX: 0, lookY: 0 };
     const SKIN = Math.ceil(128 * U);
     const folds = new Float32Array((2 * SKIN) ** 2);
     const fade = new Float32Array((2 * SKIN) ** 2);
@@ -964,39 +1180,37 @@
     const eyeAt = (x, y) => (giant.open > 0.05 ? giant.open * 0.8 * clamp(1.15 - Math.hypot(x - giant.x, y - giant.y) / (170 * U)) : 0);
 
     let light = done ? null : { x: giant.x, y: giant.y, much: 0 }; // the lost one
-    let end = null; // seconds since everybody was awake
-    let nextPeek = 24;
+    let end = null; // seconds since the last round was solved
+    let nextPeek = 14;
     function paintGiant(dt) {
       const g = giant;
-      if (!light) {
+      if (end === null && !light) {
         // Later it opens the eye halfway now and then, and looks who is there.
-        if (end === null) {
-          nextPeek -= dt;
-          if (nextPeek < -9) nextPeek = 50;
-          g.open = 0.62 * smooth(0, -2, nextPeek) * smooth(-9, -6.5, nextPeek);
-        }
+        nextPeek -= dt;
+        if (nextPeek < -9) nextPeek = 40;
+        g.open = 0.62 * smooth(0, -2, nextPeek) * smooth(-9, -6.5, nextPeek);
       } else if (end === null) {
-        // Closed, but it leaks. It moves if you light it, more so the more of them are awake.
-        const near = lamp.on > 0.3 && Math.hypot(lamp.x - g.x, lamp.y - g.y) < 40 * U;
-        g.open += ((near ? 0.03 + 0.025 * awake() : 0) - g.open) * (1 - Math.exp(-dt * 0.9));
+        // Closed, but it stirs when the ray arrives, a little more in every round.
+        const want = won !== null ? 0.16 + 0.12 * round : got.eye ? 0.07 : 0;
+        g.open += (want - g.open) * (1 - Math.exp(-dt * 4));
       }
       const [tx, ty] = lamp.on > 0.3 ? [lamp.x - g.x, lamp.y - g.y] : [hero.core[0] - g.x, hero.core[1] - g.y];
       const far = Math.hypot(tx, ty) + 30 * U;
-      g.lookX += ((tx / far) * 11 * U - g.lookX) * (1 - Math.exp(-dt * 1.6));
-      g.lookY += ((ty / far) * 5 * U - g.lookY) * (1 - Math.exp(-dt * 1.6));
+      g.lookX += ((tx / far) * 11 * B - g.lookX) * (1 - Math.exp(-dt * 1.6));
+      g.lookY += ((ty / far) * 5 * B - g.lookY) * (1 - Math.exp(-dt * 1.6));
 
       const { open, a, b } = g;
       const ex = Math.round(g.x), ey = Math.round(g.y);
-      const leak = light && end === null ? Math.max(0, Math.sin(now * 0.5 - 0.6)) ** 1.5 * 0.8 + open * 5 : 0;
+      const asleep = end === null;
+      const leak = asleep ? (light ? 0.95 + 0.2 * Math.sin(now * 1.6) : 0.6) + open * 3 : 0; // without the lost light it only shines back
+      const around = Math.max(open, 0.4 + 0.05 * Math.sin(now * 1.6)); // light on the skin
       for (let x = -SKIN; x < SKIN; x++) {
         const bow = Math.max(0, 1 - (x / a) ** 2);
         lids[0][x + SKIN] = b * 0.42 * bow - open * b * 1.12 * bow ** 0.75;
         lids[1][x + SKIN] = b * 0.42 * bow + open * b * 0.6 * bow ** 0.8;
       }
-      // While it sleeps in the dark there is only the line between its lids to paint.
-      const [wide, high] = open > 0.02 || lamp.on > 0.02 || rings.length ? [SKIN, SKIN] : [a, b];
-      for (let y = Math.max(-high | 0, -ey); y < Math.min(high, h - ey); y++) {
-        for (let x = Math.max(-wide | 0, -ex); x < Math.min(wide, w - ex); x++) {
+      for (let y = Math.max(-SKIN, -ey); y < Math.min(SKIN, h - ey); y++) {
+        for (let x = Math.max(-SKIN, -ex); x < Math.min(SKIN, w - ex); x++) {
           const i = (y + ey) * w + x + ex;
           if (kind[i]) continue;
           const j = (y + SKIN) * 2 * SKIN + x + SKIN;
@@ -1005,29 +1219,26 @@
             const top = lids[0][x + SKIN], low = lids[1][x + SKIN];
             const bow = 1 - (x / a) ** 2;
             if (y > top && y < low) {
-              data[i] = eyeball(x - g.lookX, y - g.lookY - b * 0.08, y - top, low - y, dither);
+              // A narrow slit shows only the light behind it.
+              if (light && 1 - smooth(0.2, 0.5, open) > dither) data[i] = pick(jelly, 6.2 + 3 * bow);
+              else data[i] = eyeball(x - g.lookX, y - g.lookY - b * 0.08, y - top, low - y, dither);
               continue;
             }
             if (open > 0.02 && y > top - 1.6 && y < low + 1.2) {
-              data[i] = pick(jelly, 3 + open * 4.6 * bow);
+              data[i] = pick(jelly, (got.eye ? 5 : 3) + Math.min(1, open * 2) * 4.6 * bow);
               continue;
             }
             if (leak && Math.abs(y - top) < 0.7) {
-              const k = leak * bow ** 5 * 7 - 2.4 * Math.abs(Math.sin(x * 1.7));
-              if (k > 1) {
-                data[i] = k > 5.4 ? speck[0] : pick(jelly, k + 1);
-                continue;
-              }
+              const k = leak * (0.45 + 0.55 * bow) * 7.5 - 1.6 * Math.abs(Math.sin(x * 1.7));
+              data[i] = k > 5.2 ? speck[0] : pick(jelly, k + 1);
+              continue;
             }
           }
-          const lit = open * fade[j] * folds[j];
-          if (lit > 0.02) {
-            const k = (lit * 7.4 + dither) | 0;
-            if (k > 1) data[i] = ember[k > 7 ? 7 : k];
-          }
+          const k = (around * fade[j] * folds[j] * 7.4 + dither) | 0;
+          if (k > 1) data[i] = ember[k > 7 ? 7 : k];
           // In your lamp it is only a grain in the water.
           const mine = beam[i] * fade[j];
-          if (mine > 0.1) {
+          if (mine > 0.1 && k < 2) {
             const v = murk[i] + haloAt(x + ex, y + ey) * 0.82 + beam[i] * 0.42 + (folds[j] - 0.62) * mine * 0.5;
             data[i] = pick(water, v * 8 + dither);
           }
@@ -1070,24 +1281,19 @@
       for (const [a, b] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) dot(x + a, y + b, speck[1]);
     }
 
-    // Everybody is awake: one beat together, then it gets quiet, and the eye opens.
+    // All three rounds are solved: it gets quiet, and the eye opens.
+    const hush = () => (end === null ? 0 : smooth(0.8, 2.4, end) * (1 - smooth(8, 12, end)));
     function finale(dt) {
-      if (end === null) {
-        if (!light || awake() < sleepers.length || sleepers.some((s) => s.since < 1.5)) return;
-        end = 0;
-        for (const s of [...sleepers, ...jellies]) s.flash = 1;
-        ringFrom(hero.core[0], hero.core[1], 0.9);
-      }
+      if (end === null) return;
       end += dt;
-      giant.open = Math.max(0.06 * smooth(0.6, 1.4, end), smooth(1.6, 4.4, end)) * (1 - smooth(8.8, 12, end));
+      giant.open = Math.max(0.16 * smooth(0, 0.8, end), smooth(1.4, 4.2, end)) * (1 - smooth(8.8, 12, end));
       if (light) {
         // It lies deep in the eye, comes up out of it, and is let go.
-        const up = smooth(4.7, 7.2, end);
+        const up = smooth(4.5, 7, end);
         light.much = up;
-        const [tx, ty] = [lerp(giant.x, w / 2, 0.48), giant.y + 14 * U];
-        light.x = lerp(giant.x + giant.lookX * 1.25, tx, up);
-        light.y = lerp(giant.y + giant.lookY * 1.25 + giant.b * 0.07, ty, up) - Math.sin(up * Math.PI) * 16 * U;
-        if (end > 7.6) {
+        light.x = lerp(giant.x + giant.lookX * 1.25, lerp(giant.x, w / 2, 0.48), up);
+        light.y = lerp(giant.y + giant.lookY * 1.25 + giant.b * 0.07, giant.y + 14 * U, up) - Math.sin(up * Math.PI) * 16 * U;
+        if (end > 7.4) {
           found?.(light.x, light.y);
           light = null;
         }
@@ -1097,7 +1303,6 @@
         nextPeek = 40;
       }
     }
-    const hush = () => (end === null ? 0 : smooth(1, 2.6, end) * (1 - smooth(8, 12, end)));
 
     // ---- small things -------------------------------------------------------
     const flakes = Array.from({ length: Math.round((FLAKES * w * h) / 144000) }, () => {
@@ -1128,7 +1333,7 @@
     }
 
     // Lights far out in the black. They answer a ring, each in its own time, and now and then one
-    // shows itself for no reason. The more of the others are awake, the more there are.
+    // shows itself for no reason. There are more of them after every round.
     const SHAPES = [[[0, 0]], [[0, 0], [2, 0], [4, 0]], [[0, 0], [1, -1], [2, -1], [3, 0]], [[0, 0], [0, 2]], [[0, 0], [2, 1], [4, 1], [6, 0]]];
     const eyes = Array.from({ length: Math.round((56 * w * h) / 144000) }, () => {
       let x, y;
@@ -1137,7 +1342,7 @@
       return { x, y, shape: SHAPES[(r() * SHAPES.length) | 0], warm: r() < 0.25, wait: 2 + r() * 50, v: 0, to: 0, near: 0.45 + 0.55 * r() };
     });
     function farLights(dt) {
-      const many = eyes.length * (0.35 + (0.65 * awake()) / sleepers.length);
+      const many = eyes.length * (0.15 + 0.28 * gain);
       for (let i = 0; i < many; i++) {
         const e = eyes[i];
         e.wait -= dt;
@@ -1151,16 +1356,7 @@
         if (k < 0) continue;
         for (const [a, b] of e.shape) behind(e.x + a, e.y + b, e.warm ? jelly[Math.min(8, k + 3)] : green[Math.min(4, k)]);
       }
-      // Something long and thin goes by behind everything, seen only by its row of lamps.
-      const since = (now - VISITS[0]) % VISITS[1];
-      if (now < VISITS[0] || since > 34) return;
-      for (let k = 0; k < 20; k++) {
-        const x = w + 20 - since * 18 * U - since * w * 0.012 + k * 6 * U;
-        const y = h * 0.55 + Math.sin(k * 0.34 + now * 1.1) * 5 * U + Math.sin(now * 0.2) * 18 * U;
-        behind(x, y, k ? green[(k + ((now * 1.4) | 0)) % 6 ? 1 : 2] : jelly[6]);
-      }
     }
-
     // Sparks of plankton where the lamp stirs the water.
     const sparks = Array.from({ length: 110 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, age: 9, life: 1 }));
     let next = 0;
@@ -1181,7 +1377,6 @@
         if (v > 0.6) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) dot(s.x + a, s.y + b, green[1]);
       }
     }
-
     // What comes out of the vent: slow dark billows, a little lighter on the side of the jelly.
     const LONG = 34; // seconds one of them lives
     const puffs = Array.from({ length: 34 }, (_, i) => ({ age: (i * LONG) / 34, seed: r() * 9, side: (r() - 0.5) * 0.9 }));
@@ -1207,7 +1402,6 @@
         }
       }
     }
-
     // ---- putting it on the picture --------------------------------------------
     const sum = new Float32Array(w * h);
     const lace = new Float32Array(w * h);
@@ -1237,14 +1431,14 @@
     function paintWater() {
       const [cx, cy] = hero.core;
       const deepest = water.length - 1;
-      const lit = lamp.on > 0.01 || rings.length > 0;
-      const at = lamp.on > 0.01 || !rings.length ? lamp : rings[rings.length - 1];
+            const at = lamp.on > 0.01 ? lamp : { x: cx, y: cy };
       const open = giant.open;
+      const bones = 0.7 + 0.17 * gain; // after every round the light gets a little further
       for (let y = 0; y < h; y++) {
         const b = (y & 7) << 3;
         const dy2 = (y - cy) * (y - cy) * 0.9;
         for (let x = 0, i = y * w; x < w; x++, i++) {
-          const mine = lit ? beam[i] : 0;
+          const mine = beam[i];
           if (kind[i] === 0) {
             const d = ((x - cx) * (x - cx) + dy2) * perStep;
             const v = murk[i] + (d < STEPS ? halo[d | 0] * 0.82 * glow : 0) + mine * 0.42;
@@ -1252,7 +1446,7 @@
             data[i] = water[k > deepest ? deepest : k];
             continue;
           }
-          const v = warm[i] * glow + fromEye[i] * open;
+          const v = warm[i] * glow * bones + fromEye[i] * open;
           const dither = CRISP[b + (x & 7)];
           if (mine > 0.02) {
             const dx = at.x - x, dy = at.y - y, dz = 44 * U;
@@ -1279,12 +1473,20 @@
       for (const j of jellies) j.step(now, 0.05, flow, calm);
     }
     now = 0;
-    if (done) {
-      for (const o of floor.worms) o.out = 1;
-      for (let i = 0; i < 500; i++) siphonophore(0.05);
-    }
     fromHero(floor.top, h);
+    deal();
+    for (const c of crew) [c.seen, c.angle] = [1, c.aim];
+    if (done) for (const [c, face] of ways[0]) [c.face, c.angle] = [face, (c.aim = (face * TAU) / 8)];
 
+    // ---- what the page asks ---------------------------------------------------------
+    let helped = 0;
+    const HELP = [
+      ["turn the creatures, lead the light to the eye", "tap the left or the right of one to turn it that way"],
+      ["lead the light around the bone to the eye", "follow the ray to where it gets lost. you can drag them round too"],
+      ["light both at once: the eye and the small jellyfish", "the long one shines from both ends, one end for each ring"],
+    ];
+    const NAMES = { angel: "one with wings", comb: "green one", salp: "striped one", fish: "little fish", squid: "squid", string: "long one" };
+    const TIMES = ["", "once", "twice", "three times", "four times"];
     return {
       frame(t, dt, pointer) {
         now = t;
@@ -1293,18 +1495,13 @@
         for (const j of jellies) j.step(t, dt, flow, calm);
         finale(dt);
         const quiet = hush();
+        shown = 1 - quiet;
         hero.light = 1 - 0.55 * quiet;
-        glow = (0.88 + 0.2 * squeeze(hero.beat - 0.08) + 0.03 * awake()) * (1 + hero.flash * 0.35) * (1 - 0.5 * quiet);
+        glow = (0.84 + 0.2 * squeeze(hero.beat - 0.08) + 0.06 * gain) * (1 + hero.flash * 0.35) * (1 - 0.5 * quiet);
 
-        // The lamp is heavy: it follows a moment later.
-        const speed = pointer ? Math.hypot(pointer.dx, pointer.dy) / Math.max(dt, 0.008) : 0;
-        hurry += (speed - hurry) * (1 - Math.exp(-dt * (speed > hurry ? 8 : 1.5)));
         if (pointer) {
-          if (lamp.on < 0.03) [lamp.x, lamp.y] = [pointer.x, pointer.y];
-          const k = 1 - Math.exp(-dt * 11);
-          lamp.x += (pointer.x - lamp.x) * k;
-          lamp.y += (pointer.y - lamp.y) * k;
-          for (let n = Math.min(30, Math.hypot(pointer.dx, pointer.dy)) * 0.16 + r(); n > 1; n--) {
+          [lamp.x, lamp.y] = [pointer.x, pointer.y];
+          for (let n = Math.min(30, Math.hypot(pointer.dx, pointer.dy)) * 0.12 + r(); n > 1; n--) {
             const back = r(), a = r() * TAU, far = r() * 20 * U;
             spark(
               pointer.x - pointer.dx * back + Math.cos(a) * far, pointer.y - pointer.dy * back + Math.sin(a) * far,
@@ -1313,6 +1510,9 @@
           }
         }
         lamp.on = clamp(lamp.on + (pointer ? dt * 4 : -dt * 0.9));
+        handle(pointer, dt);
+        follow(dt);
+        rounds(dt);
 
         beam.fill(0);
         if (lamp.on > 0.01) shineLamp();
@@ -1321,17 +1521,14 @@
           ring.age += dt;
           const after = ringSize(ring.age);
           shineRing(ring);
-          const heard = (x, y) => {
-            const d = Math.hypot(x - ring.x, y - ring.y);
-            return d >= before && d < after;
-          };
-          for (const e of eyes) if (heard(e.x, e.y)) e.wait = 0.1 + r() * 1.3;
-          for (const s of sleepers) if (heard(s.x, s.y)) s[s.up ? "flash" : "blink"] = 1;
-          if (heard(...hero.core)) hero.flash = Math.max(hero.flash, ring.much);
+          for (const e of eyes) {
+            const d = Math.hypot(e.x - ring.x, e.y - ring.y);
+            if (d >= before && d < after) e.wait = 0.1 + r() * 1.3;
+          }
         }
         if (rings.length && rings[0].age > 5) rings.shift();
-        tend(dt);
-
+        shineRays();
+        others[1].light = others[2].light = 0.08 + 0.1 * gain;
         for (let i = 0; i < 5; i++) {
           fromHero(row, row + 1);
           row = row + 1 < h ? row + 1 : floor.top;
@@ -1340,35 +1537,51 @@
         paintWater();
         paintGiant(dt);
         farLights(slow);
+        paintGoals();
         for (const o of others) {
           o.draw(sum, lace, w, h, t);
           develop(o.box, true);
         }
-        siphonophore(dt);
         smoke(slow);
         paintCorals();
-        if (!squid.up) paintSquid(dt);
         snow(slow);
         hero.draw(sum, lace, w, h, t);
         develop(hero.box, false);
-        if (squid.up) paintSquid(dt);
         fish(dt);
-        worms(dt);
+        worms();
+        paintRays();
+        paintCrew(dt);
         plankton(dt);
-        if (light && end !== null && end > 2) paintLight(light.x, light.y, light.much);
+        if (light && end !== null && end > 1.8) paintLight(light.x, light.y, light.much);
         pic.show();
       },
       press(x, y) {
-        ringFrom(x, y, 0.95);
+        const c = touched(x, y);
+        if (!c) return ringFrom(x, y, 0.45);
+        held = { c, x, y, dragged: false };
+        turn(c, x < c.x ? -1 : 1);
+      },
+      goal: () => ({ round, of: 3, part: won !== null || round === 3 ? 1 : part }),
+      help(level) {
+        helped = level;
+        if (round > 2 || won !== null) return "";
+        if (level < 2) return HELP[round][level];
+        const next = playing() && nextStep();
+        return next ? `tap the ${NAMES[next.c.what]} ${TIMES[Math.abs(next.by)]}, on the ${next.by < 0 ? "left" : "right"}` : HELP[round][0];
+      },
+      demo() {
+        const next = playing() && nextStep();
+        if (!next) return null;
+        const x = next.c.x + Math.sign(next.by) * SIZE * 0.5, { y } = next.c;
+        const way = [[x + 24, y + 22], [x, y + 3]];
+        for (let n = 0; n < Math.abs(next.by); n++) way.push([x, y + 1, true], [x, y + 1, false], [x + 1, y + 6]);
+        return way;
+      },
+      again() {
+        for (const c of crew) turn(c, steps(c, c.start));
       },
     };
   }
 
-  MOTES.add({
-    id: "deep",
-    title: "where the light runs out",
-    hint: "stay a little, the dark is only asleep",
-    glow: "#ffa78f",
-    open,
-  });
+  MOTES.add({ id: "deep", title: "where the light runs out", glow: "#ffa78f", open });
 })();

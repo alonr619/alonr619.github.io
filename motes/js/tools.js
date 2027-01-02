@@ -1,21 +1,26 @@
 // What all the worlds share: a place to sign up, and small helpers for drawing with big
-// square pixels. A world is one file in worlds/ that calls MOTES.add with this:
+// square pixels. A world is one file in worlds/ that calls MOTES.add({ id, title, glow, open }).
 //
-//   id, title, hint, glow        its name in list.js, the two lines of text, its colour
-//   open(canvas, { w, h, reduced, done, found }) => { frame, press, close, caption }
+//   open(canvas, { w, h, reduced, done, from, safe, sing, tell, found })
 //
-// w and h are the size of the picture in big pixels, `reduced` is true for visitors who asked
-// for less motion, and `done` is true when its light has been found before. The world calls
-// found(x, y) once, when the light is free, and says where it is. Of what it gives back, all
-// but frame can be left out:
+// w and h are the size of the picture in big pixels. `reduced` is true for visitors who asked
+// for less motion. `done` is true when its light has been found before, and `from` is how many
+// rounds of its puzzle are solved already. `safe` has { top, bottom }: so much of the picture lies
+// behind words and buttons. sing(n) plays note n, tell("good") and tell("bad") a small sound.
+// The world calls found(x, y) once, when the light is free, and says where it is.
 //
-//   frame(t, dt, pointer)        draws the picture. t is the time in seconds since the world
-//                                opened, dt the time since the last picture. pointer is
-//                                { x, y, dx, dy, down }, or null when there is none. dx and
-//                                dy are how far it came since the last picture
-//   press(x, y)                  a click or a tap
-//   close()                      the visitor has left
-//   caption()                    gives a third line of text
+// open gives back these. Only frame is a must:
+//
+//   frame(t, dt, pointer)   draws the picture. t is the time in seconds since the world opened,
+//                           dt the time since the last picture. pointer is { x, y, dx, dy, down },
+//                           or null when there is none. dx and dy: how far it came since then
+//   press(x, y)             a click or a tap
+//   goal()                  how far the puzzle is: { round, of, part }, with part from 0 to 1
+//   help(level)             what to do: 0 the goal, 1 how to think about it, 2 the next step
+//   demo(level)             the same for the little hand: a list of [x, y, is it pressing]
+//   again()                 starts the round over
+//   caption()               another line of text
+//   close()                 the visitor has left
 window.MOTES = {
   worlds: {}, // id -> what the file of that world handed to MOTES.add
   add(world) {

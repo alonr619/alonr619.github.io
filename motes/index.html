@@ -27,8 +27,16 @@
 
   <div id="inside" inert>
     <button id="out" type="button"><span aria-hidden="true">&lt;</span> <span class="long">back to the</span> attic</button>
-    <button id="next" type="button">another<span class="long"> one</span> <span aria-hidden="true">&gt;</span></button>
-    <p id="words"><span id="name" aria-live="polite"></span><span id="hint"></span><span id="caption"></span></p>
+    <button id="next" type="button"><span class="long">another one</span><span class="short">next</span> <span aria-hidden="true">&gt;</span></button>
+    <p id="steps" role="img" hidden></p>
+    <div id="words">
+      <p id="name" aria-live="polite"></p>
+      <p id="hint" aria-live="polite"></p>
+      <p id="caption"></p>
+      <button id="help" type="button" hidden>hint</button>
+      <button id="reset" type="button" hidden>reset</button>
+      <button id="replay" type="button" hidden>play again</button>
+    </div>
   </div>
   <p id="line" aria-live="polite"></p>
   <button id="skip" type="button" hidden>skip</button>
