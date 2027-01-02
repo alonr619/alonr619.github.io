@@ -19,7 +19,7 @@
 
   // 1. Rings with a hole each, from the inside out. Turning one takes those outside it along, each
   // the other way. `start` is how many notches (of twelve) each is off.
-  const LOCK = { bands: [[25, 39], [49, 63], [73, 87]], start: [4, -3, 5], lens: -1 / 6, hole: 0.034 };
+  const LOCK = { bands: [[25, 39], [49, 63], [73, 87]], start: [4, -3, 5], notches: 12, lens: -1 / 6, hole: 0.034 };
 
   // 2. Lamps 0 (the middle, where the line begins) to 9 and the wires between them. `lit` burn at
   // the start. Two ways lead through, such as 0 2 5 6 2 7 8 3 9 4.
@@ -30,21 +30,23 @@
   };
 
   // 3. A comet, three hoops, and two planets on their arms. `a` is where a planet stands in the first
-  // month and `per` how far it goes in one, in degrees. Month 4 leaves the widest way through all three.
+  // month and `per` how far it goes in one, in degrees. Only in month 4 can the line get through two
+  // hoops or three.
   const YEAR = {
-    from: [-67.8, -34.3], speed: 60, start: 8, aim: 48, best: 4,
-    hoops: [[-5, -22], [18, 8], [33, 52]], ring: 10,
-    planets: [{ r: 35, a: 101, per: -60, pull: 44886, size: 9 }, { r: 49, a: 313, per: 30, pull: 44881, size: 8 }],
+    from: [-70.9, -27.4], speed: 60, start: 9, aim: -10, best: 4,
+    hoops: [[-17, 9], [35, -20], [47, -53]], ring: 10,
+    planets: [{ r: 38, a: 225, per: 90, pull: 58380, size: 9 }, { r: 58, a: 113, per: 30, pull: 56984, size: 8 }],
   };
 
-  // 4. Rings of panes: green, violet or clear. At 0 notches each the rays have the right colours.
-  const ROSE = { bands: [[19, 35], [38.5, 54.5], [58, 74]], panes: ["gv..vg.....g", "g..v..gv.v.v", "vgg....gv.v."], start: [-3, -4, 3] };
+  // 4. Rings of panes: green, violet or clear. At 0 notches each the rays have the right colours. Each
+  // ring can be placed by itself: only one place puts no pane before a jewel that does not want it.
+  const ROSE = { bands: [[17, 35], [38, 56], [59, 77]], panes: ["..g.g.vv", "v..v.gg.", ".g...vvg"], start: [-3, 2, 3], notches: 8 };
 
   // 5. The eleven lights, in the order of the one line through them, and pieces of rings in the way:
   // how far out, and from where to where in degrees.
   const CAT = {
     at: [[-80, 10], [-62, 58], [-22, 78], [-40, 30], [-16, -14], [-28, -68], [6, -48], [38, -72], [48, -24], [20, 12], [38, 74]],
-    walls: [[74, 260, 290], [60, 185, 235], [32, 265, 335], [32, 65, 145]],
+    walls: [[74, 260, 285], [60, 170, 240], [46, 350, 390], [32, 80, 120]],
   };
 
   // ---- colours -----------------------------------------------------------
@@ -64,6 +66,7 @@
     ["#101c36", "#2a3a56", "#55657c", "#8b98a4", "#bcc4c2", "#e0e2d2", "#f6f4e2", "#ffffff"],
   ].map(ramp);
 
+  const GOLD = hex("#f5d391");
   const LAMPLIGHT = hex("#ffb45e");
   const STARLIGHT = hex("#8fb0ff");
   const [CREAM, HONEY, BRONZE, PALE, BLUE, RED, EDGE] = ["#fffbe6", "#f6c56a", "#a5744a", "#dbe6ff", "#8fb0e8", "#e0694a", "#060813"].map(ink);
@@ -72,6 +75,7 @@
   // in which order they burn on the rim again, and how many after each round
   const ORDER = [5, 6, 3, 8, 1, 10, 4, 7, 2, 9, 0];
   const BURN = [0, 2, 4, 6, 8, 11];
+  const RING = ["inner", "middle", "outer"];
   const NUMBER = ["no", "one", "two", "three", "four", "five", "six"];
 
   const wrap = (a) => a - Math.round(a); // of turns, to between a half and minus a half
@@ -201,7 +205,7 @@
   // ---- rings that can be turned --------------------------------------------
   // For the first and the fourth board. `off` is how many notches each ring is from where it
   // belongs. `carry(i, j)` says how ring j moves when i is turned by one.
-  function makeRings(plate, { bands, start }, carry) {
+  function makeRings(plate, { bands, start, notches }, carry) {
     const { far, turn } = plate;
     const list = bands.map(([a, b]) => plate.ring(a, b));
     // Brass under a lamp in the middle: the inner edge catches most of it. First by starlight, then by
@@ -233,7 +237,7 @@
     return {
       get off() { return off; },
       get held() { return held?.i ?? null; },
-      wrong: (i) => wrap(off[i] / 12) * 12,
+      wrong: (i) => wrap(off[i] / notches) * notches,
       again: () => ((off = [...start]), (held = null)),
       press(x, y) {
         // one that still slides into its notch gets there at once
@@ -246,7 +250,7 @@
       move(p, dt) {
         if (held && p && held.left === undefined) { // the last bit of the way counts too
           const now = angle(p.x, p.y);
-          const by = wrap(now - held.last) * 12;
+          const by = wrap(now - held.last) * notches;
           held.last = now;
           held.moved += Math.abs(by);
           held.total += by;
@@ -268,22 +272,22 @@
       },
       list,
       shade,
-      // A soft gold edge on everything that can be touched.
-      edges(t, p) {
+      // A soft gold edge on everything that can be touched, and a bright one on a ring that stands right.
+      edges(t, p, gold = []) {
         const want = held ? held.i : p ? find(p.x, p.y) : null;
         rims.forEach((rim, k) => {
+          if (gold[k]) return rim.forEach(([x, y]) => plate.dot(x, y, CREAM));
           const soft = (want === k ? 0.95 : plate.u < 0.7 ? 0.14 : 0.35) * (0.5 + 0.5 * plate.breathe(t, -k * 0.16));
           for (const [x, y] of rim) if (BAYER[((y * 3) & 7) * 8 + ((x * 5) & 7)] < soft) plate.dot(x, y, HONEY);
         });
       },
       // The next turn on the way to the end, in words and for the little hand.
       say(i) {
-        const n = Math.round(Math.abs(wrap(off[i] / 12) * 12));
-        const name = ["inner", "middle", "outer"][i];
-        return `turn the ${name} ring ${NUMBER[n]} ${n === 1 ? "notch" : "notches"} ${wrap(off[i] / 12) > 0 ? "anticlockwise" : "clockwise"}`;
+        const n = Math.round(Math.abs(wrap(off[i] / notches) * notches));
+        return `turn the ${RING[i]} ring ${NUMBER[n]} ${n === 1 ? "notch" : "notches"} ${wrap(off[i] / notches) > 0 ? "anticlockwise" : "clockwise"}`;
       },
       show(i, from) {
-        const by = wrap(off[i] / 12);
+        const by = wrap(off[i] / notches);
         const n = Math.ceil(Math.abs(by) * 16) + 1;
         return Array.from({ length: n + 1 }, (_, k) => [...polar(middle(i), from - (by * k) / n), true]);
       },
@@ -680,6 +684,9 @@
       return { way, miss, when, crash: null };
     }
     let path = fly(month, aim);
+    const away = () => Math.abs(wrap((month - YEAR.best) / 12) * 12); // months from where the planets belong
+    const right = () => away() < 0.3;
+    let click = null; // seconds since they got there
     const passes = (q) => q.miss.filter((d) => d < ring - 0.5).length;
     const band = plate.ring(86, 100.5);
     const best = (() => {
@@ -707,11 +714,16 @@
         held = near([x, y], from) < 14 ? "aim" : r > 79 ? "year" : "aim";
         last = angle(x, y);
       },
-      part: () => path.miss.reduce((s, d) => s + (d < ring - 0.5 ? 1 : 0.6 * (1 - clamp((d - ring) / 55))), 0) / 3,
+      // Where the planets stand comes first: in a wrong month no aim is worth much.
+      part() {
+        const aimed = path.miss.reduce((s, d) => s + (d < ring - 0.5 ? 1 : 0.6 * (1 - clamp((d - ring) / 55))), 0) / 3;
+        return right() ? 0.42 + 0.58 * aimed : 0.22 * (1 - away() / 6) + 0.16 * aimed;
+      },
       help(level) {
-        if (level === 0) return "turn the rim and aim through all three hoops";
+        if (level < 2 && right()) return "the planets stand right. now only the aim is wrong";
+        if (level === 0) return "turn the rim, then aim through all three hoops";
+        if (level === 1) return "the planets bend the line. turn the rim until they click";
         const off = Math.round(wrap((YEAR.best - month) / 12) * 12);
-        if (level === 1) return off ? "two hoops, never three? then the planets stand wrong. turn the rim" : "the planets stand right. now only the aim is wrong";
         return off ? `turn the rim ${NUMBER[Math.abs(off)]} ${Math.abs(off) === 1 ? "month" : "months"} ${off > 0 ? "clockwise" : "anticlockwise"}` : "aim the comet the way the hand shows";
       },
       demo() {
@@ -732,6 +744,11 @@
         }
         if (held && !p?.down) held = null;
         if (held !== "year") month += (Math.round(month) - month) * (1 - Math.exp(-dt * 14));
+        if (!right()) click = null;
+        else if (click === null) {
+          click = 0;
+          plate.sing(5);
+        } else click += dt;
         path = fly(month, aim);
         const now = passes(path);
         if (now > hits && flight === null) plate.sing(now * 2);
@@ -765,7 +782,7 @@
           const [nx, ny] = [-y / Math.hypot(x, y) / plate.u, x / Math.hypot(x, y) / plate.u];
           points.forEach(([a, b], n) => {
             plate.dot(a + nx, b + ny, EDGE);
-            plate.dot(a, b, n % 9 === 4 ? CREAM : k ? ink("#a8703f") : ink("#c9944c"));
+            plate.dot(a, b, n % 9 === 4 ? CREAM : click === null ? BRONZE : HONEY);
           });
         });
         plate.disc(0, 0, 6 * plate.u, (i, j, d, px, py) => (d > 0.9 ? EDGE : metal(0.4, 0.75 - j * 0.3 - (d > 0.4 && d < 0.55 ? 0.3 : 0), px, py)));
@@ -783,6 +800,11 @@
           }
         });
         ps.forEach(([x, y], k) => {
+          if (click !== null) {
+            // they stand right: gold around them, and a wave of it when they get there
+            plate.halo(x, y, planets[k].size * (3.2 + 2 * smooth(0.8, 0, click)) * plate.u, GOLD, 0.45 + 0.5 * smooth(0.8, 0, click));
+            for (const q of click < 0.8 ? [planets[k].size + 2, planets[k].size + 2 + click * 26] : [planets[k].size + 2]) for (const [a, b] of plate.arc(q, 0, 1)) plate.dot(x + a, y + b, HONEY);
+          }
           plate.halo(x, y, planets[k].size * 2.1 * plate.u, k ? hex("#7fb0ff") : hex("#ff9a6a"), 0.3);
           plate.disc(x, y, planets[k].size * plate.u, orb(k ? "sea" : "rust", -0.5, -0.6, t * 0.03, 1));
         });
@@ -826,43 +848,41 @@
 
   // ---- 4. rays that take on colours, and jewels that want them --------------------
   const JEWEL = ["#f5d391", "#54e08a", "#a86cf0", "#fff6e0"].map(hex);
+  // Each colour has a sign of its own: green a lozenge, violet a ring, and so white has both.
+  const sign = (c, x, y, k) => (c & 1 && Math.abs(x) + Math.abs(y) < 2.9 * k) || (c & 2 && Math.abs(Math.hypot(x, y) - 4.4 * k) < 0.85 * k);
   function roseBoard(plate) {
-    const { far, turn, data, base } = plate;
-    const { bands } = ROSE;
+    const { far, turn, data, base, u } = plate;
+    const { bands, notches: N } = ROSE;
     const panes = ROSE.panes.map((row) => [...row].map((c) => ".gv".indexOf(c)));
     const goal = panes[0].map((_, i) => panes[0][i] | panes[1][i] | panes[2][i]);
     const rings = makeRings(plate, ROSE, (i, j) => (i === j ? 1 : 0));
-    const air = [plate.ring(0, bands[0][0]), plate.ring(bands[0][1], bands[1][0]), plate.ring(bands[1][1], bands[2][0]), plate.ring(bands[2][1], 101)];
-    const dust = makeDust(plate, 50, 9);
-    const light = [0, 1, 2, 3].map(() => new Int8Array(720)); // what colour the light has after each ring, -1 for none
+    const air = plate.ring(0, 101).filter((i) => !bands.some(([a, b]) => far[i] >= a && far[i] < b));
+    // for each pixel its sector, the first in the middle above, and how far it is from the middle of it
+    const place = turn.map((a) => ((a - 0.75) * N + N * 2 + 0.5) % N);
+    const aside = place.map((s, i) => (((s % 1) - 0.5) * far[i] * TAU) / N);
+    const light = [0, 1, 2, 3].map(() => goal.map(() => 0)); // the colour of each ray after each ring, -1 for none
     const right = goal.map(() => 0);
     const lit = goal.map(() => 0); // the same, gliding
-    let hits = 0;
+    const gold = [0, 0, 0]; // which rings stand right
+    let first = true;
     let hold = 0;
-    const sector = (a) => ((a - 0.75) * 12 + 24.5) % 12; // one is in the middle above
-    const pane = (k, s) => (((s - rings.off[k]) % 12) + 12) % 12;
-    const place = turn.map(sector); // the sector and the direction of each pixel
-    const way = Uint16Array.from(turn, (a) => Math.min(719, a * 720));
-    const fits = () => goal.reduce((n, _, i) => n + (right[i] > 0 ? 1 : 0), 0);
+    const pane = (k, s) => (((s - rings.off[k]) % N) + N) % N;
+    const fits = () => right.reduce((n, v) => n + v, 0);
     const wrong = () => [0, 1, 2].filter((i) => Math.abs(rings.wrong(i)) > 0.3);
 
     plate.enamel(0.1);
     base.set(data);
 
     function trace() {
-      for (let i = 0; i < 720; i++) {
-        const a = (i + 0.5) / 720;
+      goal.forEach((g, i) => {
         let c = 0;
         for (let k = 0; k < 3; k++) {
-          const s = pane(k, sector(a));
-          if (Math.abs((s % 1) - 0.5) > 0.44) c = -1; // the lead between two panes
+          const s = pane(k, i + 0.5);
+          if (Math.abs((s % 1) - 0.5) > 0.42) c = -1; // the lead between two panes
           if (c >= 0) c |= panes[k][Math.floor(s)];
           light[k + 1][i] = c;
         }
-      }
-      goal.forEach((g, i) => {
-        const a = ((i / 12 + 0.75) % 1) * 720;
-        right[i] = light[3][Math.floor(a)] === g ? 1 : 0;
+        right[i] = c === g ? 1 : 0;
       });
     }
     trace();
@@ -871,11 +891,12 @@
       solved: false,
       again: () => rings.again(),
       press: (x, y) => rings.press(x, y),
-      part: () => fits() / 12,
+      part: () => 0.3 * (3 - wrong().length) + (0.1 * fits()) / N,
       help(level) {
         const off = wrong();
-        if (level > 1 && off.length) return rings.say(off[0]);
-        return ["turn the rings so every jewel gets its colour", "green and violet together make white. three white jewels lie side by side"][Math.min(1, level)];
+        if (!level || !off.length) return "turn the rings so every jewel gets its colour";
+        if (level === 1) return `look at the ${RING[off[0]]} ring: no green pane may face a violet jewel`;
+        return rings.say(off[0]);
       },
       demo() {
         const off = wrong();
@@ -884,56 +905,73 @@
       draw(t, dt, p) {
         const calm = this.solved ? true : rings.move(p, dt);
         trace();
-        const n = fits();
-        if (n > hits) plate.sing(Math.min(9, n - 2));
-        hits = n;
-        hold = n === 12 && !calm ? hold + dt : 0;
-        if (!this.solved && n === 12 && (calm || hold > 0.5)) this.solved = true;
+        const all = fits() === N;
+        hold = all && !calm ? hold + dt : 0;
+        if (!this.solved && all && (calm || hold > 0.5)) this.solved = true;
+        gold.forEach((was, k) => {
+          // a ring that comes to rest in its place clicks, and gets a golden rim
+          const now = rings.held !== k && Math.abs(rings.wrong(k)) < 0.01;
+          if (now && !was && !first) plate.sing(3 + 2 * gold.filter(Boolean).length);
+          gold[k] = now ? Math.max(0.01, was - dt * 1.4) || 1 : 0;
+          if (now && !was) gold[k] = first ? 0.01 : 1;
+        });
+        first = false;
 
         data.set(base);
-        air.forEach((list, k) => {
-          for (const i of list) {
-            const c = light[k][way[i]];
-            const r = far[i];
-            const [x, y] = [i % plate.D, (i / plate.D) | 0];
-            if (c < 0) data[i] = enamel(0.16, x, y);
-            else if (k === 0) data[i] = RAYS[0](1.06 - r / 34, x, y);
-            else if (k < 3) data[i] = RAYS[c](c === 3 ? 0.84 : c ? 0.66 : 0.3, x, y);
-            // What a jewel gets ends at a closed shutter in front of it. When that is what it wants, the
-            // shutter opens and the ray goes on to the rim.
-            else if (right[place[i] | 0]) data[i] = RAYS[c]((c === 3 ? 0.96 : 0.82) - (r - 76) * 0.012, x, y);
-            else if (r < 80) data[i] = RAYS[c](c === 3 ? 0.8 : c ? 0.6 : 0.28, x, y);
-            else data[i] = r < 80.9 || r > 83 ? (r < 84 ? EDGE : enamel(0.2 - (r - 84) * 0.006, x, y)) : metal(0.4, 0.42 + 0.25 * fans(turn[i], 0.13, 6), x, y);
-          }
-        });
+        for (const i of air) {
+          const r = far[i];
+          const s = place[i] | 0;
+          const k = bands.filter(([, b]) => r >= b).length;
+          const c = light[k][s];
+          const [x, y] = [i % plate.D, (i / plate.D) | 0];
+          const edge = (0.5 - Math.abs((place[i] % 1) - 0.5)) * r * (TAU / N); // hundredths to the next sector
+          if (k === 0) data[i] = RAYS[0](1.06 - r / 32, x, y);
+          else if (k < 3) data[i] = c >= 0 && Math.abs(aside[i]) < 2.6 ? RAYS[c](c ? 0.84 : 0.5, x, y) : enamel(0.08, x, y);
+          else if (edge < 1.6) data[i] = enamel(0.08, x, y);
+          // What a jewel gets ends at a closed shutter in front of it. When that is what it wants, the
+          // shutter opens and the ray goes on to the rim.
+          else if (right[s]) data[i] = RAYS[c]((c === 3 ? 0.96 : 0.82) - (r - 76) * 0.012, x, y);
+          else if (r < 82) data[i] = c < 0 ? EDGE : RAYS[c](c === 3 ? 0.84 : c ? 0.62 : 0.24, x, y);
+          else data[i] = r > 84.4 ? enamel(0.2 - (r - 84) * 0.006, x, y) : r < 82.9 ? EDGE : metal(0.4, 0.42 + 0.25 * fans(turn[i], 0.13, 6), x, y);
+        }
         bands.forEach(([a, b], k) => {
           const { cold, warm } = rings.shade[k];
+          const glow = gold[k] ? 0.16 + 0.4 * gold[k] : 0;
           for (let n = 0; n < warm.length; n++) {
             const i = rings.list[k][n];
             const [x, y] = [i % plate.D, (i / plate.D) | 0];
             const e = (far[i] - a) / (b - a);
             const s = pane(k, place[i]);
-            const side = (0.5 - Math.abs((s % 1) - 0.5)) * far[i] * 0.52; // hundredths to the lead
-            if (e < 0.13 || e > 0.87 || side < 0.9) {
-              data[i] = e < 0.03 || e > 0.97 || (side > 0.55 && side < 0.9) ? EDGE : metal(cold[n], warm[n] + 0.08, x, y);
+            const over = (((s % 1) - 0.5) * far[i] * TAU) / N; // hundredths from the middle of the pane
+            const side = (far[i] * Math.PI) / N - Math.abs(over); // and to the lead
+            if (e < 0.12 || e > 0.88 || side < 1.1) {
+              data[i] = e < 0.03 || e > 0.97 ? EDGE : metal(cold[n], warm[n] + 0.08 + glow, x, y);
               continue;
             }
-            const c = panes[k][Math.floor(s)];
-            const before = light[k][way[i]] >= 0 ? 1 : 0;
-            const sheen = smooth(0.25, 0, Math.abs(e - 0.3)) * 0.12 + 0.14 * fans(turn[i], 0.84, 12);
-            if (c) data[i] = RAYS[c](0.4 + before * 0.16 + sheen - e * 0.1, x, y);
-            else data[i] = light[k][way[i]] > 0 ? RAYS[light[k][way[i]]](0.3 + sheen, x, y) : enamel(0.34 + sheen * 1.4, x, y);
+            const c = panes[k][s | 0];
+            const frame_ = e < 0.17 || e > 0.83 || side < 2;
+            if (c) {
+              // solid glass with its sign
+              const mark = sign(c, over, far[i] - (a + b) / 2, 1);
+              data[i] = frame_ ? EDGE : RAYS[c](mark ? 0.97 : 0.5 + (0.5 - e) * 0.16, x, y);
+            } else {
+              // nothing but air and the ray
+              const ray = light[k][place[i] | 0];
+              data[i] = ray >= 0 && Math.abs(aside[i]) < 1.5 ? RAYS[ray](ray ? 0.72 : 0.42, x, y) : enamel(frame_ ? 0.2 : 0.07, x, y);
+            }
           }
         });
-        if (!this.solved) rings.edges(t, p);
-        bulb(plate, 0, 0, 7.5 * plate.u, 1, t);
+        if (!this.solved) rings.edges(t, p, gold);
+        bulb(plate, 0, 0, 7.5 * u, 1, t);
         goal.forEach((g, i) => {
-          const [x, y] = polar(91.5, i / 12 + 0.75);
+          const [x, y] = polar(92, i / N + 0.75);
           lit[i] = clamp(lit[i] + (right[i] ? dt * 7 : -dt * 7));
-          const r = Math.max(4.6, 7.8 * plate.u);
+          const r = Math.max(5, 8.6 * u);
           if (lit[i] < 0.5) {
-            // empty: a dark stone with only its edge in the colour it wants
-            plate.disc(x, y, r, (a, b, d, px, py) => (d > 0.92 ? EDGE : d > 0.55 ? RAYS[g]((g === 3 ? 0.84 : 0.62) - (a + b) * 0.1, px, py) : enamel(0.06 - (a + b) * 0.12, px, py)));
+            // empty: a dark stone with an edge and, where there is room, a sign in the colour it wants
+            plate.disc(x, y, r, (a, b, d, px, py) =>
+              d > 0.94 ? EDGE : d > (r < 5.6 ? 0.5 : 0.76) || (r >= 5.6 && sign(g, a * 8.6, b * 8.6, 1)) ? RAYS[g]((g === 3 ? 0.84 : 0.64) - (a + b) * 0.08, px, py) : enamel(0.06 - (a + b) * 0.1, px, py)
+            );
             return;
           }
           // lit: gold around it, cut like a stone with a flat table, and a glint
@@ -945,12 +983,7 @@
             return RAYS[g]((g === 3 ? 0.96 : 0.8) + (table ? 0.14 : (-a - b) * 0.16), px, py);
           });
           const glint = Math.round(r * (0.55 + 0.25 * Math.sin(t * 2 + i * 1.7)));
-          for (let k = -glint; k <= glint; k++) for (const [a, b] of [[k, 0], [0, k]]) plate.dot(x + a / plate.u, y + b / plate.u, CREAM);
-        });
-        dust(t, (x, y) => {
-          const r = Math.hypot(x, y);
-          const k = bands.filter(([, b]) => r > b).length;
-          return r < 84 && !bands.some(([a, b]) => r >= a && r <= b) && light[k][(((angle(x, y) + 1) % 1) * 720) | 0] > 0;
+          for (let k = -glint; k <= glint; k++) for (const [a, b] of [[k, 0], [0, k]]) plate.dot(x + a / u, y + b / u, CREAM);
         });
       },
     };
@@ -964,6 +997,7 @@
     const k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy));
     return Math.hypot(p[0] - a[0] - dx * k, p[1] - a[1] - dy * k);
   };
+  const SHIVER = "if a light shivers, it has too few ways left";
   function skyBoard(plate) {
     const { far, turn, data, base } = plate;
     const at = CAT.at;
@@ -979,6 +1013,7 @@
     let no = null; // { a, b, at, age } of a line that could not be drawn
     let cold = at.map(() => false); // lights that cannot be reached any more
     const pop = at.map(() => 9);
+    let taught = null; // seconds since somebody first saw a light shiver
     let come = 0; // seconds since the lights left the rim
 
     const last = () => line.at(-1);
@@ -998,18 +1033,22 @@
     };
     const goes = (way, i) => !way.includes(i) && (i !== ends.find((e) => e !== way[0]) || way.length === N - 1) && !blocked(way, i);
     function check() {
-      // A light needs a way in and a way out. The last one only needs a way in.
+      // A light needs a way in and a way out, and the line has to get there at all. The last one only
+      // needs a way in, and nothing can be reached through it.
+      const free = (i, j) => open[i][j] && !line.some((_, k) => k > 0 && cross(at[i], at[j], at[line[k - 1]], at[line[k]]));
+      const reached = line.length ? [last()] : [];
+      for (const i of reached) {
+        if (ends.includes(i) && i !== last()) continue;
+        at.forEach((_, j) => !line.includes(j) && !reached.includes(j) && free(i, j) && reached.push(j));
+      }
       cold = at.map((_, i) => {
         if (!line.length || line.includes(i)) return false;
-        let ways = 0;
-        for (let j = 0; j < N; j++) {
-          if (j === i || (line.includes(j) && j !== last())) continue;
-          if (open[i][j] && !line.some((_, k) => k > 0 && cross(at[i], at[j], at[line[k - 1]], at[line[k]]))) ways++;
-        }
-        return ways < (ends.includes(i) ? 1 : 2);
+        const ways = at.filter((_, j) => (j === last() || !line.includes(j)) && free(i, j)).length;
+        return ways < (ends.includes(i) ? 1 : 2) || !reached.includes(i);
       });
     }
-    function go(i, sure) {
+    const stuck = () => line.length > 0 && line.length < N && !at.some((_, i) => goes(line, i));
+    function go(i) {
       if (!line.length) {
         if (!ends.includes(i)) return false;
         line = [i];
@@ -1026,7 +1065,7 @@
         check();
         return true;
       }
-      if (line.includes(i)) return !sure;
+      if (line.includes(i)) return true;
       if (goes(line, i)) {
         line.push(i);
         pop[i] = 0;
@@ -1092,13 +1131,23 @@
       press(x, y) {
         drag = [x, y];
         const i = pick(x, y, 17);
-        if (i >= 0 && !go(i, true)) plate.tell("bad");
+        if (i < 0) return;
+        if (line.includes(i) && i !== last()) {
+          // back to this light
+          line.length = line.indexOf(i) + 1;
+          pop[i] = 0;
+          check();
+        } else if (!go(i)) plate.tell("bad");
       },
       part: () => line.length / N,
       help(level) {
-        if (level === 0) return line.length ? "one line through all eleven lights, never crossing itself" : "one line through eleven lights. begin at a square one";
-        if (level === 1) return "if a light shivers, it has too few ways left. then go back";
-        if (!line.length) return "begin at a square one";
+        if (level < 2) {
+          if (stuck()) return "stuck. pull the line back, or press a light on it";
+          if (taught !== null && taught < 7) return SHIVER;
+          if (level === 0) return "one line through all eleven lights, never crossing itself";
+          return line.length ? SHIVER : "begin at one of the two square lights";
+        }
+        if (!line.length) return "begin at one of the two square lights";
         const { back } = next();
         return back ? `no way through from here. draw back ${NUMBER[Math.min(6, back)]} ${back === 1 ? "light" : "lights"}` : "on to the light the hand shows";
       },
@@ -1109,11 +1158,13 @@
       },
       draw(t, dt, p) {
         come += dt;
+        if (taught !== null) taught += dt;
+        else if (cold.some(Boolean)) taught = 0;
         if (!p?.down) drag = false;
         if (drag && !this.solved) {
           for (const q of plate.trail(drag, p)) {
             const i = pick(...q, TOUCH);
-            if (i >= 0 && line.length < N) go(i, false);
+            if (i >= 0 && line.length < N) go(i);
           }
           drag = [p.x, p.y];
         }
@@ -1127,6 +1178,7 @@
             plate.way(at[last()], q).forEach(([x, y], k) => (k + 400 - Math.floor(t * 8)) % 5 === 0 && plate.dot(x, y, ink(breathe > 0.5 ? "#7f9fe0" : "#5f7fc0")));
           });
         }
+        const shut = !this.solved && stuck();
         for (let k = 1; k < line.length; k++) plate.glow(plate.way(at[line[k - 1]], at[line[k]]), PALE, STARLIGHT, 1.2);
         if (drag && p && line.length && !this.solved && near([p.x, p.y], at[last()]) > 5) {
           // the line follows the hand, as far as it may go
@@ -1154,7 +1206,7 @@
             bright: done ? 1 : cold[i] ? 0.25 : 0.62,
             square: ends.includes(i),
             touch: line.length ? (goes(line, i) ? 0.4 + 0.5 * breathe : i === last() ? 1 : 0) : ends.includes(i) ? 0.4 + 0.6 * breathe : 0,
-            pop: pop[i], cold: cold[i], t,
+            pop: pop[i], cold: cold[i], stuck: shut && i === last() && t % 0.7 < 0.45,
           });
         });
       },
@@ -1169,7 +1221,7 @@
   }
 
   // One of the eleven lights, in its own colour.
-  function star(plate, x, y, i, { bright, square, touch = 0, pop = 9, cold = false, t = 0 }) {
+  function star(plate, x, y, i, { bright, square, touch = 0, pop = 9, cold = false, stuck = false }) {
     const rgb = cold ? hex("#56688f") : LIGHTS[i];
     const r = Math.max(3.4, 5 * plate.u) + (pop < 0.18 ? 1.4 : 0);
     plate.halo(x, y, r * (2.6 + 1.6 * smooth(0.5, 0, pop)), rgb, 0.25 + 0.65 * bright);
@@ -1183,7 +1235,7 @@
     if (square) {
       const q = e * 0.92;
       for (const [a, b] of [[[-q, -q], [q, -q]], [[q, -q], [q, q]], [[q, q], [-q, q]], [[-q, q], [-q, -q]]]) plate.way(a, b).forEach(([m, n], k) => plate.dot(x + m, y + n, BAYER[(k * 5) & 63] < touch ? HONEY : ink("#8f6c4c")));
-    } else if (touch > 0) plate.arc(e, 0, 1).forEach(([a, b], k) => BAYER[(k * 5) & 63] < touch && plate.dot(x + a, y + b, HONEY));
+    } else if (touch > 0) plate.arc(e, 0, 1).forEach(([a, b], k) => BAYER[(k * 5) & 63] < touch && plate.dot(x + a, y + b, stuck ? RED : HONEY));
   }
 
   // ---- the machine around the face -------------------------------------------
@@ -1561,7 +1613,7 @@
       const low = h < 230;
       const rim = low || upright ? 11 : 15;
       const room = h - safe.top - safe.bottom;
-      const B = Math.floor(Math.min(room / 2 - 2, upright ? w / 2 - rim - 4 : h * 0.36));
+      const B = Math.floor(Math.min(room / 2 - 2, upright ? w / 2 - rim - 4 : h * 0.385));
       const cx = Math.round(w / 2);
       const cy = Math.round(safe.top + room / 2);
       const machine = makeMachine(pic, { w, h, cx, cy, B, rim, low, upright });
