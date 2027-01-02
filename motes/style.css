@@ -42,7 +42,7 @@ a { color: inherit; }
 #title, #sound, #out, #next, #words, #skip, #line { position: fixed; }
 #title { left: var(--side); top: var(--top); pointer-events: none; }
 #title h1 { font-size: 44px; font-weight: 400; line-height: 48px; }
-#title p { color: var(--dim); }
+#title p { max-width: 330px; color: var(--dim); text-wrap: balance; }
 #again { pointer-events: auto; color: var(--dim); }
 
 /* ---- the motes. The canvas draws them, these are what a hand or a key can reach ---- */
